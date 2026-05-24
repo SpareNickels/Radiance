@@ -1,0 +1,30 @@
+﻿@* Nameplate.razor — industrial rack module label
+   Usage:
+     <Nameplate Text="VFO — A" />
+     <Nameplate Text="Spectrum / Waterfall" Style="NameplateStyle.SteelStamped" />
+     <Nameplate Text="Audio" Style="NameplateStyle.SteelStamped" ShowRivets="false" />
+*@
+
+<div class="nameplate np-@Style.ToString().ToLowerInvariant()">
+    @if (ShowRivets)
+    {
+        <span class="np-rivet"></span>
+    }
+    <span class="np-text">@Text</span>
+    @if (ShowRivets)
+    {
+        <span class="np-rivet"></span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public NameplateStyle Style { get; set; } = NameplateStyle.BrushedAluminum;
+    [Parameter] public bool ShowRivets { get; set; } = true;
+
+    public enum NameplateStyle
+    {
+        BrushedAluminum,
+        SteelStamped,
+    }
+}

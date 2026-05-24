@@ -1,0 +1,221 @@
+﻿@using Radiance.Shared
+@using Radiance.Web.Models
+@using Radiance.Web.Services
+@inject IReceiverService Receiver
+@implements IDisposable
+
+<RackModule ModuleId="StatusPanel"
+            Title="Status"
+            TitleStyle="Nameplate.NameplateStyle.BrushedAluminum">
+    <Meta>
+    <div class="faceplate-led @LedClass" title="@Receiver.ConnectionStatus.ToString()"></div>
+</Meta>
+<Body>
+
+    <!-- Hub + device status -->
+    <div class="ctrl-row">
+        <span class="ctrl-label">Hub</span>
+        <span class="ctrl-value" style="color:@StatusColor">@Receiver.ConnectionStatus</span>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Hardware</span>
+        <span class="ctrl-value">@(ActiveDevice?.HwVer ?? "—")</span>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Serial</span>
+        <span class="ctrl-value font-mono text-[9px]">@(ActiveDevice?.Serial ?? "—")</span>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Mode</span>
+        <span class="ctrl-value">@Receiver.State.Mode</span>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Antenna</span>
+        <span class="ctrl-value">@Receiver.State.Antenna.ToString().Replace("_", " ")</span>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Center</span>
+        <span class="ctrl-value">@((Receiver.State.CenterFrequencyHz / 1e6).ToString("F3")) MHz</span>
+    </div>
+    <div class="ctrl-row mb-[10px]">
+        <span class="ctrl-label">Span</span>
+        <span class="ctrl-value">@((Receiver.State.BandwidthHz / 1e6).ToString("F0")) MHz</span>
+    </div>
+
+    <!-- Device selector + connect/disconnect -->
+    @if (Receiver.ConnectionStatus == ConnectionStatus.Receiving)
+    {
+        <!-- Streaming — offer stop -->
+        <div class="flex items-center gap-[4px]">
+            <div class="faceplate-led" style="flex-shrink:0"></div>
+            <span class="font-mono text-[10px] flex-1" style="color:var(--accent)">
+                Streaming
+            </span>
+            <button class="vfo-step-btn px-[10px] py-[4px] text-[9px]"
+                    style="color:var(--warn)"
+                    @onclick="StopDevice"
+                    disabled="@_busy">
+                Stop
+            </button>
+        </div>
+    }
+    else if (Receiver.ConnectionStatus is ConnectionStatus.Connected
+                                        or ConnectionStatus.Disconnected
+                                        or ConnectionStatus.Error)
+    {
+        <!-- Not streaming — show device picker -->
+        @if (Receiver.AvailableDevices.Length == 0)
+        {
+            <div class="font-mono text-[9px] mb-[6px]" style="color:var(--text-dim)">
+                No devices found
+            </div>
+        }
+        else
+        {
+            <div class="font-mono text-[8px] tracking-[2px] uppercase mb-[4px]"
+                 style="color:var(--text-dim)">
+                Select Device
+            </div>
+            @foreach (var d in Receiver.AvailableDevices)
+            {
+                var dev = d;
+                bool sel = _selectedSerial == dev.Serial;
+                <div class="flex items-center gap-[6px] mb-[3px] px-[6px] py-[4px]
+                    rounded-[2px] cursor-pointer"
+                     style="background:#0a0d0f;
+                    border:1px solid @(sel ? "var(--accent-dim)" : "var(--border)")"
+                     @onclick="() => _selectedSerial = dev.Serial">
+                    <div class="faceplate-led @(sel ? "" : "off")" style="flex-shrink:0"></div>
+                    <div class="flex-1 min-w-0">
+                        <div class="font-mono text-[10px]"
+                             style="color:@(sel ? "var(--accent)" : "var(--text-primary)")">
+                            @dev.HwVer
+                        </div>
+                        <div class="font-mono text-[8px] truncate" style="color:var(--text-dim)">
+                            @dev.Serial
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+
+        <div class="grid grid-cols-2 gap-[4px] mt-[6px]">
+            <button class="vfo-step-btn"
+                    @onclick="ScanDevices"
+                    disabled="@_busy">
+                ⟳ Scan
+            </button>
+            <button class="vfo-step-btn"
+                    style="@(_selectedSerial is null ? "" : "color:var(--accent)")"
+                    @onclick="StartDevice"
+                    disabled="@(_busy || _selectedSerial is null)">
+                ▶ Start
+            </button>
+        </div>
+
+        @if (_errorMsg is not null)
+        {
+            <div class="font-mono text-[9px] mt-[6px] px-[4px]" style="color:#f66">
+                @_errorMsg
+            </div>
+        }
+    }
+    else
+    {
+        <!-- Connecting / Reconnecting -->
+        <div class="font-mono text-[9px]" style="color:var(--warn)">
+            @Receiver.ConnectionStatus…
+        </div>
+    }
+
+</Body>
+</RackModule>
+
+@code {
+    private string? _selectedSerial;
+    private string? _errorMsg;
+    private bool _busy;
+
+    private DeviceInfo? ActiveDevice =>
+        Receiver.AvailableDevices.FirstOrDefault(d => d.InUse);
+
+    private string LedClass => Receiver.ConnectionStatus switch
+    {
+        ConnectionStatus.Receiving => "",
+        ConnectionStatus.Connected => "warn",
+        ConnectionStatus.Reconnecting => "warn",
+        _ => "off",
+    };
+
+    private string StatusColor => Receiver.ConnectionStatus switch
+    {
+        ConnectionStatus.Receiving => "var(--accent)",
+        ConnectionStatus.Connected => "var(--warn)",
+        ConnectionStatus.Reconnecting => "var(--warn)",
+        ConnectionStatus.Error => "#f66",
+        _ => "var(--text-dim)",
+    };
+
+    protected override void OnInitialized()
+    {
+        Receiver.StateChanged += OnStateChanged;
+        Receiver.DeviceListUpdated += OnDeviceList;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnDeviceList(DeviceInfo[] devices)
+    {
+        // Auto-select the first device if nothing is selected yet
+        if (_selectedSerial is null && devices.Length > 0)
+            _selectedSerial = devices[0].Serial;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task StartDevice()
+    {
+        if (_selectedSerial is null) return;
+        _busy = true;
+        _errorMsg = null;
+        try
+        {
+            await Receiver.ConnectDeviceAsync(_selectedSerial);
+        }
+        catch (Exception ex)
+        {
+            _errorMsg = ex.Message;
+        }
+        finally { _busy = false; }
+        StateHasChanged();
+    }
+
+    private async Task StopDevice()
+    {
+        _busy = true;
+        try { await Receiver.DisconnectDeviceAsync(); }
+        finally { _busy = false; }
+        StateHasChanged();
+    }
+
+    private async Task ScanDevices()
+    {
+        _busy = true;
+        _errorMsg = null;
+        try
+        {
+            // Re-invoking StartAsync is a no-op if already connected;
+            // the hub's OnConnectedAsync already pushed the list.
+            // Instead invoke ListDevices directly through the service:
+            await Receiver.RefreshDeviceListAsync();
+        }
+        catch (Exception ex) { _errorMsg = ex.Message; }
+        finally { _busy = false; }
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Receiver.StateChanged -= OnStateChanged;
+        Receiver.DeviceListUpdated -= OnDeviceList;
+    }
+}

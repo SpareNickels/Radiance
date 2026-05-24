@@ -1,0 +1,66 @@
+﻿@using Radiance.Web.Services
+@*
+  Universal rack module container.
+  Every module uses this instead of hand-rolling the faceplate.
+
+  Usage:
+    <RackModule ModuleId="VfoPanel" Title="VFO — A" TitleStyle="BrushedAluminum">
+        <Meta>
+            <div class="faceplate-led"></div>
+        </Meta>
+        <Body>
+            ... module content ...
+        </Body>
+    </RackModule>
+*@
+
+@inject LayoutService Layout
+
+<div class="rack-module @(IsDragging ? "dragging" : "") @(!IsLocked ? "unlocked" : "")"
+     data-module-id="@ModuleId">
+
+    <div class="module-faceplate">
+        <div class="faceplate-screw"></div>
+
+        <Nameplate Text="@Title" Style="@TitleStyle" />
+
+        @if (Meta is not null)
+        {
+            <div class="faceplate-meta">
+                @Meta
+            </div>
+        }
+
+        @if (!IsLocked)
+        {
+            <!-- Drag handle + remove button appear when unlocked -->
+            <div class="module-drag-handle" title="Drag to move">⠿</div>
+            <button class="module-remove-btn"
+                    title="Remove from rack"
+                    @onclick="() => Layout.RemoveModule(ModuleId)"
+                    @onclick:stopPropagation>
+                ✕
+            </button>
+        }
+    </div>
+
+    @if (Body is not null)
+    {
+        <div class="module-body @(IsDisplayModule ? "display-body" : "")">
+            @Body
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string ModuleId { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? Meta { get; set; }
+    [Parameter] public RenderFragment? Body { get; set; }
+    [Parameter] public Nameplate.NameplateStyle TitleStyle { get; set; } = Nameplate.NameplateStyle.BrushedAluminum;
+    [Parameter] public bool IsDisplayModule { get; set; } = false;
+
+    // Cascaded from RackFrame — gates all child updates
+    [CascadingParameter(Name = "IsLocked")] private bool IsLocked { get; set; } = true;
+    [CascadingParameter(Name = "IsDragging")] private bool IsDragging { get; set; } = false;
+}

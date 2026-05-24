@@ -1,0 +1,205 @@
+﻿@using Radiance.Shared
+@using Radiance.Web.Models
+@using Radiance.Web.Services
+@inject IReceiverService Receiver
+@inject IJSRuntime JS
+@implements IDisposable
+
+<RackModule ModuleId="AudioPanel" Title="Audio">
+    <Meta>
+    <span>@((int)(Receiver.State.Volume * 100))%</span>
+    @if (Receiver.State.Muted)
+    {
+        <div class="faceplate-led danger" title="Muted"></div>
+    }
+    else if (_audioRunning)
+    {
+        <div class="faceplate-led" title="Audio active"></div>
+    }
+</Meta>
+<Body>
+
+    <!-- Start / Stop -->
+    <div class="ctrl-row mb-[8px]">
+        <span class="ctrl-label">Audio</span>
+        <button class="vfo-step-btn px-[12px] py-[4px] text-[9px]"
+                style="color:@(_audioRunning ? "var(--warn)" : "var(--accent)")"
+                @onclick="ToggleAudio"
+                disabled="@(_busy || Receiver.ConnectionStatus != ConnectionStatus.Receiving)">
+            @(_audioRunning ? "⏹ Stop" : "▶ Start")
+        </button>
+        @if (_audioRunning)
+        {
+            <span class="font-mono text-[9px] ml-[4px]" style="color:var(--accent)">
+                @Receiver.State.Mode
+            </span>
+        }
+    </div>
+
+    @if (_errorMsg is not null)
+    {
+        <div class="font-mono text-[9px] mb-[6px]" style="color:#f66">@_errorMsg</div>
+    }
+
+    <!-- Volume -->
+    <div class="ctrl-row">
+        <span class="ctrl-label">Volume</span>
+        <button class="btn @(Receiver.State.Muted ? "danger" : "")"
+                style="padding:3px 7px;"
+                @onclick="() => Receiver.SetMuteAsync(!Receiver.State.Muted)">
+            @(Receiver.State.Muted ? "MUTED" : "LIVE")
+        </button>
+    </div>
+    <input type="range" min="0" max="100"
+           value="@((int)(Receiver.State.Volume * 100))"
+           style="margin-bottom:10px;"
+           @onchange="OnVolumeChange" />
+
+    <!-- DSP toggles -->
+    <div class="ctrl-row">
+        <span class="ctrl-label">Noise Blnk</span>
+        <label class="toggle">
+            <input type="checkbox" checked="@Receiver.State.NoiseBlanker"
+                   @onchange="e => Receiver.SetNoiseBlankerAsync((bool)e.Value!)" />
+            <span class="toggle-track"></span>
+        </label>
+    </div>
+    <div class="ctrl-row">
+        <span class="ctrl-label">Notch</span>
+        <label class="toggle">
+            <input type="checkbox" checked="@Receiver.State.NotchFilter"
+                   @onchange="e => Receiver.SetNotchFilterAsync((bool)e.Value!)" />
+            <span class="toggle-track"></span>
+        </label>
+    </div>
+
+    <!-- Buffer status -->
+    @if (_audioRunning)
+    {
+        <div class="ctrl-row mt-[6px]">
+            <span class="ctrl-label">Chunks rx</span>
+            <span class="ctrl-value font-mono text-[9px]">@_chunksReceived</span>
+        </div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Latency</span>
+            <span class="ctrl-value font-mono text-[9px]">@_latencyMs ms</span>
+        </div>
+    }
+
+</Body>
+</RackModule>
+
+@code {
+    private bool _audioRunning = false;
+    private bool _busy = false;
+    private string? _errorMsg;
+    private CancellationTokenSource? _audioCts;
+    private IJSObjectReference? _audioJs;
+    private int _chunksReceived = 0;
+    private int _latencyMs = 0;
+
+    protected override void OnInitialized()
+    {
+        Receiver.StateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    // ── Audio start / stop ────────────────────────────────────────────────────
+
+    private async Task ToggleAudio()
+    {
+        if (_audioRunning)
+            await StopAudio();
+        else
+            await StartAudio();
+    }
+
+    private async Task StartAudio()
+    {
+        _busy = true;
+        _errorMsg = null;
+        StateHasChanged();
+
+        try
+        {
+            // Init Web Audio + open WebSocket directly from JS
+            _audioJs = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./js/audio.js");
+            await _audioJs.InvokeVoidAsync("init",
+                "http://localhost:5120",
+                Receiver.State.Volume,
+                Receiver.State.Muted);
+
+            _chunksReceived = 0;
+            _audioCts = new CancellationTokenSource();
+            _audioRunning = true;
+            StateHasChanged();
+
+            // Poll latency for the status display
+            _ = Task.Run(async () =>
+            {
+                while (!_audioCts.Token.IsCancellationRequested)
+                {
+                    await Task.Delay(500, _audioCts.Token);
+                    if (_audioJs is null) break;
+                    await InvokeAsync(async () =>
+                    {
+                        _latencyMs = await _audioJs.InvokeAsync<int>("getLatencyMs");
+                        StateHasChanged();
+                    });
+                }
+            }, _audioCts.Token);
+        }
+        catch (Exception ex)
+        {
+            _errorMsg = ex.Message;
+            _audioRunning = false;
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopAudio()
+    {
+        _audioCts?.Cancel();
+        _audioCts?.Dispose();
+        _audioCts = null;
+
+        if (_audioJs is not null)
+        {
+            await _audioJs.InvokeVoidAsync("stop");
+            await _audioJs.DisposeAsync();
+            _audioJs = null;
+        }
+
+        _audioRunning = false;
+        StateHasChanged();
+    }
+
+    private async Task OnVolumeChange(ChangeEventArgs e)
+    {
+        var vol = int.Parse(e.Value!.ToString()!) / 100.0;
+        await Receiver.SetVolumeAsync(vol);
+        if (_audioJs is not null)
+            await _audioJs.InvokeVoidAsync("setVolume", vol);
+    }
+
+    public void Dispose()
+    {
+        Receiver.StateChanged -= OnStateChanged;
+        _audioCts?.Cancel();
+        _audioCts?.Dispose();
+        _ = InvokeAsync(async () =>
+        {
+            if (_audioJs is not null)
+            {
+                await _audioJs.InvokeVoidAsync("stop");
+                await _audioJs.DisposeAsync();
+            }
+        });
+    }
+}

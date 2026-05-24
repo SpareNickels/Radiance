@@ -1,0 +1,1318 @@
+﻿/* ── Design tokens ──────────────────────────────────────────────────────── */
+:root {
+    --bg-base: #0a0d0f;
+    --bg-rack: #0c0f11;
+    --bg-module: #111519;
+    --bg-module-alt: #0d1215;
+    --bg-input: #0d1114;
+    --rail-bg: #0e1418;
+    --rail-border: #0a1014;
+    --rail-highlight: #1e2e3a;
+    --border: #1e2830;
+    --border-bright: #2a3a47;
+    --accent: #00c8ff;
+    --accent-dim: #006880;
+    --accent-glow: rgba(0, 200, 255, 0.12);
+    --ok: #00e080;
+    --warn: #ffaa00;
+    --danger: #ff4040;
+    --text-primary: #c8dce8;
+    --text-secondary: #5a8090;
+    --text-dim: #2a4050;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    --font-ui: 'Inter', system-ui, sans-serif;
+    --module-gap: 3px;
+    --rail-width: 20px;
+    --screw-size: 10px;
+}
+
+/* ── Reset ──────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.5;
+    overflow: hidden;
+}
+
+/* ── App shell ──────────────────────────────────────────────────────────── */
+.radiance-app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: var(--bg-base);
+}
+
+/* ── Rack frame ─────────────────────────────────────────────────────────── */
+.rack-frame {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 0;
+    background: var(--bg-rack);
+    padding: 6px;
+    gap: 4px;
+}
+
+/* ── Rack rails ─────────────────────────────────────────────────────────── */
+.rack-rail {
+    width: var(--rail-width);
+    background: linear-gradient(90deg, #0c1216 0%, #172028 45%, #0c1216 100%);
+    border: 1px solid var(--rail-border);
+    border-radius: 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    gap: 0;
+    position: relative;
+    flex-shrink: 0;
+}
+
+    .rack-rail::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 8px;
+        bottom: 8px;
+        width: 2px;
+        transform: translateX(-50%);
+        background: #0a1014;
+        border-radius: 1px;
+    }
+
+.rail-screw {
+    width: var(--screw-size);
+    height: var(--screw-size);
+    border-radius: 50%;
+    background: radial-gradient(circle at 33% 33%, #253545, #0e1a22);
+    border: 1px solid #0a1218;
+    flex-shrink: 0;
+    margin: 4px 0;
+    position: relative;
+    z-index: 1;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+}
+
+    /* Phillips head slot */
+    .rail-screw::before,
+    .rail-screw::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        background: #0a1218;
+        transform-origin: center;
+    }
+
+    .rail-screw::before {
+        width: 5px;
+        height: 1px;
+        transform: translate(-50%, -50%);
+    }
+
+    .rail-screw::after {
+        width: 1px;
+        height: 5px;
+        transform: translate(-50%, -50%);
+    }
+
+/* ── Rack body (control col + display col) ──────────────────────────────── */
+/* ── Rack toolbar ────────────────────────────────────────────────────────── */
+.rack-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 14px;
+    height: 40px;
+    background: #0b1215;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.rack-title {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 3px;
+}
+
+.rack-hw-badge {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 2px 7px;
+    border: 1px solid var(--accent-dim);
+    border-radius: 10px;
+    color: var(--accent-dim);
+    letter-spacing: 1px;
+}
+
+.rack-toolbar-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+}
+
+.rack-tool-btn {
+    padding: 4px 10px;
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: border-color 0.1s, color 0.1s;
+}
+
+    .rack-tool-btn:hover {
+        border-color: var(--accent-dim);
+        color: var(--text-primary);
+    }
+
+    .rack-tool-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-glow);
+    }
+
+/* ── Rack module grid ────────────────────────────────────────────────────── */
+.rack-module-grid {
+    display: grid;
+    flex: 1;
+    gap: var(--module-gap);
+    min-height: 0;
+    min-width: 0;
+    align-items: start; /* columns don't stretch to fill */
+}
+
+.rack-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--module-gap);
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+    .rack-column::-webkit-scrollbar {
+        width: 3px;
+    }
+
+    .rack-column::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .rack-column::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 2px;
+    }
+
+/* Editing mode — subtle column highlight */
+.rack-column--editing {
+    border: 1px dashed #1e3040;
+    border-radius: 3px;
+    padding: 3px;
+    min-height: 60px;
+}
+
+.rack-slot {
+    position: relative;
+}
+
+/* Empty column drop target */
+.rack-drop-empty {
+    border: 1px dashed var(--border-bright);
+    border-radius: 3px;
+    padding: 20px 10px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+}
+
+/* SortableJS states */
+.rack-slot--ghost {
+    opacity: 0.2;
+}
+
+.rack-slot--chosen {
+    outline: 1px solid var(--accent-dim);
+}
+
+.rack-slot--drag {
+    opacity: 0.9;
+}
+
+/* Drop indicator — SortableJS injects a placeholder; we style it */
+.sortable-ghost .rack-module {
+    border: 2px dashed var(--accent) !important;
+    background: var(--accent-glow) !important;
+}
+
+/* Pause cursor during drag */
+body.is-dragging * {
+    cursor: grabbing !important;
+}
+
+/* ── Module drag handle + remove (visible when unlocked) ─────────────────── */
+.module-drag-handle {
+    margin-left: auto;
+    cursor: grab;
+    color: var(--text-dim);
+    font-size: 14px;
+    padding: 0 4px;
+    line-height: 1;
+    user-select: none;
+    transition: color 0.1s;
+}
+
+    .module-drag-handle:hover {
+        color: var(--accent);
+    }
+
+.module-remove-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
+    transition: color 0.1s;
+}
+
+    .module-remove-btn:hover {
+        color: var(--danger);
+    }
+
+/* Unlocked module gets a subtle amber outline */
+.rack-module.unlocked {
+    outline: 1px solid rgba(255, 170, 0, 0.2);
+}
+
+/* ── Library panel ───────────────────────────────────────────────────────── */
+.rack-library {
+    width: 200px;
+    flex-shrink: 0;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.rack-library-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-secondary);
+    letter-spacing: 2px;
+    flex-shrink: 0;
+}
+
+.library-category {
+    padding: 8px 10px 4px;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.library-module {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+}
+
+    .library-module:hover {
+        background: var(--bg-panel-alt);
+    }
+
+.library-module-name {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-primary);
+}
+
+.library-add-hint {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--accent-dim);
+}
+
+.library-empty {
+    padding: 20px 10px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+}
+
+
+/* ── Module card ────────────────────────────────────────────────────────── */
+.rack-module {
+    background: var(--bg-module);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+    /* Top edge highlight — machined edge effect */
+    .rack-module::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(90deg, transparent 0%, #253545 20%, #2a3f52 50%, #253545 80%, transparent 100%);
+        z-index: 1;
+    }
+
+    .rack-module.display-module {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+/* ── Module faceplate ───────────────────────────────────────────────────── */
+.module-faceplate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    flex-shrink: 0;
+    position: relative;
+}
+
+.faceplate-screw {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 33% 33%, #253545, #0e1a22);
+    border: 1px solid #0a1218;
+    flex-shrink: 0;
+    position: relative;
+}
+
+    .faceplate-screw::before, .faceplate-screw::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        background: #0a1218;
+    }
+
+    .faceplate-screw::before {
+        width: 4px;
+        height: 1px;
+        transform: translate(-50%,-50%);
+    }
+
+    .faceplate-screw::after {
+        width: 1px;
+        height: 4px;
+        transform: translate(-50%,-50%);
+    }
+
+.faceplate-meta {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+}
+
+.faceplate-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 5px var(--ok);
+    flex-shrink: 0;
+}
+
+    .faceplate-led.warn {
+        background: var(--warn);
+        box-shadow: 0 0 5px var(--warn);
+    }
+
+    .faceplate-led.danger {
+        background: var(--danger);
+        box-shadow: 0 0 5px var(--danger);
+    }
+
+    .faceplate-led.off {
+        background: var(--text-dim);
+        box-shadow: none;
+    }
+
+/* ── Module body ────────────────────────────────────────────────────────── */
+.module-body {
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--border);
+}
+
+    .module-body.display-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        overflow: hidden;
+    }
+
+/* ── Nameplate ──────────────────────────────────────────────────────────── */
+.nameplate {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 2px;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.np-rivet {
+    display: block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.np-text {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* Style A — Brushed Aluminum */
+.np-brushedaluminum {
+    padding: 3px 10px 3px 8px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #2e404a 0%, #22323a 35%, #283840 65%, #1c2c34 100%);
+    border-top: 1px solid #3e5868;
+    border-left: 1px solid #3e5868;
+    border-right: 1px solid #0e1a20;
+    border-bottom: 1px solid #0e1a20;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.5), 0 1px 2px rgba(0,0,0,0.5);
+}
+
+    .np-brushedaluminum::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: 2px;
+        background: repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.012) 3px, rgba(255,255,255,0.012) 4px);
+    }
+
+    .np-brushedaluminum .np-text {
+        font-size: 11px;
+        color: #0c1820;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.18), 0 -1px 0 rgba(0,0,0,0.6);
+    }
+
+    .np-brushedaluminum .np-rivet {
+        background: radial-gradient(circle at 35% 35%, #4a6878, #0e1820);
+        border: 1px solid #0a1418;
+    }
+
+/* Style C — Steel Stamped */
+.np-steelstamped {
+    padding: 4px 12px;
+    background: linear-gradient(180deg, #1e2a30 0%, #161e24 60%, #1a2228 100%);
+    border: 1px solid #1e2c34;
+    border-radius: 1px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), inset 0 -1px 0 rgba(0,0,0,0.6), 0 1px 3px rgba(0,0,0,0.7);
+}
+
+    .np-steelstamped .np-text {
+        font-size: 10px;
+        letter-spacing: 3.5px;
+        color: #4a6a7a;
+        text-shadow: 0 -1px 0 rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.04);
+    }
+
+    .np-steelstamped .np-rivet {
+        width: 4px;
+        height: 4px;
+        background: radial-gradient(circle at 30% 30%, #2e4050, #0a1218);
+        border: 1px solid #0a1214;
+    }
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+.ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.ctrl-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    min-width: 58px;
+    flex-shrink: 0;
+}
+
+.ctrl-value {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+/* ── Frequency display ───────────────────────────────────────────────────── */
+.freq-readout {
+    font-family: var(--font-mono);
+    font-size: 30px;
+    font-weight: 300;
+    color: var(--accent);
+    letter-spacing: 2px;
+    line-height: 1;
+    margin-bottom: 3px;
+}
+
+    .freq-readout .freq-unit {
+        font-size: 14px;
+        color: var(--accent-dim);
+        margin-left: 3px;
+    }
+
+.freq-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+/* ── Step buttons ────────────────────────────────────────────────────────── */
+.btn-group {
+    display: flex;
+    gap: 2px;
+}
+
+.btn {
+    padding: 5px 9px;
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color 0.1s, color 0.1s, background 0.1s;
+    letter-spacing: 0.5px;
+}
+
+    .btn:hover {
+        border-color: var(--accent-dim);
+        color: var(--text-primary);
+    }
+
+    .btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-glow);
+    }
+
+    .btn.danger {
+        border-color: var(--danger);
+        color: var(--danger);
+    }
+
+/* ── Mode grid ───────────────────────────────────────────────────────────── */
+.mode-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    margin-bottom: 10px;
+}
+
+.mode-btn {
+    padding: 6px 0;
+    text-align: center;
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.1s;
+}
+
+    .mode-btn:hover {
+        border-color: var(--accent-dim);
+        color: var(--text-primary);
+    }
+
+    .mode-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-glow);
+    }
+
+/* ── Toggle ──────────────────────────────────────────────────────────────── */
+.toggle {
+    display: inline-block;
+    position: relative;
+    width: 30px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+    .toggle input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+.toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-input);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+    .toggle-track::before {
+        content: '';
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        top: 2px;
+        left: 2px;
+        border-radius: 50%;
+        background: var(--text-dim);
+        transition: transform 0.15s, background 0.15s;
+    }
+
+.toggle input:checked + .toggle-track {
+    background: var(--accent-glow);
+    border-color: var(--accent-dim);
+}
+
+    .toggle input:checked + .toggle-track::before {
+        transform: translateX(14px);
+        background: var(--accent);
+    }
+
+/* ── Sliders ─────────────────────────────────────────────────────────────── */
+input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--border-bright);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+}
+
+    input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 2px var(--accent-glow);
+        cursor: pointer;
+    }
+
+    input[type=range]:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+
+/* ── Number input ────────────────────────────────────────────────────────── */
+input[type=number] {
+    background: var(--bg-input);
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 6px;
+    width: 84px;
+    outline: none;
+    transition: border-color 0.1s;
+}
+
+    input[type=number]:focus {
+        border-color: var(--accent);
+    }
+
+    input[type=number]::-webkit-inner-spin-button {
+        opacity: 0.3;
+    }
+
+/* ── Antenna selector ────────────────────────────────────────────────────── */
+.ant-grid {
+    display: flex;
+    gap: 2px;
+}
+
+.ant-btn {
+    flex: 1;
+    padding: 6px 4px;
+    text-align: center;
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.1s;
+    letter-spacing: 0.5px;
+}
+
+    .ant-btn:hover {
+        border-color: var(--accent-dim);
+    }
+
+    .ant-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-glow);
+    }
+
+/* ── Display area shared ─────────────────────────────────────────────────── */
+.display-canvas {
+    display: block;
+    width: 100%;
+    background: #000;
+}
+
+.freq-ruler {
+    height: 20px;
+    background: #0b1318;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: visible;
+    flex-shrink: 0;
+    z-index: 2;
+}
+
+.ruler-tick-label {
+    position: absolute;
+    top: 4px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-secondary);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.vfo-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--accent);
+    box-shadow: 0 0 4px var(--accent);
+    pointer-events: none;
+    z-index: 2;
+}
+
+.filter-shade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(0, 200, 255, 0.06);
+    border-left: 1px solid rgba(0, 200, 255, 0.25);
+    border-right: 1px solid rgba(0, 200, 255, 0.25);
+    pointer-events: none;
+    z-index: 1;
+}
+
+
+/* ── Status bar ──────────────────────────────────────────────────────────── */
+.status-bar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 12px;
+    height: 28px;
+    background: #0b1215;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.status-item {
+    display: flex;
+    gap: 5px;
+}
+
+.status-lbl {
+    color: var(--text-dim);
+}
+
+.status-val {
+    color: var(--text-primary);
+}
+
+    .status-val.ok {
+        color: var(--ok);
+    }
+
+    .status-val.warn {
+        color: var(--warn);
+    }
+
+    .status-val.danger {
+        color: var(--danger);
+    }
+
+    .status-val.accent {
+        color: var(--accent);
+    }
+
+/* ── Scope overlay helpers ───────────────────────────────────────────────── */
+.scope-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 120px;
+    background: #000;
+    overflow: hidden;
+}
+
+    .scope-wrap canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+
+/* Outer bezel — gives the screen a recessed physical look */
+.mem-screen-bezel {
+    margin: 0 0 8px;
+    padding: 3px;
+    background: #060a0c;
+    border: 1px solid #0a1418;
+    border-radius: 3px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.8), inset 0 0 0 1px #0d1820;
+}
+
+/* The screen itself — VFD green phosphor */
+.mem-screen {
+    background: #020d08;
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+    /* Scanline texture overlay */
+    background-image: repeating-linear-gradient( 0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.18) 2px, rgba(0, 0, 0, 0.18) 3px );
+    /* Subtle green phosphor glow on the whole screen */
+    box-shadow: inset 0 0 20px rgba(0, 255, 80, 0.04);
+}
+
+/* Header row */
+.mem-screen-header {
+    display: flex;
+    align-items: center;
+    padding: 3px 6px;
+    border-bottom: 1px solid #0a2010;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #1a4028;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+
+/* Channel list */
+.mem-channel-list {
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+    .mem-channel-list::-webkit-scrollbar {
+        width: 3px;
+    }
+
+    .mem-channel-list::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .mem-channel-list::-webkit-scrollbar-thumb {
+        background: #0a2010;
+    }
+
+/* Individual channel row */
+.mem-channel-row {
+    display: flex;
+    align-items: center;
+    padding: 3px 6px;
+    cursor: pointer;
+    border-bottom: 1px solid #050e08;
+    transition: background 0.08s;
+    gap: 6px;
+    min-height: 22px;
+}
+
+    .mem-channel-row:hover {
+        background: rgba(0, 255, 80, 0.04);
+    }
+
+    .mem-channel-row.active {
+        background: rgba(0, 255, 80, 0.08);
+    }
+
+.mem-ch-num {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #1a5030;
+    min-width: 18px;
+    letter-spacing: 1px;
+}
+
+.mem-ch-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #00c860;
+    flex: 1;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    /* Phosphor text glow */
+    text-shadow: 0 0 8px rgba(0, 200, 80, 0.6);
+}
+
+.mem-ch-freq {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #00a050;
+    width: 100px;
+    text-align: right;
+    letter-spacing: 0.5px;
+    text-shadow: 0 0 6px rgba(0, 160, 80, 0.4);
+}
+
+.mem-ch-mode {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #1a6035;
+    width: 36px;
+    text-align: right;
+    letter-spacing: 1px;
+}
+
+.mem-ch-empty {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #0a2015;
+    flex: 1;
+    letter-spacing: 3px;
+}
+
+/* Blinking cursor on active row */
+.mem-cursor {
+    color: #00ff60;
+    font-size: 9px;
+    animation: mem-blink 1.1s step-end infinite;
+    text-shadow: 0 0 6px rgba(0, 255, 96, 0.8);
+}
+
+@keyframes mem-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0;
+    }
+}
+
+/* ── Write controls ──────────────────────────────────────────────────────── */
+.mem-controls {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+}
+
+.mem-label-input {
+    background: var(--bg-input);
+    border: 1px solid var(--border-bright);
+    border-radius: 2px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 6px;
+    width: 100px;
+    outline: none;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: border-color 0.1s;
+}
+
+    .mem-label-input:focus {
+        border-color: var(--accent);
+    }
+
+/* Slot selector buttons — compact grid */
+.mem-slot-btn {
+    padding: 3px 5px !important;
+    font-size: 9px !important;
+    min-width: 28px;
+}
+
+    .mem-slot-btn.filled {
+        color: var(--ok);
+        border-color: #1a3a28;
+    }
+
+    .mem-slot-btn.active.filled {
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+/* ── VFD Screen ───────────────────────────────────────────────────────────
+   Reusable phosphor display wrapper.
+   Palette variants: .vfd-green  .vfd-amber  .vfd-blue
+   ─────────────────────────────────────────────────────────────────────── */
+
+.vfd-bezel {
+    margin: 0 0 8px;
+    padding: 3px;
+    background: #060a0c;
+    border: 1px solid #0a1418;
+    border-radius: 3px;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 0 0 1px #0d1820;
+}
+
+.vfd-screen {
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+    /* Scanlines */
+    background-image: repeating-linear-gradient( 0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.18) 2px, rgba(0, 0, 0, 0.18) 3px );
+}
+
+.vfd-content {
+    overflow-y: auto;
+}
+
+    .vfd-content::-webkit-scrollbar {
+        width: 3px;
+    }
+
+    .vfd-content::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+.vfd-header {
+    display: flex;
+    align-items: center;
+    padding: 3px 6px;
+    letter-spacing: 1.5px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    text-transform: uppercase;
+}
+
+/* ── Green — classic VFD (memory, morse) ─────────────────────────────── */
+.vfd-green {
+    background-color: #020d08;
+    box-shadow: inset 0 0 20px rgba(0, 255, 80, 0.04);
+}
+
+    .vfd-green .vfd-content::-webkit-scrollbar-thumb {
+        background: #0a2010;
+    }
+
+    .vfd-green .vfd-header {
+        color: #1a4028;
+        border-bottom: 1px solid #0a2010;
+    }
+
+    /* Text helpers for green palette */
+    .vfd-green .vfd-text-primary {
+        color: #00c860;
+        text-shadow: 0 0 8px rgba(0, 200, 80, 0.6);
+    }
+
+    .vfd-green .vfd-text-secondary {
+        color: #00a050;
+        text-shadow: 0 0 6px rgba(0, 160, 80, 0.4);
+    }
+
+    .vfd-green .vfd-text-dim {
+        color: #1a5030;
+    }
+
+    .vfd-green .vfd-text-ghost {
+        color: #0a2015;
+    }
+
+    .vfd-green .vfd-row-hover:hover {
+        background: rgba(0, 255, 80, 0.04);
+    }
+
+    .vfd-green .vfd-row-active {
+        background: rgba(0, 255, 80, 0.08);
+    }
+
+    .vfd-green .vfd-divider {
+        border-bottom: 1px solid #050e08;
+    }
+
+    .vfd-green .vfd-cursor {
+        color: #00ff60;
+        text-shadow: 0 0 6px rgba(0, 255, 96, 0.8);
+        animation: vfd-blink 1.1s step-end infinite;
+    }
+
+/* ── Amber — classic terminal/oscilloscope ───────────────────────────── */
+.vfd-amber {
+    background-color: #0d0800;
+    box-shadow: inset 0 0 20px rgba(255, 160, 0, 0.04);
+}
+
+    .vfd-amber .vfd-content::-webkit-scrollbar-thumb {
+        background: #201000;
+    }
+
+    .vfd-amber .vfd-header {
+        color: #3a2000;
+        border-bottom: 1px solid #201000;
+    }
+
+    .vfd-amber .vfd-text-primary {
+        color: #ffaa00;
+        text-shadow: 0 0 8px rgba(255, 170, 0, 0.5);
+    }
+
+    .vfd-amber .vfd-text-secondary {
+        color: #cc7a00;
+        text-shadow: 0 0 6px rgba(200, 120, 0, 0.4);
+    }
+
+    .vfd-amber .vfd-text-dim {
+        color: #4a2800;
+    }
+
+    .vfd-amber .vfd-text-ghost {
+        color: #201200;
+    }
+
+    .vfd-amber .vfd-row-hover:hover {
+        background: rgba(255, 160, 0, 0.04);
+    }
+
+    .vfd-amber .vfd-row-active {
+        background: rgba(255, 160, 0, 0.08);
+    }
+
+    .vfd-amber .vfd-divider {
+        border-bottom: 1px solid #150a00;
+    }
+
+    .vfd-amber .vfd-cursor {
+        color: #ffcc00;
+        text-shadow: 0 0 6px rgba(255, 200, 0, 0.8);
+        animation: vfd-blink 1.1s step-end infinite;
+    }
+
+/* ── Blue — modern LCD/OLED feel ─────────────────────────────────────── */
+.vfd-blue {
+    background-color: #020810;
+    box-shadow: inset 0 0 20px rgba(0, 160, 255, 0.04);
+}
+
+    .vfd-blue .vfd-content::-webkit-scrollbar-thumb {
+        background: #0a1830;
+    }
+
+    .vfd-blue .vfd-header {
+        color: #1a3050;
+        border-bottom: 1px solid #0a1828;
+    }
+
+    .vfd-blue .vfd-text-primary {
+        color: #00c8ff;
+        text-shadow: 0 0 8px rgba(0, 200, 255, 0.5);
+    }
+
+    .vfd-blue .vfd-text-secondary {
+        color: #0090cc;
+        text-shadow: 0 0 6px rgba(0, 150, 200, 0.4);
+    }
+
+    .vfd-blue .vfd-text-dim {
+        color: #1a3850;
+    }
+
+    .vfd-blue .vfd-text-ghost {
+        color: #0a1a28;
+    }
+
+    .vfd-blue .vfd-row-hover:hover {
+        background: rgba(0, 160, 255, 0.04);
+    }
+
+    .vfd-blue .vfd-row-active {
+        background: rgba(0, 160, 255, 0.08);
+    }
+
+    .vfd-blue .vfd-divider {
+        border-bottom: 1px solid #050e18;
+    }
+
+    .vfd-blue .vfd-cursor {
+        color: #00e8ff;
+        text-shadow: 0 0 6px rgba(0, 230, 255, 0.8);
+        animation: vfd-blink 1.1s step-end infinite;
+    }
+
+/* ── Shared blink animation ───────────────────────────────────────────── */
+@keyframes vfd-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0;
+    }
+}

@@ -1,0 +1,143 @@
+using MathNet.Numerics;
+using Radiance.Server.Hubs;
+using Radiance.Server.Native;
+using Radiance.Server.Services;
+using System.Net.WebSockets;
+using System.Text.Json;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ── Native SDRplay API ────────────────────────────────────────────────────────
+// Load sdrplay_api.dll before any services start. Path is read from config
+// (appsettings.json "SdrPlay:ApiPath") with a fallback inside SdrPlayLoader.
+SdrPlayLoader.Load(builder.Configuration["SdrPlay:ApiPath"]);
+
+// ── MathNet native acceleration ───────────────────────────────────────────────
+// Enables MKL for FFT — significant speedup over the managed fallback.
+Control.UseNativeMKL();
+
+// ── Services ──────────────────────────────────────────────────────────────────
+builder.Services.AddSignalR(o =>
+{
+    o.MaximumReceiveMessageSize = 1024 * 1024;
+    o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+
+    // Waterfall lines arrive at up to 60 fps — buffer a small window so
+    // a slow client doesn't cause the server-side channel to block the
+    // DSP callback thread. Lines that overflow are dropped (acceptable —
+    // the waterfall is a live display, not a recording).
+    o.StreamBufferCapacity = 20;
+}).AddJsonProtocol(o =>
+{
+    o.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    o.PayloadSerializerOptions.PropertyNameCaseInsensitive = true;
+    o.PayloadSerializerOptions.Converters.Add(
+        new System.Text.Json.Serialization.JsonStringEnumConverter());
+}); ;
+
+// RadioService is a singleton — it owns the hardware session and DSP pipeline
+// for the lifetime of the process.
+builder.Services.AddSingleton<RadioService>();
+
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    p.WithOrigins(
+        "https://localhost:7062",
+        "http://localhost:5019",
+        "https://localhost:7129")
+     .AllowAnyHeader()
+     .AllowAnyMethod()
+     .AllowCredentials()));
+
+var app = builder.Build();
+
+// ── Middleware ────────────────────────────────────────────────────────────────
+app.UseCors();
+app.UseWebSockets();
+app.UseStaticFiles();
+
+// ── SignalR hub ───────────────────────────────────────────────────────────────
+app.MapHub<RadioHub>("/hubs/radio");
+
+// ── Raw WebSocket audio stream ────────────────────────────────────────────────
+// Bypasses SignalR/JSON for minimal latency — sends raw int16 LE PCM frames.
+// Each frame = 9600 bytes = 4800 int16 samples = 100 ms at 48 kHz mono.
+//
+// Usage: ws://host/ws/audio?demodId=<id>
+//   demodId must match an active DemodDescriptor.Id in the current DeviceState.
+//   The demodulator must already exist (created via SignalR CreateDemod).
+//   Audio decoding is gated — enabled on connect, disabled on disconnect.
+//
+// Note: this endpoint is best for single-consumer low-latency playback.
+// For multi-consumer or recorded audio, use SignalR StreamAudio instead.
+app.MapGet("/ws/audio", async (HttpContext ctx, RadioService radio) =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest)
+    {
+        ctx.Response.StatusCode = 400;
+        return;
+    }
+
+    var demodId = ctx.Request.Query["demodId"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(demodId))
+    {
+        ctx.Response.StatusCode = 400;
+        await ctx.Response.WriteAsync("demodId query parameter is required.");
+        return;
+    }
+
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    using var cts = new CancellationTokenSource();
+
+    void OnAudio(string id, byte[] pcm)
+    {
+        if (id != demodId) return;
+        if (ws.State != WebSocketState.Open) { cts.Cancel(); return; }
+
+        // Fire-and-forget — must not block the DSP callback thread.
+        // A slow client will accumulate pending SendAsync tasks; the
+        // CancellationTokenSource ensures they abort on disconnect.
+        _ = ws.SendAsync(pcm, WebSocketMessageType.Binary, true, cts.Token);
+    }
+
+    radio.AudioReady += OnAudio;
+    radio.SetAudioEnabled(demodId, true);
+
+    try
+    {
+        // Keep alive — drain any incoming messages (none expected from client)
+        var buf = new byte[256];
+        while (ws.State == WebSocketState.Open && !cts.IsCancellationRequested)
+        {
+            var result = await ws.ReceiveAsync(buf, cts.Token);
+            if (result.MessageType == WebSocketMessageType.Close)
+                break;
+        }
+    }
+    catch (OperationCanceledException) { }
+    finally
+    {
+        radio.AudioReady -= OnAudio;
+        radio.SetAudioEnabled(demodId, false);
+
+        if (ws.State == WebSocketState.Open)
+            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", default);
+    }
+});
+
+// ── Health check ──────────────────────────────────────────────────────────────
+// Minimal ops endpoint for load balancers and uptime monitors.
+// All real client interactions go through the SignalR hub at /hubs/radio.
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "ok",
+    time = DateTime.UtcNow,
+    version = "1.0"
+}));
+
+// Eagerly resolve RadioService so the singleton is constructed at startup
+// rather than on the first request. This surfaces any native library load
+// failures (missing sdrplay_api.dll, wrong architecture, etc.) immediately
+// in the startup log rather than on the first client connection.
+_ = app.Services.GetRequiredService<RadioService>();
+
+app.Run();

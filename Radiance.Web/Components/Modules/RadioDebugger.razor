@@ -1,0 +1,344 @@
+﻿@using Radiance.Shared
+@using Radiance.Web.Services
+@inject IReceiverService Receiver
+@implements IDisposable
+
+<RackModule ModuleId="RadioDebug"
+            Title="Radio Debug"
+            TitleStyle="Nameplate.NameplateStyle.BrushedAluminum">
+    <Meta>
+        <div class="faceplate-led @LedClass" title="@Receiver.ConnectionStatus.ToString()"></div>
+    </Meta>
+    <Body>
+
+        <!-- ── Hub connection ──────────────────────────────────────────────── -->
+        <div class="section-label">Hub</div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Status</span>
+            <span class="ctrl-value" style="color:@StatusColor">@Receiver.ConnectionStatus</span>
+        </div>
+        <div class="grid grid-cols-2 gap-[3px] mb-[10px]">
+            <button class="vfo-step-btn" @onclick="HubConnect" disabled="@_busy">
+                Connect Hub
+            </button>
+            <button class="vfo-step-btn" @onclick="HubDisconnect" disabled="@_busy">
+                Disconnect Hub
+            </button>
+        </div>
+
+        <!-- ── Device list ─────────────────────────────────────────────────── -->
+        <div class="section-label">Devices</div>
+        @if (Receiver.AvailableDevices.Length == 0)
+        {
+            <div class="font-mono text-[10px] mb-[4px]" style="color:var(--text-dim)">
+                No devices found
+            </div>
+        }
+        else
+        {
+            @foreach (var d in Receiver.AvailableDevices)
+            {
+                var dev = d;
+                <div class="flex items-center gap-[6px] mb-[3px] px-[6px] py-[4px] rounded-[2px]"
+                     style="background:#0a0d0f; border:1px solid @(dev.InUse ? "var(--accent-dim)" : "var(--border)")">
+                    <div class="faceplate-led @(dev.InUse ? "" : "off")" style="flex-shrink:0"></div>
+                    <div class="flex-1 min-w-0">
+                        <div class="font-mono text-[10px]"
+                             style="color:@(dev.InUse ? "var(--accent)" : "var(--text-primary)")">
+                            @dev.HwVer
+                        </div>
+                        <div class="font-mono text-[8px] truncate" style="color:var(--text-dim)">
+                            @dev.Serial
+                        </div>
+                    </div>
+                    @if (!dev.InUse)
+                    {
+                        <button class="vfo-step-btn px-[8px] py-[3px] text-[9px]"
+                                @onclick="() => DeviceConnect(dev.Serial)"
+                                disabled="@_busy">
+                            Connect
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="vfo-step-btn px-[8px] py-[3px] text-[9px]"
+                                style="color:var(--warn)"
+                                @onclick="DeviceDisconnect"
+                                disabled="@_busy">
+                            Stop
+                        </button>
+                    }
+                </div>
+            }
+        }
+        <div class="grid grid-cols-1 gap-[3px] mb-[10px]">
+            <button class="vfo-step-btn" @onclick="ScanDevices" disabled="@_busy">
+                ⟳ Scan for Devices
+            </button>
+        </div>
+
+        <!-- ── Quick commands ──────────────────────────────────────────────── -->
+        <div class="section-label">Commands</div>
+
+        <div class="ctrl-row mb-[4px]">
+            <span class="ctrl-label">Freq (MHz)</span>
+            <input class="debug-input flex-1" type="number" step="0.001"
+                   @bind="_freqMhz" @bind:event="oninput" />
+            <button class="vfo-step-btn px-[8px] py-[2px] text-[9px]"
+                    @onclick="SendFrequency" disabled="@_busy">
+                Set
+            </button>
+        </div>
+
+        <div class="ctrl-row mb-[4px]">
+            <span class="ctrl-label">Mode</span>
+            <select class="debug-input flex-1" @bind="_demodMode">
+                @foreach (var m in Enum.GetValues<DemodMode>())
+                {
+                    <option value="@m">@m</option>
+                }
+            </select>
+            <button class="vfo-step-btn px-[8px] py-[2px] text-[9px]"
+                    @onclick="SendMode" disabled="@_busy">
+                Set
+            </button>
+        </div>
+
+        <div class="ctrl-row mb-[4px]">
+            <span class="ctrl-label">Antenna</span>
+            <select class="debug-input flex-1" @bind="_antenna">
+                @foreach (var a in Enum.GetValues<AntennaPort>())
+                {
+                    <option value="@a">@a.ToString().Replace("_", " ")</option>
+                }
+            </select>
+            <button class="vfo-step-btn px-[8px] py-[2px] text-[9px]"
+                    @onclick="SendAntenna" disabled="@_busy">
+                Set
+            </button>
+        </div>
+
+        <div class="ctrl-row mb-[10px]">
+            <span class="ctrl-label">AGC</span>
+            <input type="checkbox" @bind="_agc" class="mx-[4px]" />
+            <span class="ctrl-label">Gain</span>
+            <input class="debug-input w-[40px]" type="number"
+                   @bind="_gainDb" disabled="@_agc" />
+            <button class="vfo-step-btn px-[8px] py-[2px] text-[9px]"
+                    @onclick="SendGain" disabled="@_busy">
+                Set
+            </button>
+        </div>
+
+        <!-- ── Signal metrics ──────────────────────────────────────────────── -->
+        <div class="section-label">Metrics</div>
+        <div class="ctrl-row"><span class="ctrl-label">Signal</span>
+            <span class="ctrl-value">@_lastMetrics?.SignalDbm.ToString("F1") dBm</span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Noise</span>
+            <span class="ctrl-value">@_lastMetrics?.NoiseFloorDbm.ToString("F1") dBm</span></div>
+        <div class="ctrl-row"><span class="ctrl-label">SNR</span>
+            <span class="ctrl-value">@_lastMetrics?.SnrDb.ToString("F1") dB</span></div>
+        <div class="ctrl-row mb-[10px]"><span class="ctrl-label">Squelch</span>
+            <span class="ctrl-value" style="color:@(_lastMetrics?.Squelched == true ? "var(--warn)" : "inherit")">
+                @(_lastMetrics?.Squelched == true ? "CLOSED" : "OPEN")
+            </span>
+        </div>
+
+        <!-- ── Waterfall stats ─────────────────────────────────────────────── -->
+        <div class="section-label">Waterfall</div>
+        <div class="ctrl-row"><span class="ctrl-label">Lines rx</span>
+            <span class="ctrl-value">@_wfCount</span></div>
+        <div class="ctrl-row mb-[10px]"><span class="ctrl-label">Peak</span>
+            <span class="ctrl-value">@_wfPeak.ToString("F1") dBm</span></div>
+
+        <!-- ── Log ─────────────────────────────────────────────────────────── -->
+        <div class="section-label">Log</div>
+        <div class="flex justify-end mb-[2px]">
+            <button class="vfo-step-btn px-[8px] py-[1px] text-[9px]"
+                    @onclick="() => { _log.Clear(); StateHasChanged(); }">
+                Clear
+            </button>
+        </div>
+        <div class="font-mono text-[9px] overflow-y-auto rounded-[2px] px-[6px] py-[4px]"
+             style="height:160px; background:#060809; border:1px solid var(--border);
+                    color:var(--text-secondary); line-height:1.6;">
+            @foreach (var entry in _log)
+            {
+                <div style="color:@entry.Color">@entry.Text</div>
+            }
+        </div>
+
+    </Body>
+</RackModule>
+
+<style>
+    .section-label {
+        font-family: var(--font-mono);
+        font-size: 8px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin-bottom: 4px;
+        margin-top: 2px;
+    }
+    .debug-input {
+        background: #0a0d0f;
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        color: var(--text-primary);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        padding: 2px 4px;
+        outline: none;
+    }
+    .debug-input:focus { border-color: var(--accent-dim); }
+</style>
+
+@code {
+    // ── State ────────────────────────────────────────────────────────────────
+
+    private bool _busy;
+    private double _freqMhz = 120.5;
+    private DemodMode _demodMode = DemodMode.AM;
+    private AntennaPort _antenna = AntennaPort.Antenna_A;
+    private int _gainDb = 40;
+    private bool _agc = true;
+
+    private SignalMetrics? _lastMetrics;
+    private int _wfCount;
+    private float _wfPeak = -140f;
+
+    private record LogEntry(string Text, string Color);
+    private readonly List<LogEntry> _log = new();
+
+    // ── LED / colors ─────────────────────────────────────────────────────────
+
+    private string LedClass => Receiver.ConnectionStatus switch
+    {
+        ConnectionStatus.Receiving    => "",
+        ConnectionStatus.Connected    => "warn",
+        ConnectionStatus.Reconnecting => "warn",
+        _                             => "off",
+    };
+
+    private string StatusColor => Receiver.ConnectionStatus switch
+    {
+        ConnectionStatus.Receiving    => "var(--accent)",
+        ConnectionStatus.Connected    => "var(--warn)",
+        ConnectionStatus.Reconnecting => "var(--warn)",
+        ConnectionStatus.Error        => "#f66",
+        _                             => "var(--text-dim)",
+    };
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    protected override void OnInitialized()
+    {
+        Receiver.StateChanged      += OnStateChanged;
+        Receiver.DeviceListUpdated += OnDeviceList;
+        Receiver.WaterfallLineReady += OnWaterfall;
+        Receiver.MetricsUpdated    += OnMetrics;
+        Log("Panel ready.", "var(--text-dim)");
+    }
+
+    private void OnStateChanged()
+    {
+        Log($"Status → {Receiver.ConnectionStatus}", "var(--text-secondary)");
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnDeviceList(DeviceInfo[] devices)
+    {
+        var summary = devices.Length == 0
+            ? "none"
+            : string.Join(", ", devices.Select(d => $"{d.HwVer}/{d.Serial}{(d.InUse ? "*" : "")}"));
+        Log($"DeviceList → [{summary}]", "var(--accent)");
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnWaterfall(float[] bins)
+    {
+        _wfCount++;
+        _wfPeak = bins.Max();
+        if (_wfCount % 25 == 0)
+            InvokeAsync(StateHasChanged);
+    }
+
+    private void OnMetrics(SignalMetrics m)
+    {
+        _lastMetrics = m;
+        InvokeAsync(StateHasChanged);
+    }
+
+    // ── Hub actions ───────────────────────────────────────────────────────────
+
+    private async Task HubConnect()    => await Run("Hub connect",    () => Receiver.StartAsync());
+    private async Task HubDisconnect() => await Run("Hub disconnect", () => Receiver.DisconnectDeviceAsync());
+
+    // ── Device actions ────────────────────────────────────────────────────────
+
+    private async Task ScanDevices()
+        => await Run("Scan devices", () => Receiver.RefreshDeviceListAsync());
+
+    private async Task DeviceConnect(string serial)
+        => await Run($"Connect {serial}", () => Receiver.ConnectDeviceAsync(serial));
+
+    private async Task DeviceDisconnect()
+        => await Run("Disconnect device", () => Receiver.DisconnectDeviceAsync());
+
+    // ── Command actions ───────────────────────────────────────────────────────
+
+    private async Task SendFrequency()
+        => await Run($"SetFrequency {_freqMhz} MHz",
+                () => Receiver.SetFrequencyAsync(_freqMhz * 1e6));
+
+    private async Task SendMode()
+        => await Run($"SetMode {_demodMode}",
+                () => Receiver.SetModeAsync(_demodMode));
+
+    private async Task SendAntenna()
+        => await Run($"SetAntenna {_antenna}",
+                () => Receiver.SetAntennaAsync(_antenna));
+
+    private async Task SendGain()
+        => await Run($"SetGain db={_gainDb} agc={_agc}",
+                () => Receiver.SetGainAsync(_gainDb, _agc));
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private async Task Run(string label, Func<Task> action)
+    {
+        _busy = true;
+        Log($"→ {label}", "var(--text-dim)");
+        StateHasChanged();
+        try
+        {
+            await action();
+            Log($"✓ {label}", "var(--accent)");
+        }
+        catch (Exception ex)
+        {
+            Log($"✗ {label}: {ex.Message}", "#f66");
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Log(string msg, string color = "var(--text-secondary)")
+    {
+        var ts = DateTime.Now.ToString("HH:mm:ss.ff");
+        _log.Add(new LogEntry($"[{ts}] {msg}", color));
+        if (_log.Count > 300) _log.RemoveAt(0);
+    }
+
+    public void Dispose()
+    {
+        Receiver.StateChanged      -= OnStateChanged;
+        Receiver.DeviceListUpdated -= OnDeviceList;
+        Receiver.WaterfallLineReady -= OnWaterfall;
+        Receiver.MetricsUpdated    -= OnMetrics;
+    }
+}

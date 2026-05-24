@@ -1,0 +1,330 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Waterfall Test</title>
+    <style>
+        body {
+            background: #080c0f;
+            color: #8aacbc;
+            font-family: monospace;
+            margin: 0;
+            padding: 16px;
+        }
+
+        h2 {
+            color: #00c8ff;
+            margin: 0 0 12px;
+            font-size: 14px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        #controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        button {
+            background: #0e1820;
+            border: 1px solid #2a3a47;
+            color: #8aacbc;
+            padding: 6px 16px;
+            cursor: pointer;
+            font-family: monospace;
+            font-size: 11px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+            button:hover {
+                border-color: #00c8ff;
+                color: #00c8ff;
+            }
+
+        #status {
+            font-size: 11px;
+        }
+
+        #stats {
+            font-size: 11px;
+            margin-bottom: 8px;
+            color: #4a6a7a;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            image-rendering: pixelated;
+        }
+
+        #spectrum {
+            height: 100px;
+            background: #060809;
+        }
+
+        #waterfall {
+            height: 400px;
+            background: #060809;
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Radiance — Waterfall Test</h2>
+
+    <div id="controls">
+        <button id="btnConnect">Connect</button>
+        <button id="btnDisconnect" disabled>Disconnect</button>
+        <span id="status">Disconnected</span>
+        <select id="deviceSelect"><option value="">— select device —</option></select>
+        <button id="btnStart">Start Radio</button>
+    </div>
+
+    <div id="stats">frames: 0 &nbsp;|&nbsp; fps: 0 &nbsp;|&nbsp; peak: — dBm</div>
+
+    <canvas id="spectrum"></canvas>
+    <canvas id="waterfall"></canvas>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+const SERVER = "http://localhost:5120";
+const MIN_DBM = -120, MAX_DBM = -20;
+const HISTORY = 400;
+const PALETTE  = buildPalette();
+
+// ── Canvas setup ──────────────────────────────────────────────────────────────
+
+const specCanvas = document.getElementById("spectrum");
+const wfCanvas   = document.getElementById("waterfall");
+const specCtx    = specCanvas.getContext("2d");
+const wfCtx      = wfCanvas.getContext("2d");
+
+function resize() {
+  specCanvas.width  = specCanvas.offsetWidth;
+  specCanvas.height = specCanvas.offsetHeight;
+  wfCanvas.width    = wfCanvas.offsetWidth;
+  wfCanvas.height   = wfCanvas.offsetHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ── Ring buffer ───────────────────────────────────────────────────────────────
+
+const ring = new Array(HISTORY).fill(null);
+let   head = 0, rowCount = 0;
+let   latestDbm = null;
+
+function pushLine(dbm) {
+  const w   = wfCanvas.width;
+  const row = new Uint8ClampedArray(w * 4);
+  for (let x = 0; x < w; x++) {
+    const bin  = Math.floor(x * dbm.length / w);
+    const norm = Math.max(0, Math.min(1, (dbm[bin] - MIN_DBM) / (MAX_DBM - MIN_DBM)));
+    const pi   = Math.floor(norm * 255) * 4;
+    row[x*4]   = PALETTE[pi];
+    row[x*4+1] = PALETTE[pi+1];
+    row[x*4+2] = PALETTE[pi+2];
+    row[x*4+3] = 255;
+  }
+  ring[head] = row;
+  head = (head + 1) % HISTORY;
+  if (rowCount < HISTORY) rowCount++;
+  latestDbm = dbm;
+}
+
+// ── Render loop ───────────────────────────────────────────────────────────────
+
+let dirty = false;
+let frameCount = 0, lastFpsTime = performance.now(), fps = 0;
+
+function render() {
+  requestAnimationFrame(render);
+  if (!dirty) return;
+  dirty = false;
+  frameCount++;
+
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    fps = Math.round(frameCount * 1000 / (now - lastFpsTime));
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+
+  renderSpectrum();
+  renderWaterfall();
+}
+requestAnimationFrame(render);
+
+function renderSpectrum() {
+  if (!latestDbm) return;
+  const sw = specCanvas.width, sh = specCanvas.height;
+  const img = specCtx.createImageData(sw, sh);
+  const d   = img.data;
+
+  for (let x = 0; x < sw; x++) {
+    const bin  = Math.floor(x * latestDbm.length / sw);
+    const norm = Math.max(0, Math.min(1, (latestDbm[bin] - MIN_DBM) / (MAX_DBM - MIN_DBM)));
+    const sigH = Math.max(1, Math.floor(norm * sh));
+    const pi   = Math.floor(norm * 255) * 4;
+    const r = PALETTE[pi], g = PALETTE[pi+1], b = PALETTE[pi+2];
+    for (let y = sh - sigH; y < sh; y++) {
+      const fade = Math.floor(120 + ((y - (sh - sigH)) / sigH) * 135);
+      const i = (y * sw + x) * 4;
+      d[i]=r; d[i+1]=g; d[i+2]=b; d[i+3]=fade;
+    }
+  }
+  specCtx.putImageData(img, 0, 0);
+
+  // Outline
+  specCtx.save();
+  specCtx.strokeStyle = "rgba(0,200,255,0.9)";
+  specCtx.lineWidth = 1.5;
+  specCtx.shadowColor = "rgba(0,180,255,0.4)";
+  specCtx.shadowBlur = 3;
+  specCtx.beginPath();
+  for (let x = 0; x < sw; x++) {
+    const bin  = Math.floor(x * latestDbm.length / sw);
+    const norm = Math.max(0, Math.min(1, (latestDbm[bin] - MIN_DBM) / (MAX_DBM - MIN_DBM)));
+    const y    = sh - Math.floor(norm * sh) - 1;
+    x === 0 ? specCtx.moveTo(x, y) : specCtx.lineTo(x, y);
+  }
+  specCtx.stroke();
+  specCtx.restore();
+}
+
+function renderWaterfall() {
+  if (rowCount === 0) return;
+  const ww = wfCanvas.width, wh = wfCanvas.height;
+  const img = wfCtx.createImageData(ww, wh);
+  const d   = img.data;
+  const rowH = wh / Math.min(rowCount, HISTORY);
+
+  for (let row = 0; row < rowCount; row++) {
+    const idx     = ((head - 1 - row) + HISTORY) % HISTORY;
+    const rowData = ring[idx];
+    if (!rowData) continue;
+    const yStart = Math.floor(row * rowH);
+    const yEnd   = Math.floor((row + 1) * rowH);
+    for (let y = yStart; y < yEnd && y < wh; y++) {
+      for (let x = 0; x < ww; x++) {
+        const di = (y * ww + x) * 4;
+        const si = x * 4;
+        d[di]=rowData[si]; d[di+1]=rowData[si+1]; d[di+2]=rowData[si+2]; d[di+3]=255;
+      }
+    }
+  }
+  wfCtx.putImageData(img, 0, 0);
+}
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+
+let totalFrames = 0;
+const statsEl = document.getElementById("stats");
+
+function updateStats(dbm) {
+  totalFrames++;
+  const peak = dbm.reduce((a, b) => Math.max(a, b), -999).toFixed(1);
+  if (totalFrames % 10 === 0)
+    statsEl.innerHTML = `frames: ${totalFrames} &nbsp;|&nbsp; fps: ${fps} &nbsp;|&nbsp; peak: ${peak} dBm`;
+}
+
+// ── SignalR ───────────────────────────────────────────────────────────────────
+
+let connection = null;
+const statusEl = document.getElementById("status");
+
+document.getElementById("btnConnect").onclick    = connect;
+document.getElementById("btnDisconnect").onclick = disconnect;
+        document.getElementById("btnStart").onclick = async () => {
+            const serial = document.getElementById("deviceSelect").value;
+            await connection.invoke("Connect", serial);
+        };
+
+async function connect() {
+  statusEl.textContent = "Connecting...";
+
+  connection = new signalR.HubConnectionBuilder()
+    .withUrl(`${SERVER}/hubs/radio`)
+    .withAutomaticReconnect()
+    .build();
+
+  connection.on("DeviceState", state => {
+    statusEl.textContent = state.connected ? `Streaming — ${state.hardwareKey}` : "Connected (no device)";
+  });
+
+    connection.on("DeviceList", devices => {
+        const sel = document.getElementById("deviceSelect");
+        sel.innerHTML = devices.map(d =>
+            `<option value="${d.serial}">${d.hwVer} — ${d.serial}</option>`
+        ).join("");
+    });
+
+  connection.onclose(() => {
+    statusEl.textContent = "Disconnected";
+    setButtons(false);
+  });
+
+    try {
+        await connection.start();
+        statusEl.textContent = "Connected";
+        setButtons(true);
+
+        // subscribe to waterfall stream
+        connection.stream("StreamWaterfall")
+            .subscribe({
+                next: line => {
+                    pushLine(line.dbmBins);
+                    updateStats(line.dbmBins);
+                    dirty = true;
+                },
+                error: e => console.error("Stream error:", e),
+                complete: () => console.log("Stream complete")
+            });
+    } catch (e) {
+        statusEl.textContent = `Error: ${e.message}`;
+    }
+}
+
+async function disconnect() {
+  if (connection) await connection.stop();
+}
+
+function setButtons(connected) {
+  document.getElementById("btnConnect").disabled    =  connected;
+  document.getElementById("btnDisconnect").disabled = !connected;
+}
+
+// ── Palette ───────────────────────────────────────────────────────────────────
+
+function buildPalette() {
+  const stops = [
+    [0.00, [0,0,0]],
+    [0.15, [0,0,80]],
+    [0.35, [0,40,180]],
+    [0.55, [0,200,200]],
+    [0.75, [255,200,0]],
+    [0.90, [255,40,0]],
+    [1.00, [255,255,255]],
+  ];
+  const out = new Uint8Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let lo = 0;
+    for (let s = 0; s < stops.length - 1; s++) if (t >= stops[s][0]) lo = s;
+    const [p0, c0] = stops[lo];
+    const [p1, c1] = stops[Math.min(lo+1, stops.length-1)];
+    const f = p1 > p0 ? (t - p0) / (p1 - p0) : 0;
+    out[i*4]   = Math.round(c0[0] + (c1[0]-c0[0]) * f);
+    out[i*4+1] = Math.round(c0[1] + (c1[1]-c0[1]) * f);
+    out[i*4+2] = Math.round(c0[2] + (c1[2]-c0[2]) * f);
+    out[i*4+3] = 255;
+  }
+  return out;
+}
+    </script>
+</body>
+</html>
