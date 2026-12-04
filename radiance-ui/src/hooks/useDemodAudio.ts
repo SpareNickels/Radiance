@@ -2,6 +2,8 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { getConnection } from '../lib/signalr'
 import { Invoke } from '../lib/signalr'
 import { HubConnectionState } from '@microsoft/signalr'
+import { useReceiverStore } from '../store/receiverStore'
+import { kiwiAudio } from '../backends/kiwi/KiwiAudio'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -16,7 +18,6 @@ function base64ToBytes(b64: string): Uint8Array {
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const SAMPLE_RATE    = 48_000
-const CHUNK_SAMPLES  = 4_800   // 100 ms per chunk — matches server AudioChunkSamples
 const INT16_MAX      = 32768
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -39,6 +40,14 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
   const nextTimeRef    = useRef(0)           // running playhead for gapless scheduling
   const abortRef       = useRef<AbortController | null>(null)
   const [playing, setPlaying] = useState(false)
+  const kiwiMode = useReceiverStore(s => s.backend === 'kiwi')
+
+  // Kiwi audio is owned by a singleton; mirror its playing flag.
+  useEffect(() => {
+    if (!kiwiMode) return
+    setPlaying(kiwiAudio.playing)
+    return kiwiAudio.onPlayingChange(setPlaying)
+  }, [kiwiMode])
 
   // ── Audio context init ────────────────────────────────────────────────────
 
@@ -81,6 +90,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
 
   const start = useCallback(async () => {
     if (playing) return
+    if (kiwiMode) { await kiwiAudio.setEnabled(true); return }
 
     const hub = getConnection()
     if (hub.state !== HubConnectionState.Connected) return
@@ -120,15 +130,16 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
       console.error(`[audio:${demodId}] stream failed`, e)
       setPlaying(false)
     }
-  }, [demodId, playing])
+  }, [demodId, playing, kiwiMode])
 
   // ── Stop streaming ────────────────────────────────────────────────────────
 
   const stop = useCallback(() => {
+    if (kiwiMode) { void kiwiAudio.setEnabled(false); return }
     abortRef.current?.abort()
     abortRef.current = null
     setPlaying(false)
-  }, [])
+  }, [kiwiMode])
 
   // ── Sync global volume / mute to gain node ────────────────────────────────
 

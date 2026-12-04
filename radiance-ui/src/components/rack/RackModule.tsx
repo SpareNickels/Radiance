@@ -1,6 +1,16 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, useSyncExternalStore } from 'react'
 import { useLayoutStore } from '../../store/layoutStore'
+import { useCollapseStore, isCollapsed, collapseKey } from '../../store/collapseStore'
 import Nameplate, { type NameplateStyle } from './Nameplate'
+
+const MOBILE_QUERY = '(max-width: 767px)'
+function useIsMobile() {
+  return useSyncExternalStore(
+    cb => { const m = window.matchMedia(MOBILE_QUERY); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
+    () => window.matchMedia(MOBILE_QUERY).matches,
+    () => false,
+  )
+}
 
 interface Props {
   moduleId:      string
@@ -20,6 +30,14 @@ export default function RackModule({
   isDisplay  = false,
 }: Props) {
   const { isLocked, isDragging, removeModule } = useLayoutStore()
+  // On a phone, tapping the header folds the module down to its title bar.
+  // Children stay mounted, so decoders, canvases and audio taps keep running while collapsed.
+  const mobile    = useIsMobile()
+  const overrides = useCollapseStore(s => s.overrides)
+  const toggle    = useCollapseStore(s => s.toggle)
+  const collapsed = isCollapsed(overrides, moduleId, mobile)
+  // Desktop folds only while the layout is locked, so header clicks never fight layout editing.
+  const foldable  = mobile || isLocked
 
   return (
     <div
@@ -27,11 +45,15 @@ export default function RackModule({
         'rack-module',
         isDragging ? 'dragging' : '',
         !isLocked  ? 'unlocked' : '',
+        collapsed  ? 'collapsed' : '',
       ].join(' ')}
       data-module-id={moduleId}
     >
       {/* Faceplate */}
-      <div className="module-faceplate">
+      <div className={`module-faceplate${foldable ? ' foldable' : ''}`}
+           onClick={foldable ? () => toggle(collapseKey(moduleId, mobile), collapsed) : undefined}
+           role={foldable ? 'button' : undefined}
+           aria-expanded={foldable ? !collapsed : undefined}>
         <div className="faceplate-screw" />
 
         <Nameplate text={title} style={titleStyle} />
@@ -39,6 +61,8 @@ export default function RackModule({
         {meta && (
           <div className="faceplate-meta">{meta}</div>
         )}
+
+        {foldable && <span className="faceplate-chevron" aria-hidden>{collapsed ? '▸' : '▾'}</span>}
 
         {!isLocked && (
           <>
@@ -55,7 +79,7 @@ export default function RackModule({
       </div>
 
       {/* Body */}
-      <div className={isDisplay ? 'display-body' : 'module-body'}>
+      <div className={isDisplay ? 'display-body' : 'module-body'} style={collapsed ? { display: 'none' } : undefined}>
         {children}
       </div>
     </div>

@@ -1,0 +1,288 @@
+// Direct browser client for a KiwiSDR receiver.
+//
+// Protocol notes (from jks-prv/kiwiclient, kiwi/client.py):
+//   - Two WebSockets per listener: /<ts>/SND (audio) and /<ts>/W/F (waterfall).
+//     Both use the same <ts> so the receiver counts them as one user.
+//   - Client → server: text "SET key=value ..." commands.
+//   - Server → client: binary frames tagged "MSG" | "SND" | "W/F" (first 3 bytes).
+//   - SND: tag(3) flags(1) seq(u32 LE) smeter(u16 BE) samples...
+//         samples = big-endian int16 when compression is off.
+//         dBm = 0.1 * smeter - 127
+//   - W/F: tag(3) skip(1) x_bin(u32 LE) flags_zoom(u32 LE) seq(u32 LE) bins(1024 × u8)
+//         dBm = byte - 255 + wfCal
+//   - MSG: tag(3) skip(1) "name=value name=value ..."
+//
+// Everything here is verified against the python client only; behavior on a
+// live receiver should be checked (see TODO markers).
+
+export type KiwiStatus = 'connecting' | 'open' | 'closed' | 'error'
+
+export interface KiwiCallbacks {
+  onStatus:    (status: KiwiStatus, message?: string) => void
+  /** startKHz / zoom come from the row header, so the window is always exact. */
+  onWaterfall: (row: Float32Array, seq: number, startKHz: number, zoom: number) => void
+  /** gapPackets > 0 means that many audio packets were lost just before this one. */
+  onAudio:     (samples: Float32Array, sampleRate: number, gapPackets: number) => void
+  onSmeter:    (dbm: number) => void
+  onInfo:      (info: KiwiInfo) => void
+}
+
+export interface KiwiInfo {
+  maxFreqKHz: number     // receiver bandwidth in kHz (30000 for a standard Kiwi)
+  sampleRate: number     // audio sample rate advertised by the receiver (≈12000)
+  wfCal:      number
+  zoomMax:    number
+}
+
+export interface KiwiTune {
+  mod:     string   // kiwi mode name: am, usb, lsb, cw, nbfm, ...
+  freqKHz: number
+  lowCut:  number   // Hz relative to carrier
+  highCut: number
+}
+
+export interface KiwiConnectOptions {
+  host:      string
+  port:      number
+  secure:    boolean
+  /** Go through this server's /relay/kiwi endpoint (for plain ws:// receivers on an HTTPS page). */
+  relay?:    boolean
+  password?: string
+  ident?:    string
+}
+
+const WF_BINS = 1024
+export const KIWI_MAX_ZOOM = 14
+
+const decoder = new TextDecoder()
+
+export class KiwiSession {
+  private snd: WebSocket | null = null
+  private wf:  WebSocket | null = null
+  private keepalive: ReturnType<typeof setInterval> | null = null
+  private closed = false
+
+  private info: KiwiInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
+  private audioRateSent = false
+  private sndReady = false
+  private lastSndSeq: number | null = null
+  private wfReady  = false
+
+  // Last requested state, replayed once the receiver says it is ready.
+  private tune: KiwiTune = { mod: 'am', freqKHz: 10000, lowCut: -4900, highCut: 4900 }
+  private zoom = 0
+  private cfKHz = 15000
+
+  private opts: KiwiConnectOptions
+  private cb: KiwiCallbacks
+
+  constructor(opts: KiwiConnectOptions, cb: KiwiCallbacks) {
+    this.opts = opts
+    this.cb = cb
+  }
+
+  get currentInfo(): KiwiInfo { return this.info }
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  connect(initialTune: KiwiTune, zoom: number, cfKHz: number) {
+    this.tune = initialTune
+    this.zoom = zoom
+    this.cfKHz = cfKHz
+    this.closed = false
+    this.cb.onStatus('connecting')
+
+    const ts = Math.floor(Date.now() / 1000) + Math.floor(Math.random() * 1000)
+    const base = this.opts.relay
+      ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay/kiwi/${this.opts.host}:${this.opts.port}/${ts}`
+      : `${this.opts.secure ? 'wss' : 'ws'}://${this.opts.host}:${this.opts.port}/${ts}`
+
+    try {
+      this.snd = this.open(`${base}/SND`, 'snd')
+      this.wf  = this.open(`${base}/W/F`, 'wf')
+    } catch (e) {
+      this.fail(e instanceof Error ? e.message : String(e))
+      return
+    }
+
+    this.keepalive = setInterval(() => {
+      this.send(this.snd, 'SET keepalive')
+      this.send(this.wf,  'SET keepalive')
+    }, 1000)
+  }
+
+  disconnect() {
+    this.closed = true
+    if (this.keepalive) clearInterval(this.keepalive)
+    this.keepalive = null
+    this.snd?.close()
+    this.wf?.close()
+    this.snd = this.wf = null
+    this.cb.onStatus('closed')
+  }
+
+  // ── Live control ──────────────────────────────────────────────────────────
+
+  setTune(t: KiwiTune) {
+    this.tune = t
+    if (this.sndReady) this.sendTune()
+  }
+
+  /** Move/zoom the waterfall window. cfKHz is the window center. */
+  setView(zoom: number, cfKHz: number) {
+    this.zoom = Math.max(0, Math.min(KIWI_MAX_ZOOM, Math.round(zoom)))
+    this.cfKHz = cfKHz
+    if (this.wfReady) this.sendZoom()
+  }
+
+  setAgc(on: boolean, manualGain = 50) {
+    this.send(this.snd, on
+      ? 'SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50'
+      : `SET agc=0 hang=0 thresh=-100 slope=6 decay=1000 manGain=${manualGain}`)
+  }
+
+  spanKHz(zoom = this.zoom) { return this.info.maxFreqKHz / Math.pow(2, zoom) }
+
+  // ── Sockets ───────────────────────────────────────────────────────────────
+
+  private open(url: string, kind: 'snd' | 'wf'): WebSocket {
+    const ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
+
+    ws.onopen = () => {
+      // kiwiclient sends "SET auth t=kiwi p=<password>" first, empty password allowed.
+      this.send(ws, `SET auth t=kiwi p=${this.opts.password ?? ''}`)
+      this.cb.onStatus('open')
+    }
+    ws.onmessage = ev => {
+      if (typeof ev.data === 'string') return
+      this.onFrame(new Uint8Array(ev.data as ArrayBuffer), kind)
+    }
+    ws.onerror = () => this.fail(`WebSocket error (${kind}) — ${this.opts.relay ? 'relay refused (host not in the catalog/allowlist?) or receiver unreachable' : 'receiver unreachable, busy, or blocked as mixed content'}`)
+    ws.onclose = () => {
+      if (!this.closed) this.fail(`Connection closed (${kind})`)
+    }
+    return ws
+  }
+
+  private send(ws: WebSocket | null, text: string) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(text)
+  }
+
+  private fail(message: string) {
+    if (this.closed) return
+    this.closed = true
+    if (this.keepalive) clearInterval(this.keepalive)
+    this.snd?.close()
+    this.wf?.close()
+    this.cb.onStatus('error', message)
+  }
+
+  // ── Frames ────────────────────────────────────────────────────────────────
+
+  private onFrame(u8: Uint8Array, kind: 'snd' | 'wf') {
+    if (u8.length < 4) return
+    const tag = String.fromCharCode(u8[0], u8[1], u8[2])
+    if (tag === 'MSG') this.onMsg(u8, kind)
+    else if (tag === 'SND') this.onSnd(u8)
+    else if (tag === 'W/F') this.onWf(u8)
+  }
+
+  private onMsg(u8: Uint8Array, kind: 'snd' | 'wf') {
+    const text = decoder.decode(u8.subarray(4))
+    const kv: Record<string, string> = {}
+    for (const part of text.split(' ')) {
+      if (!part) continue
+      const i = part.indexOf('=')
+      kv[i < 0 ? part : part.slice(0, i)] = i < 0 ? '' : part.slice(i + 1)
+    }
+
+    if ('too_busy' in kv) return this.fail('Receiver is full (all channels busy)')
+    if ('down' in kv)     return this.fail('Receiver is down')
+    // badp=0 means authentication succeeded; non-zero codes are failures.
+    if (kv.badp !== undefined && kv.badp !== '0')
+      return this.fail(kv.badp === '1' ? 'Password required or incorrect' : `Authentication refused (badp=${kv.badp})`)
+
+    if (kv.bandwidth)   this.info.maxFreqKHz = parseFloat(kv.bandwidth) / 1000
+    if (kv.wf_cal)      this.info.wfCal = parseInt(kv.wf_cal, 10)
+    if (kv.sample_rate) this.info.sampleRate = parseFloat(kv.sample_rate)
+
+    if (kv.audio_rate && kind === 'snd' && !this.audioRateSent) {
+      this.audioRateSent = true
+      this.send(this.snd, `SET AR OK in=${kv.audio_rate} out=44100`)
+    }
+
+    if (kv.sample_rate && kind === 'snd') {
+      this.send(this.snd, 'SET squelch=0 max=0')
+      this.send(this.snd, 'SET genattn=0')
+      this.send(this.snd, 'SET gen=0 mix=-1')
+      this.send(this.snd, `SET ident_user=${encodeURIComponent(this.opts.ident ?? 'Radiance')}`)
+      this.send(this.snd, 'SET compression=0')           // raw big-endian int16
+      this.setAgc(true)
+      this.sendTune()
+      this.send(this.snd, 'SET keepalive')
+      this.sndReady = true
+      this.cb.onInfo({ ...this.info })
+    }
+
+    if ('wf_setup' in kv) {
+      this.sendZoom()
+      this.send(this.wf, 'SET maxdb=-10 mindb=-110')
+      this.send(this.wf, 'SET wf_speed=4')               // 1..4, 4 = fastest (~23 rows/s)
+      this.send(this.wf, 'SET wf_comp=0')                // raw u8 bins
+      this.send(this.wf, `SET ident_user=${encodeURIComponent(this.opts.ident ?? 'Radiance')}`)
+      this.send(this.wf, 'SET keepalive')
+      this.wfReady = true
+      this.cb.onInfo({ ...this.info })
+    }
+  }
+
+  private sendTune() {
+    const t = this.tune
+    this.send(this.snd, `SET mod=${t.mod} low_cut=${t.lowCut} high_cut=${t.highCut} freq=${t.freqKHz.toFixed(3)}`)
+  }
+
+  private sendZoom() {
+    this.send(this.wf, `SET zoom=${this.zoom} cf=${this.cfKHz.toFixed(3)}`)
+  }
+
+  private onSnd(u8: Uint8Array) {
+    // tag(3) flags(1) seq(4) smeter(2) data
+    if (u8.length < 10) return
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
+    const flags = u8[3]
+    const smeter = dv.getUint16(8, false)
+    const seq = dv.getUint32(4, true)
+    let gap = 0
+    if (this.lastSndSeq !== null) {
+      const missed = (seq - this.lastSndSeq - 1) >>> 0
+      if (missed > 0 && missed < 1000) gap = missed
+    }
+    this.lastSndSeq = seq
+    this.cb.onSmeter(0.1 * smeter - 127)
+
+    if (flags & 0x08) return          // stereo/IQ modes not supported yet
+    if (flags & 0x10) return          // ADPCM — we request compression=0, so ignore stray frames
+
+    const n = (u8.length - 10) >> 1
+    const out = new Float32Array(n)
+    for (let i = 0; i < n; i++) out[i] = dv.getInt16(10 + i * 2, false) / 32768
+    this.cb.onAudio(out, this.info.sampleRate, gap)
+  }
+
+  private onWf(u8: Uint8Array) {
+    // tag(3) skip(1) x_bin(4) flags_zoom(4) seq(4) bins...
+    if (u8.length < 16 + 8) return
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
+    const xBin = dv.getUint32(4, true)
+    const zoom = dv.getUint32(8, true) & 0xffff
+    const seq = dv.getUint32(12, true)
+    // x_bin is the index of the first bin on a 2^14 × 1024 grid spanning the whole band.
+    const startKHz = xBin / (WF_BINS * (1 << KIWI_MAX_ZOOM)) * this.info.maxFreqKHz
+    const n = Math.min(WF_BINS, u8.length - 16)
+    const row = new Float32Array(n)
+    const cal = this.info.wfCal
+    for (let i = 0; i < n; i++) row[i] = u8[16 + i] - 255 + cal
+    this.cb.onWaterfall(row, seq, startKHz, zoom)
+  }
+}

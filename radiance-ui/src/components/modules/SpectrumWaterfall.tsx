@@ -7,9 +7,11 @@ import {
   selectActiveDemod,
 } from '../../store/receiverStore'
 import { type WaterfallLine } from '../../types/radio'
-import { subscribeStep, sharedStepHz } from './VfoPanel'
+import { subscribeStep, sharedStepHz } from '../../lib/sharedStep'
 import RackModule from '../rack/RackModule'
+import BandStrip from './BandStrip'
 import * as Waterfall from '../../lib/waterfall'
+import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import type { PaletteName, WaterfallCallbacks } from '../../lib/waterfall'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -19,6 +21,24 @@ const PALETTES = ['sdrclassic', 'inferno', 'viridis', 'plasma', 'grayscale'] as 
 const OVERLAYS: Record<string, string> = {
   dbmScale:         'dBm',
   squelchThreshold: 'Squelch',
+}
+
+/** Hover readout: same resolution as the Tuner (100 Hz in MHz). */
+function fmtHover(hz: number): string {
+  return hz >= 1e6 ? `${(hz / 1e6).toFixed(4)}M` : fmtHz(hz)
+}
+
+function fmtSpanHz(hz: number): string {
+  return hz >= 1e6 ? `${(hz / 1e6).toFixed(3)} MHz` : hz >= 1e3 ? `${(hz / 1e3).toFixed(hz >= 1e5 ? 0 : 1)} kHz` : `${hz.toFixed(0)} Hz`
+}
+
+function fmtTick(f: number, interval: number): string {
+  if (f >= 1e6) {
+    const d = interval >= 1e6 ? 0 : interval >= 1e5 ? 1 : interval >= 1e4 ? 2 : interval >= 1e3 ? 3 : interval >= 100 ? 4 : 5
+    return `${(f / 1e6).toFixed(d)}M`
+  }
+  if (f >= 1e3) return `${(f / 1e3).toFixed(interval >= 1e3 ? 0 : interval >= 100 ? 1 : 2)}k`
+  return `${f.toFixed(0)}`
 }
 
 function fmtHz(hz: number): string {
@@ -31,6 +51,7 @@ function fmtHz(hz: number): string {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function SpectrumWaterfall() {
+  const backend         = useReceiverStore(s => s.backend)
   const hardware        = useReceiverStore(selectHardware)
   const view            = useReceiverStore(selectView)
   const demods          = useReceiverStore(selectDemods)
@@ -54,6 +75,13 @@ export default function SpectrumWaterfall() {
   const [palette,         setPaletteState]    = useState<PaletteName>('sdrclassic')
   const [minDbm,          setMinDbm]          = useState(-120)
   const [maxDbm,          setMaxDbm]          = useState(-20)
+  // Auto-range: follow the incoming data so quiet bands (HF noise ~ -120 dBm)
+  // still show contrast. Turned off as soon as the user edits the range by hand.
+  const [autoRange,       setAutoRange]       = useState(true)
+  const autoRef      = useRef(true)
+  const autoEma      = useRef<{ lo: number; hi: number } | null>(null)
+  const lastAutoAt   = useRef(0)
+  const rangeRef     = useRef({ min: -120, max: -20 })
   const [enabledOverlays, setEnabledOverlays] = useState<Set<string>>(new Set())
 
   // Zoom — driven by waterfall callbacks, mirrored back to store + used for ruler
@@ -76,7 +104,8 @@ export default function SpectrumWaterfall() {
 
   // ── Ruler ticks ───────────────────────────────────────────────────────────
 
-  const ticks = buildTicks(hardware.hwCenterHz, hardware.sampleRateHz, zoomStart, zoomEnd)
+  const [panShift, setPanShift] = useState(0)
+  const ticks = buildTicks(hardware.hwCenterHz + panShift, hardware.sampleRateHz, zoomStart, zoomEnd)
 
   // ── Waterfall callbacks — stable refs so init effect runs only once ────────
   //
@@ -140,6 +169,20 @@ export default function SpectrumWaterfall() {
         OnZoomChanged:    (s, e) => callbacksRef.current.OnZoomChanged(s, e),
         OnHoverHz:        (hz, pct) => callbacksRef.current.OnHoverHz(hz, pct),
         OnWaterfallClick: (hz) => callbacksRef.current.OnWaterfallClick(hz),
+        OnPanShift:       (hz) => setPanShift(hz),
+        // Remote receivers zoom/pan on the server for real resolution.
+        OnWheelZoom: (zoomIn, pivotHz, pivotFrac) => {
+          const st = useReceiverStore.getState()
+          if (st.backend !== 'kiwi') return false
+          st.kiwiZoomAt(zoomIn, pivotHz, pivotFrac)
+          return true
+        },
+        OnPanHz: deltaHz => {
+          const st = useReceiverStore.getState()
+          if (st.backend !== 'kiwi') return false
+          st.kiwiPanBy(deltaHz)
+          return true
+        },
       } satisfies WaterfallCallbacks,
     )
 
@@ -147,7 +190,27 @@ export default function SpectrumWaterfall() {
 
     // Waterfall lines bypass React state — pushed straight to canvas
     const unsubWaterfall = subscribeWaterfall((line: WaterfallLine) => {
-      Waterfall.pushLine(specId.current, line.dbmBins, line.seq)
+      Waterfall.pushLine(specId.current, line.dbmBins, line.seq, line.reset, line.loHz, line.hiHz)
+
+      // Auto-range, evaluated ~2x per second
+      if (!autoRef.current) return
+      const now = performance.now()
+      if (now - lastAutoAt.current < 500) return
+      lastAutoAt.current = now
+      const sorted = Float32Array.from(line.dbmBins).sort()
+      const q = (f: number) => sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]
+      const lo = q(0.05) - 3
+      const hi = Math.max(q(0.995) + 8, lo + 35)
+      const e = autoEma.current ?? { lo, hi }
+      e.lo += (lo - e.lo) * 0.2
+      e.hi += (hi - e.hi) * 0.2
+      autoEma.current = e
+      const min = Math.round(e.lo / 5) * 5, max = Math.round(e.hi / 5) * 5
+      if (min !== rangeRef.current.min || max !== rangeRef.current.max) {
+        rangeRef.current = { min, max }
+        setMinDbm(min)
+        setMaxDbm(max)
+      }
     })
 
     return () => {
@@ -156,6 +219,23 @@ export default function SpectrumWaterfall() {
       initialized.current = false
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // FT8 decodes from the last two slots appear as labeled markers on the spectrum.
+  useEffect(() => {
+    return useFt8Store.subscribe(s => {
+      if (!initialized.current) return
+      const newest = s.decodes[0]?.slotStartMs
+      const m: Waterfall.WaterfallMarker[] = newest === undefined ? [] : s.decodes
+        .filter(d => d.slotStartMs >= newest - 15_000)
+        .map(d => ({
+          hz: d.freqHz,
+          label: d.cq ? `CQ ${d.from ?? ''}`.trim() : (d.from ?? d.text.split(' ')[0]),
+          fresh: d.slotStartMs === newest,
+          cq: d.cq,
+        }))
+      Waterfall.setMarkers(specId.current, m)
+    })
+  }, [])
 
   // ── Sync state changes to waterfall imperatively ──────────────────────────
 
@@ -182,6 +262,9 @@ export default function SpectrumWaterfall() {
   }, [minDbm, maxDbm])
 
   const setDbmRange = useCallback((min: number, max: number) => {
+    autoRef.current = false
+    setAutoRange(false)
+    rangeRef.current = { min, max }
     setMinDbm(min)
     setMaxDbm(max)
     if (initialized.current)
@@ -224,7 +307,7 @@ export default function SpectrumWaterfall() {
       isDisplay
       meta={
         <>
-          <span>{(hardware.sampleRateHz / 1e6).toFixed(3)} MHz SPAN</span>
+          <span>{fmtSpanHz(hardware.sampleRateHz)} SPAN</span>
           {zoomed && (
             <span style={{ color: 'var(--accent)' }}>
               ZOOM {zoomedSpan >= 1e6
@@ -236,8 +319,10 @@ export default function SpectrumWaterfall() {
         </>
       }
     >
+      {backend === 'kiwi' && <BandStrip />}
+
       {/* Spectrum canvas */}
-      <div style={{ position: 'relative', height: 110, flexShrink: 0 }}>
+      <div style={{ position: 'relative', height: backend === 'kiwi' ? 150 : 110, flexShrink: 0 }}>
         <canvas ref={specRef} className="display-canvas" style={{ width: '100%', height: '100%' }} />
       </div>
 
@@ -254,13 +339,13 @@ export default function SpectrumWaterfall() {
             color: 'var(--accent)', fontWeight: 'bold',
             background: 'var(--bg-deep)', padding: '0 2px', zIndex: 2,
           }}>
-            {fmtHz(hoverHz)}
+            {fmtHover(hoverHz)}
           </span>
         )}
       </div>
 
       {/* Waterfall canvas */}
-      <div className="scope-wrap" style={{ position: 'relative' }}>
+      <div className={backend === 'kiwi' ? 'scope-wrap wf-kiwi' : 'scope-wrap'} style={{ position: 'relative' }}>
         <canvas ref={wfRef} style={{ width: '100%', height: '100%' }} />
       </div>
 
@@ -312,6 +397,17 @@ export default function SpectrumWaterfall() {
 
         {/* dBm range */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+          <button
+            onClick={() => { autoRef.current = !autoRange; autoEma.current = null; setAutoRange(a => !a) }}
+            title="Follow the incoming signal level"
+            style={{
+              ...btnBase,
+              border:     `1px solid ${autoRange ? 'var(--accent-dim)' : 'var(--border)'}`,
+              color:      autoRange ? 'var(--accent)'      : 'var(--text-dim)',
+              background: autoRange ? 'var(--accent-glow)' : '#0a0d0f',
+            }}>
+            Auto
+          </button>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>Floor</span>
           <input type="number" value={minDbm} step={5}
             onChange={e => setDbmRange(parseFloat(e.target.value), maxDbm)}
@@ -353,16 +449,14 @@ function buildTicks(
   const span      = end - start
   if (span <= 0) return []
 
-  const interval =
-    span <= 100_000   ?  10_000 :
-    span <= 500_000   ?  50_000 :
-    span <= 2_000_000 ? 200_000 :
-    span <= 5_000_000 ? 500_000 :
-    1_000_000
+  // Smallest 1-2-5 interval that keeps the ruler at about six labels, at any zoom.
+  const raw = span / 6
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)))
+  const interval = [1, 2, 5, 10].map(m => m * mag).find(i => i >= raw) ?? mag * 10
 
   const ticks: { pct: number; label: string }[] = []
   const first = Math.ceil(start / interval) * interval
   for (let f = first; f <= end; f += interval)
-    ticks.push({ pct: (f - start) / span * 100, label: fmtHz(f) })
+    ticks.push({ pct: (f - start) / span * 100, label: fmtTick(f, interval) })
   return ticks
 }

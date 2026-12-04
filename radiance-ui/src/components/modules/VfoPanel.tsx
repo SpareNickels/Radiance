@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { useReceiverStore, selectHardware, selectView } from '../../store/receiverStore'
 import { spanLowHz, spanHighHz } from '../../types/radio'
 import RackModule from '../rack/RackModule'
+import { setSharedStep } from '../../lib/sharedStep'
 
 // ── Step sizes ─────────────────────────────────────────────────────────────────
 
@@ -19,23 +20,6 @@ const SPANS = [
   { label: '5M',  hz: 5_000_000 },
   { label: '10M', hz: 10_000_000 },
 ]
-
-// ── Shared step state ─────────────────────────────────────────────────────────
-// Exported so SpectrumWaterfall can read it without going through the store
-// (it's UI state shared between two components, not radio state).
-
-export let sharedStepHz = 25_000
-const stepListeners = new Set<(hz: number) => void>()
-
-export function subscribeStep(fn: (hz: number) => void): () => void {
-  stepListeners.add(fn)
-  return () => { stepListeners.delete(fn) }
-}
-
-function setSharedStep(hz: number) {
-  sharedStepHz = hz
-  stepListeners.forEach(fn => fn(hz))
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

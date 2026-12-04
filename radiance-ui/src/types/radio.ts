@@ -146,6 +146,9 @@ export interface DeviceState {
 export interface WaterfallLine {
   dbmBins: number[];
   seq:     number;    // for dropped-frame detection
+  reset?:  boolean;   // the frequency window changed: rebuild the picture from history
+  loHz?:   number;    // frequency window this row covers (remote receivers)
+  hiHz?:   number;
 }
 
 export interface SignalMetrics {
@@ -193,15 +196,20 @@ export const DEFAULT_LAYOUT: RackLayout = {
   columnCount: 3,
   columns: [
     { slots: [
+      { moduleId: 'KiwiReceiver',     colSpan: 1, rowSpan: 1 },
+      { moduleId: 'KiwiTuner',        colSpan: 1, rowSpan: 1 },
       { moduleId: 'VfoPanel',         colSpan: 1, rowSpan: 1 },
       { moduleId: 'DemodPanel',       colSpan: 1, rowSpan: 1 },
-      { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },
     ]},
     { slots: [
       { moduleId: 'SpectrumWaterfall',colSpan: 1, rowSpan: 1 },
+      { moduleId: 'Waveform',         colSpan: 1, rowSpan: 1 },
+      { moduleId: 'DecodersPanel',    colSpan: 1, rowSpan: 1 },
     ]},
     { slots: [
+      { moduleId: 'KiwiSignal',       colSpan: 1, rowSpan: 1 },
       { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
+      { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },
     ]},
   ],
 };
@@ -210,14 +218,23 @@ export interface ModuleDefinition {
   id:          string;
   displayName: string;
   category:    ModuleCategory;
+  // Which source the module makes sense for. Omitted = always shown.
+  // 'hub'  = needs the local SDR server (hardware, antenna, multiple demods)
+  // 'kiwi' = built around a remote receiver (one channel, server-side zoom)
+  only?:       'hub' | 'kiwi';
 }
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
-  { id: 'VfoPanel',           displayName: 'VFO — A',            category: 'Tuning'       },
-  { id: 'DemodPanel',         displayName: 'Demod',              category: 'Demodulation' },
-  { id: 'RadioControl',       displayName: 'Radio Control',      category: 'System'       },
+  { id: 'VfoPanel',           displayName: 'VFO — A',            category: 'Tuning',       only: 'hub'  },
+  { id: 'DemodPanel',         displayName: 'Demod',              category: 'Demodulation', only: 'hub'  },
+  { id: 'RadioControl',       displayName: 'Radio Control',      category: 'System',       only: 'hub'  },
+  { id: 'KiwiTuner',          displayName: 'Tuner',              category: 'Tuning',       only: 'kiwi' },
+  { id: 'KiwiSignal',         displayName: 'Signal',             category: 'Meters',       only: 'kiwi' },
+  { id: 'DecodersPanel',      displayName: 'Decoders',           category: 'Demodulation', only: 'kiwi' },
   { id: 'SpectrumWaterfall',  displayName: 'Spectrum/Waterfall', category: 'Display'      },
   { id: 'MemoryPanel',        displayName: 'Memory Channels',    category: 'System'       },
+  { id: 'KiwiReceiver',       displayName: 'Remote Receiver',    category: 'System'       },
+  { id: 'Waveform',           displayName: 'Waveform',           category: 'Display'      },
 ];
 
 // ── Memory channels ───────────────────────────────────────────────────────────

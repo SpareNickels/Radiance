@@ -1,16 +1,20 @@
 using MathNet.Numerics;
+using Radiance.Server;
 using Radiance.Server.Hubs;
 using Radiance.Server.Native;
 using Radiance.Server.Services;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Yarp.ReverseProxy.Configuration;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Native SDRplay API ────────────────────────────────────────────────────────
 // Load sdrplay_api.dll before any services start. Path is read from config
 // (appsettings.json "SdrPlay:ApiPath") with a fallback inside SdrPlayLoader.
-SdrPlayLoader.Load(builder.Configuration["SdrPlay:ApiPath"]);
+// Optional: a hosted instance (no SDRplay hardware/driver) still serves the Kiwi-only UI.
+try { SdrPlayLoader.Load(builder.Configuration["SdrPlay:ApiPath"]); }
+catch (Exception e) { Console.WriteLine($"SDRplay API unavailable ({e.Message}); local-hardware features disabled."); }
 
 // ── MathNet native acceleration ───────────────────────────────────────────────
 // Enables MKL for FFT — significant speedup over the managed fallback.
@@ -38,22 +42,30 @@ builder.Services.AddSignalR(o =>
 // RadioService is a singleton — it owns the hardware session and DSP pipeline
 // for the lifetime of the process.
 builder.Services.AddSingleton<RadioService>();
+builder.Services.AddSingleton<KiwiRelay>();
 
-builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.WithOrigins(
-        "https://localhost:7062",
-        "http://localhost:5019",
-        "https://localhost:7129")
-     .AllowAnyHeader()
-     .AllowAnyMethod()
-     .AllowCredentials()));
+// One origin: .NET owns the public port and proxies/serves the frontend itself, so no CORS.
+var isDev = builder.Environment.IsDevelopment();
+if (isDev)
+{
+    var vite = $"http://127.0.0.1:{ViteDevServer.PortOf(builder.Configuration)}";
+    builder.Services.AddHostedService<ViteDevServer>();
+    builder.Services.AddReverseProxy().LoadFromMemory(
+        [new RouteConfig { RouteId = "frontend", ClusterId = "vite", Order = 1000,
+            Match = new RouteMatch { Path = "{**catch-all}" } }],
+        [new ClusterConfig { ClusterId = "vite",
+            Destinations = new Dictionary<string, DestinationConfig> { ["vite"] = new() { Address = vite } } }]);
+}
 
 var app = builder.Build();
 
 // ── Middleware ────────────────────────────────────────────────────────────────
-app.UseCors();
 app.UseWebSockets();
-app.UseStaticFiles();
+if (!isDev)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 
 // ── SignalR hub ───────────────────────────────────────────────────────────────
 app.MapHub<RadioHub>("/hubs/radio");
@@ -124,6 +136,12 @@ app.MapGet("/ws/audio", async (HttpContext ctx, RadioService radio) =>
     }
 });
 
+// ── Kiwi ws→wss relay ─────────────────────────────────────────────────────────
+// Lets an HTTPS page reach plain-ws:// KiwiSDRs. Allowlisted hosts only (see KiwiRelay.cs).
+app.MapGet("/relay/info", (KiwiRelay r) => Results.Ok(new { enabled = r.Enabled }));
+app.Map("/relay/kiwi/{target}/{ts}/{**rest}",
+    (HttpContext ctx, KiwiRelay r, string target, string ts, string rest) => r.HandleAsync(ctx, target, ts, rest));
+
 // ── Health check ──────────────────────────────────────────────────────────────
 // Minimal ops endpoint for load balancers and uptime monitors.
 // All real client interactions go through the SignalR hub at /hubs/radio.
@@ -133,6 +151,12 @@ app.MapGet("/health", () => Results.Ok(new
     time = DateTime.UtcNow,
     version = "1.0"
 }));
+
+// ── Frontend ──────────────────────────────────────────────────────────────────
+// Dev: everything not matched above is proxied to Vite (HMR websocket included).
+// Prod: serve the built UI from wwwroot with SPA fallback.
+if (isDev) app.MapReverseProxy();
+else app.MapFallbackToFile("index.html");
 
 // Eagerly resolve RadioService so the singleton is constructed at startup
 // rather than on the first request. This surfaces any native library load

@@ -95,6 +95,16 @@ html, body, #root {
 
 .rack-column:last-child { border-right: none; }
 
+/* Scrollbars: thin, dark, and quiet until you reach for them. */
+* { scrollbar-width: thin; scrollbar-color: #1f2c35 transparent; }
+*:hover { scrollbar-color: #2f4655 transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #1a252d; border-radius: 3px; }
+*:hover > ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb:hover { background: #2f4655; }
+::-webkit-scrollbar-thumb:active { background: var(--accent-dim); }
+::-webkit-scrollbar-corner { background: transparent; }
+
 .rack-column--editing { background: rgba(0, 212, 255, 0.015); }
 
 .rack-slot { display: flex; flex-direction: column; }
@@ -404,3 +414,50 @@ html, body, #root {
 }
 .toggle input:checked + .toggle-track { background: var(--accent-dim); }
 .toggle input:checked + .toggle-track::after { left: 15px; background: var(--accent); }
+/* ── Mobile / narrow screens ──────────────────────────────────────────────────
+   One scrolling column. Rail screws and layout editing are hidden; columns
+   dissolve (display: contents) so modules can be re-ordered for a phone:
+   receiver → tuner → waterfall → signal → waveform → the rest. */
+/* Kiwi waterfall: bounded height (rows arrive at ~23/s, 1px each, so a taller
+   canvas just sits empty at the bottom). */
+.wf-kiwi { flex: none; min-height: 0; height: clamp(240px, 38vh, 380px); }
+.faceplate-chevron {
+  display: inline-block; margin-left: auto; padding: 0 2px 0 4px;
+  font-size: 12px; color: var(--accent-dim); line-height: 1;
+}
+.module-faceplate.foldable { cursor: pointer; }
+.module-faceplate.foldable:hover .faceplate-chevron { color: var(--accent); }
+.rack-module.collapsed { margin-bottom: 0; }
+/* Exactly one flex item in the header carries the auto margin that pushes the right-hand
+   group over; later items follow it instead of splitting the free space. */
+.faceplate-meta ~ .faceplate-chevron,
+.faceplate-meta ~ .module-drag-handle,
+.faceplate-chevron ~ .module-drag-handle { margin-left: 0; }
+.app-root { height: 100vh; height: 100dvh; }
+
+@media (max-width: 767px) {
+  .wf-kiwi { height: 240px; }
+  .hide-mobile { display: none !important; }
+  .rack-rail { display: none; }
+  .module-faceplate { -webkit-tap-highlight-color: transparent; }
+  .faceplate-meta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .rack-frame { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+  .rack-module-grid {
+    display: flex !important;
+    flex-direction: column;
+    overflow: visible;
+    flex: none;
+    width: 100%;
+  }
+  .rack-column { display: contents; }
+  .rack-slot { flex-shrink: 0; padding: 2px; order: 50; min-width: 0; }
+  .rack-slot[data-slot="KiwiReceiver"]      { order: 1; }
+  .rack-slot[data-slot="KiwiTuner"]         { order: 3; }
+  .rack-slot[data-slot="SpectrumWaterfall"] { order: 2; }
+  .rack-slot[data-slot="KiwiSignal"]        { order: 4; }
+  .rack-slot[data-slot="Waveform"]          { order: 5; }
+  .rack-slot[data-slot="DecodersPanel"]     { order: 5; }
+  .rack-slot[data-slot="DemodPanel"]        { order: 6; }
+  .rack-slot[data-slot="VfoPanel"]          { order: 7; }
+}

@@ -8,6 +8,12 @@ import SpectrumWaterfall from '../modules/SpectrumWaterfall'
 import RadioControl from '../modules/RadioControl'
 import MemoryPanel from '../modules/MemoryPanel'
 import DemodPanel from '../modules/DemodPanel'
+import KiwiReceiver from '../modules/KiwiReceiver'
+import Waveform from '../modules/Waveform'
+import KiwiTuner from '../modules/KiwiTuner'
+import KiwiSignal from '../modules/KiwiSignal'
+import DecodersPanel from '../modules/DecodersPanel'
+import { useReceiverStore } from '../../store/receiverStore'
 
 // Map moduleId → component
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
@@ -15,13 +21,24 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   SpectrumWaterfall,
   RadioControl,
   MemoryPanel,
-  DemodPanel
+  DemodPanel,
+  KiwiReceiver,
+  Waveform,
+  KiwiTuner,
+  KiwiSignal,
+  DecodersPanel,
 }
 
 const SCREWS = Array.from({ length: 16 })
 
 export default function RackFrame() {
   const { layout, isLocked, setDragging, moveModule } = useLayoutStore()
+
+  // Show only what makes sense for the active source. While editing the layout
+  // everything is shown so drag/drop indexes stay aligned with the saved layout.
+  const backend   = useReceiverStore(s => s.backend)
+  const hubUp     = useReceiverStore(s => s.connectionStatus === 'Connected' || s.connectionStatus === 'Receiving')
+  const mode: 'hub' | 'kiwi' = backend === 'kiwi' ? 'kiwi' : hubUp ? 'hub' : 'kiwi'
   const dragState = useRef<{
     moduleId:  string
     fromCol:   number
@@ -166,9 +183,10 @@ export default function RackFrame() {
                 const Component = MODULE_COMPONENTS[slot.moduleId]
                 const def       = MODULE_REGISTRY.find(m => m.id === slot.moduleId)
                 if (!Component || !def) return null
+                if (isLocked && def.only && def.only !== mode) return null
 
                 return (
-                  <div key={`${slot.moduleId}-${si}`} className="rack-slot">
+                  <div key={`${slot.moduleId}-${si}`} className="rack-slot" data-slot={slot.moduleId}>
                     <Component />
                   </div>
                 )

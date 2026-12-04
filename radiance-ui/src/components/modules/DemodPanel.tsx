@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   useReceiverStore,
   selectDemods,
-  selectActiveDemod,
   selectMetrics,
   selectView,
 } from '../../store/receiverStore'
@@ -180,7 +179,6 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
 
 export default function DemodPanel() {
   const demods          = useReceiverStore(selectDemods)
-  const activeDemod     = useReceiverStore(selectActiveDemod)
   const view            = useReceiverStore(selectView)
   const createDemod     = useReceiverStore(s => s.createDemod)
   const updateDemod     = useReceiverStore(s => s.updateDemod)

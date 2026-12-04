@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { type RackLayout, DEFAULT_LAYOUT, type SlotEntry } from '../types/radio';
 
-const STORAGE_KEY = 'radiance.layout';
+// v2: the default layout gained the Kiwi modules; old saved layouts would hide them.
+const STORAGE_KEY = 'radiance.layout.v7';
 
 interface LayoutStore {
   layout:     RackLayout;

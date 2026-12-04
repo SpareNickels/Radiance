@@ -16,7 +16,7 @@ export default function App() {
   const categories = [...new Set(MODULE_REGISTRY.map(m => m.category))] as ModuleCategory[]
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ background: 'var(--bg-base)' }}>
+    <div className="flex flex-col overflow-hidden app-root" style={{ background: 'var(--bg-base)' }}>
 
       {/* Top bar */}
       <header className="flex items-center gap-3 px-4 flex-shrink-0"
@@ -24,7 +24,7 @@ export default function App() {
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, letterSpacing: 4, color: 'var(--text-primary)' }}>
           RADIANCE
         </span>
-        <span style={{
+        <span className="hide-mobile" style={{
           fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 2,
           color: 'var(--accent-dim)', border: '1px solid var(--border)',
           padding: '2px 6px', borderRadius: 2
@@ -44,7 +44,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex items-center gap-2 ml-auto hide-mobile">
           {!isLocked && (
             <div className="flex items-center gap-2">
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', letterSpacing: 1 }}>

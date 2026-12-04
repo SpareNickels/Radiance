@@ -1,0 +1,225 @@
+// Bridges a KiwiSession into the receiver store so the existing rack modules
+// (spectrum/waterfall, VFO, demod) work unchanged against a remote receiver.
+//
+// Mapping:
+//   Kiwi waterfall window  →  "hardware span"  (hwCenterHz / sampleRateHz)
+//   Kiwi's single channel  →  one demod with id KIWI_DEMOD_ID
+//   Kiwi zoom/pan          →  setHwCenter() / zoomBy()
+
+import type {
+  ConnectionStatus, DemodDescriptor, DemodMode, ReceiverState,
+  SignalMetrics, WaterfallLine,
+} from '../../types/radio'
+import { KiwiSession, KIWI_MAX_ZOOM, type KiwiConnectOptions, type KiwiInfo } from './KiwiSession'
+import { kiwiAudio } from './KiwiAudio'
+
+export const KIWI_DEMOD_ID = 'kiwi'
+
+export interface KiwiBridge {
+  getState:     () => ReceiverState
+  patchState:   (fn: (s: ReceiverState) => ReceiverState) => void
+  setStatus:    (s: ConnectionStatus, message?: string) => void
+  emitWaterfall:(l: WaterfallLine) => void
+  emitMetrics:  (m: SignalMetrics) => void
+  onZoom?:      (zoom: number) => void
+}
+
+const KIWI_MODES: Record<DemodMode, string> = {
+  AM: 'am', FM: 'nbfm', NFM: 'nbfm', WFM: 'nbfm',
+  USB: 'usb', LSB: 'lsb', CW: 'cw', DSBSC: 'am',
+}
+
+export function createKiwiController(bridge: KiwiBridge) {
+  let session: KiwiSession | null = null
+  // What we have asked the receiver for (sent throttled) ...
+  let reqZoom = 4
+  let reqCf = 15000
+  // ... and what the rows actually show (read from each row header).
+  let pubZoom = 4
+  let pubCf = 15000
+  let info: KiwiInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
+  let noiseEst = -120
+  let lastMetrics = 0
+
+  function clampCenter(cfKHz: number, z: number) {
+    const span = info.maxFreqKHz / Math.pow(2, z)
+    return Math.max(span / 2, Math.min(info.maxFreqKHz - span / 2, cfKHz))
+  }
+
+  // View commands can arrive far faster than a receiver should be asked to
+  // retune (wheel notches, drag-pan). Send at most ~12/s, always the latest.
+  let viewTimer: ReturnType<typeof setTimeout> | null = null
+  let lastViewSend = 0
+  function scheduleView() {
+    if (viewTimer) return
+    const wait = Math.max(0, 80 - (performance.now() - lastViewSend))
+    viewTimer = setTimeout(() => {
+      viewTimer = null
+      lastViewSend = performance.now()
+      session?.setView(reqZoom, reqCf)
+    }, wait)
+  }
+
+  /** Publish the waterfall window the rows describe as the "hardware span". */
+  function publishSpan(cfKHz: number, zoom = pubZoom) {
+    pubZoom = zoom
+    pubCf = cfKHz
+    bridge.onZoom?.(zoom)
+    const spanHz = (info.maxFreqKHz / Math.pow(2, zoom)) * 1000
+    const cfHz = cfKHz * 1000
+    bridge.patchState(s => ({
+      ...s,
+      hardware: {
+        ...s.hardware,
+        hwCenterHz: cfHz, sampleRateHz: spanHz,
+        spanLowHz: cfHz - spanHz / 2, spanHighHz: cfHz + spanHz / 2,
+      },
+      view: { ...s.view, viewCenterHz: cfHz, zoomStart: 0, zoomEnd: 1 },
+    }))
+  }
+
+  function demod(): DemodDescriptor | undefined {
+    return bridge.getState().demods.find(d => d.id === KIWI_DEMOD_ID)
+  }
+
+  function applyDemod(d: DemodDescriptor) {
+    bridge.patchState(s => ({
+      ...s,
+      demods: [d],
+      view: { ...s.view, activeDemodId: KIWI_DEMOD_ID },
+    }))
+    session?.setTune({
+      mod: KIWI_MODES[d.mode], freqKHz: d.frequencyHz / 1000,
+      lowCut: Math.round(d.filterLowHz), highCut: Math.round(d.filterHighHz),
+    })
+  }
+
+  return {
+    get active() { return session !== null },
+    get zoom() { return reqZoom },
+    get zoomMax() { return KIWI_MAX_ZOOM },
+
+    connect(opts: KiwiConnectOptions, startHz = 10_000_000, startMode: DemodMode = 'AM', startZoom = 4) {
+      this.disconnect()
+      reqZoom = pubZoom = startZoom
+      noiseEst = -120
+      bridge.setStatus('Connecting')
+
+      const startD: DemodDescriptor = {
+        id: KIWI_DEMOD_ID, frequencyHz: startHz, mode: startMode,
+        filterLowHz: startMode === 'USB' ? 300 : startMode === 'LSB' ? -2700 : -4900,
+        filterHighHz: startMode === 'USB' ? 2700 : startMode === 'LSB' ? -300 : 4900,
+        squelchDb: -120, squelchEnabled: false,
+      }
+
+      session = new KiwiSession(opts, {
+        onStatus: (st, msg) => {
+          if (st === 'open')   bridge.setStatus('Receiving')
+          if (st === 'closed') bridge.setStatus('Disconnected')
+          if (st === 'error')  { bridge.setStatus('Error', msg); this.teardown() }
+        },
+        onInfo: i => {
+          info = i
+          const cf = clampCenter(startHz / 1000, reqZoom)
+          reqCf = cf
+          publishSpan(cf, reqZoom)
+        },
+        onWaterfall: (row, seq, startKHz, rowZoom) => {
+          // Rows say exactly which window they cover. If it differs from what the
+          // axis currently shows (we zoomed/panned, or the receiver clamped the
+          // window at a band edge), relabel the axis and drop rows that no longer line up.
+          const span = info.maxFreqKHz / Math.pow(2, rowZoom)
+          const cf = startKHz + span / 2
+          const changed = rowZoom !== pubZoom || Math.abs(cf - pubCf) > span / 1024
+          if (changed) publishSpan(cf, rowZoom)
+          bridge.emitWaterfall({
+            dbmBins: row as unknown as number[], seq, reset: changed,
+            loHz: startKHz * 1000, hiHz: (startKHz + span) * 1000,
+          })
+        },
+        onAudio: (samples, rate, gap) => kiwiAudio.push(samples, rate, gap),
+        onSmeter: dbm => {
+          // Slow-attack/fast-release floor tracker so SNR is meaningful.
+          noiseEst = dbm < noiseEst ? dbm : noiseEst + (dbm - noiseEst) * 0.002
+          const now = performance.now()
+          if (now - lastMetrics < 250) return
+          lastMetrics = now
+          bridge.emitMetrics({
+            demodId: KIWI_DEMOD_ID, signalDbm: dbm, noiseFloorDbm: noiseEst,
+            snrDb: Math.max(0, dbm - noiseEst), squelched: false,
+          })
+        },
+      })
+
+      const cf = clampCenter(startHz / 1000, reqZoom)
+      reqCf = cf
+      bridge.patchState(s => ({ ...s, demods: [startD], view: { ...s.view, activeDemodId: KIWI_DEMOD_ID } }))
+      publishSpan(cf, reqZoom)
+      session.connect(
+        { mod: KIWI_MODES[startMode], freqKHz: startHz / 1000, lowCut: startD.filterLowHz, highCut: startD.filterHighHz },
+        reqZoom, cf,
+      )
+    },
+
+    disconnect() {
+      session?.disconnect()
+      this.teardown()
+    },
+
+    teardown() {
+      session = null
+      if (viewTimer) { clearTimeout(viewTimer); viewTimer = null }
+      kiwiAudio.reset()
+      bridge.patchState(s => ({ ...s, demods: [], view: { ...s.view, activeDemodId: null } }))
+    },
+
+    /** Re-center the waterfall window (replaces hardware retune). */
+    recenter(hz: number) {
+      reqCf = clampCenter(hz / 1000, reqZoom)
+      scheduleView()
+    },
+
+    /** Jump the window to a zoom level centerd on a frequency (band presets). */
+    setView(z: number, centerHz: number) {
+      reqZoom = Math.max(0, Math.min(KIWI_MAX_ZOOM, Math.round(z)))
+      reqCf = clampCenter(centerHz / 1000, reqZoom)
+      scheduleView()
+    },
+
+    setAgc(on: boolean, gain: number) { session?.setAgc(on, gain) },
+
+    /** Drag-pan: shift the window by deltaHz. */
+    panBy(deltaHz: number) {
+      reqCf = clampCenter(reqCf + deltaHz / 1000, reqZoom)
+      scheduleView()
+    },
+
+    /** Zoom one level, keeping the frequency under the cursor fixed. */
+    zoomAt(zoomIn: boolean, pivotHz: number, pivotFrac: number) {
+      const z = Math.max(0, Math.min(KIWI_MAX_ZOOM, reqZoom + (zoomIn ? 1 : -1)))
+      if (z === reqZoom) return
+      reqZoom = z
+      const span = info.maxFreqKHz / Math.pow(2, z)
+      reqCf = clampCenter(pivotHz / 1000 - (pivotFrac - 0.5) * span, z)
+      scheduleView()
+    },
+
+    zoomBy(delta: number) {
+      const z = Math.max(0, Math.min(KIWI_MAX_ZOOM, reqZoom + delta))
+      if (z === reqZoom) return
+      reqZoom = z
+      const center = demod()?.frequencyHz ?? bridge.getState().hardware.hwCenterHz
+      reqCf = clampCenter(center / 1000, z)
+      scheduleView()
+    },
+
+    tune(hz: number, mode: DemodMode, lo: number, hi: number) {
+      applyDemod({
+        id: KIWI_DEMOD_ID, frequencyHz: hz, mode,
+        filterLowHz: lo, filterHighHz: hi, squelchDb: -120, squelchEnabled: false,
+      })
+    },
+  }
+}
+
+export type KiwiController = ReturnType<typeof createKiwiController>

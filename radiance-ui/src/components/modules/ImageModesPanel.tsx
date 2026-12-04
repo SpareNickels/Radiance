@@ -1,0 +1,137 @@
+import { useEffect, useRef } from 'react'
+import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useImageStore, modesEngine } from '../../backends/modes/modesEngine'
+import type { DemodMode } from '../../types/radio'
+import { chipBtn, label8, hint } from './modeStyles'
+
+const KIWI_ID = 'kiwi'
+
+interface Preset { label: string; mhz: number; demod: DemodMode; title?: string }
+
+// SSTV activity centers (dial frequency; LSB below 10 MHz by convention).
+const SSTV_PRESETS: Preset[] = [
+  { label: '80', mhz: 3.845, demod: 'LSB' }, { label: '40', mhz: 7.171, demod: 'LSB' },
+  { label: '20', mhz: 14.230, demod: 'USB' }, { label: '15', mhz: 21.340, demod: 'USB' }, { label: '10', mhz: 28.680, demod: 'USB' },
+]
+// HF weather fax. Published frequencies are the CARRIER; the USB dial sits 1.9 kHz below it.
+const WEFAX_PRESETS: Preset[] = [
+  { label: 'NOAA 4.2', mhz: 4.2331, demod: 'USB', title: 'NOAA Boston 4235 kHz carrier' },
+  { label: 'NOAA 6.3', mhz: 6.3386, demod: 'USB', title: 'NOAA Boston 6340.5 kHz carrier' },
+  { label: 'NOAA 9.1', mhz: 9.1081, demod: 'USB', title: 'NOAA Boston 9110 kHz carrier' },
+  { label: 'NOAA 12.7', mhz: 12.7481, demod: 'USB', title: 'NOAA Boston 12750 kHz carrier' },
+  { label: 'DWD 7.9', mhz: 7.8781, demod: 'USB', title: 'Deutscher Wetterdienst 7880 kHz carrier' },
+  { label: 'DWD 13.9', mhz: 13.8806, demod: 'USB', title: 'Deutscher Wetterdienst 13882.5 kHz carrier' },
+]
+
+export function ImageModesBody() {
+  const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
+  const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
+  const updateDemod = useReceiverStore(s => s.updateDemod)
+  const setView     = useReceiverStore(s => s.kiwiSetView)
+
+  const enabled   = useImageStore(s => s.enabled)
+  const mode      = useImageStore(s => s.mode)
+  const state     = useImageStore(s => s.state)
+  const detail    = useImageStore(s => s.detail)
+  const lines     = useImageStore(s => s.lines)
+  const height    = useImageStore(s => s.height)
+  const hasImage  = useImageStore(s => s.hasImage)
+  const lpm       = useImageStore(s => s.lpm)
+  const autoSync  = useImageStore(s => s.autoSync)
+  const slantPpm  = useImageStore(s => s.slantPpm)
+  const setEnabled = useImageStore(s => s.setEnabled)
+  const setWefax   = useImageStore(s => s.setWefax)
+  const wefaxStart = useImageStore(s => s.wefaxStart)
+  const clear      = useImageStore(s => s.clear)
+
+  const hz = demod?.frequencyHz ?? 0
+  const presets = mode === 'SSTV' ? SSTV_PRESETS : WEFAX_PRESETS
+
+  const prev = useRef<number | null>(null)
+  useEffect(() => {
+    if (prev.current !== null && prev.current !== hz) modesEngine.noteRetune()
+    prev.current = hz
+  }, [hz])
+
+  // The picture lives in an off-screen canvas owned by the engine; show it here.
+  const holder = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = holder.current
+    if (!el) return
+    const c = modesEngine.canvas
+    c.style.width = '100%'; c.style.height = 'auto'; c.style.display = 'block'; c.style.imageRendering = 'auto'
+    el.appendChild(c)
+    return () => { if (c.parentNode === el) el.removeChild(c) }
+  }, [])
+
+  function go(p: Preset) {
+    if (!live) return
+    const dial = Math.round(p.mhz * 1e6)
+    void updateDemod(KIWI_ID, dial, p.demod, 300, 2700)
+    setView(mode === 'SSTV' ? 11 : 12, dial + 1500)
+    if (!enabled) setEnabled(true)
+  }
+
+  const near = presets.find(p => Math.abs(hz - p.mhz * 1e6) < 3_000)
+  const status =
+    !enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' :
+    state === 'receiving' ? `RECEIVING${height ? ` · line ${lines}/${height}` : lines ? ` · line ${lines}` : ''}` :
+    state === 'syncing' ? 'SYNCING' : 'WAITING FOR A SIGNAL'
+
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+        <button style={{ ...chipBtn(enabled), padding: '6px 10px', flex: '0 0 auto' }} onClick={() => setEnabled(!enabled)}>
+          {enabled ? '■ Decoding' : '▶ Decode'}
+        </button>
+      </div>
+
+      <div style={hint}>
+        {mode === 'SSTV'
+          ? 'Martin M1/M2, Scottie S1/S2, Robot 36. Starts by itself when it hears the VIS header, so leave it running.'
+          : 'Tune USB 1.9 kHz below the published carrier. Press Start when a transmission begins; it syncs on the phasing lines.'}
+      </div>
+
+      <div style={label8}>{mode === 'SSTV' ? 'Activity centers' : 'Stations (dial)'}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${mode === 'SSTV' ? 5 : 3}, 1fr)`, gap: 3, marginBottom: 8 }}>
+        {presets.map(p => (
+          <button key={p.label} style={chipBtn(near?.label === p.label, !live)} disabled={!live}
+                  title={p.title ?? `${p.mhz.toFixed(3)} MHz ${p.demod}`} onClick={() => go(p)}>{p.label}</button>
+        ))}
+      </div>
+
+      {mode === 'WEFAX' && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+          <button style={{ ...chipBtn(false), padding: '4px 10px' }} disabled={!enabled} onClick={wefaxStart}>▶ Start picture</button>
+          <label style={{ ...hint, marginBottom: 0 }}>
+            <input type="checkbox" checked={autoSync} onChange={e => setWefax({ autoSync: e.target.checked })} /> wait for phasing
+          </label>
+          <select value={lpm} onChange={e => setWefax({ lpm: Number(e.target.value) })}
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: 9, background: '#0a0d0f', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+            <option value={120}>120 LPM</option><option value={90}>90 LPM</option><option value={60}>60 LPM</option>
+          </select>
+          <label style={{ ...hint, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 4 }} title="Straighten a picture that leans to one side">
+            slant <input type="range" min={-600} max={600} step={10} value={slantPpm} onChange={e => setWefax({ slantPpm: Number(e.target.value) })} style={{ width: 80 }} />
+          </label>
+          <button style={{ ...chipBtn(false), padding: '4px 6px' }} title="Move the picture left" onClick={() => modesEngine.wefax.nudge(-60)}>◀</button>
+          <button style={{ ...chipBtn(false), padding: '4px 6px' }} title="Move the picture right" onClick={() => modesEngine.wefax.nudge(60)}>▶</button>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1, color: state === 'receiving' && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
+          {status}{detail && enabled ? <span style={{ color: 'var(--text-dim)' }}> · {detail}</span> : null}
+        </span>
+        <span style={{ display: 'flex', gap: 4 }}>
+          <button style={{ ...chipBtn(false), padding: '0 6px' }} disabled={!hasImage}
+                  onClick={() => modesEngine.savePng(`${mode.toLowerCase()}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`)}>Save PNG</button>
+          <button style={{ ...chipBtn(false), padding: '0 6px' }} onClick={clear}>Clear</button>
+        </span>
+      </div>
+
+      <div style={{ background: '#050708', border: '1px solid var(--border)', maxHeight: 420, overflowY: 'auto' }}>
+        <div ref={holder} />
+      </div>
+    </>
+  )
+}

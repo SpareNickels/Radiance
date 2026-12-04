@@ -10,6 +10,7 @@
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
     <PackageReference Include="MathNet.Numerics.MKL.Win-x64" Version="3.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.7" />
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,5 +20,14 @@
   <ItemGroup>
     <Folder Include="Controllers\" />
   </ItemGroup>
+
+  <!-- `dotnet publish` builds the React UI into wwwroot first (Vite outDir). -->
+  <Target Name="BuildFrontend" BeforeTargets="ComputeFilesToPublish" Condition="'$(SkipFrontend)' != 'true'">
+    <Exec WorkingDirectory="../radiance-ui" Command="npm ci" Condition="!Exists('../radiance-ui/node_modules')" />
+    <Exec WorkingDirectory="../radiance-ui" Command="npm run build" />
+    <ItemGroup>
+      <Content Include="wwwroot/**" Exclude="@(Content)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

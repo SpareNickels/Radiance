@@ -102,7 +102,10 @@ export default function RadioControl() {
   }, [hardware.hwCenterHz, hardware.sampleRateHz, hardware.agcEnabled, hardware.gainDb])
 
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    // Scroll only the log box. scrollIntoView would also scroll the page itself,
+    // which on mobile (one scrolling column) yanks the user to the bottom.
+    const box = logEndRef.current?.parentElement
+    if (box) box.scrollTop = box.scrollHeight
   }, [log])
 
   function addLog(text: string, color = 'var(--text-secondary)') {

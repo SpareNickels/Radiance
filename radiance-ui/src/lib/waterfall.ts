@@ -62,7 +62,15 @@ export interface WaterfallCallbacks {
   OnHoverHz:        (hz: number, pct: number) => void
   // User clicked the waterfall — store should call createDemod() or updateDemod()
   OnWaterfallClick: (hz: number) => void
+  // Optional. Remote receivers (KiwiSDR) zoom/pan on the *server*: returning true
+  // means the host handled it and the built-in client-side crop must not run.
+  OnWheelZoom?:     (zoomIn: boolean, pivotHz: number, pivotFrac: number) => boolean
+  OnPanHz?:         (deltaHz: number) => boolean
+  // Optimistic pan offset currently applied to the picture (Hz) — lets the ruler follow it.
+  OnPanShift?:      (shiftHz: number) => void
 }
+
+export interface WaterfallMarker { hz: number; label: string; fresh: boolean; cq?: boolean }
 
 interface OverlayEntry {
   drawSpec: ((ctx: CanvasRenderingContext2D, pw: number, ph: number, state: WaterfallState, dpr: number) => void) | null
@@ -74,10 +82,11 @@ type Point = [number, number]
 // ── Instance registry ─────────────────────────────────────────────────────────
 
 interface Instance {
-  pushLine:      (dbmBins: number[] | Float32Array, seq: number) => void
+  pushLine:      (dbmBins: number[] | Float32Array, seq: number, reset?: boolean, loHz?: number, hiHz?: number) => void
   updateState:   (patch: Partial<WaterfallState>) => void
   updatePalette: (name: PaletteName, minDbm: number, maxDbm: number) => void
   setOverlays:   (names: string[]) => void
+  setMarkers:    (markers: WaterfallMarker[]) => void
   dispose:       () => void
 }
 
@@ -111,7 +120,18 @@ export function init(
   // ── Ring buffer ────────────────────────────────────────────────────────────
   const maxRows = config.historyLines
   const ringBuf = new Array<Float32Array | null>(maxRows).fill(null)
+  // Frequency window each row was captured at (NaN = "whatever the view is now").
+  // Lets history survive zoom/pan: old rows are re-projected onto the new axis.
+  const ringLo  = new Float64Array(maxRows).fill(NaN)
+  const ringHi  = new Float64Array(maxRows).fill(NaN)
   let latestDbm: Float32Array | null = null
+  let latestLo  = NaN
+  let latestHi  = NaN
+  // Remote receivers pan on the server, which takes a round trip. While dragging we shift
+  // the picture immediately by this many Hz and let the real rows catch up.
+  let panShift  = 0
+  let panSettle: ReturnType<typeof setTimeout> | null = null
+  const notifyShift = () => callbacks.OnPanShift?.(panShift)
   let head      = 0
   let rowCount  = 0
 
@@ -143,6 +163,11 @@ export function init(
 
   // ── Hover + dirty flags ────────────────────────────────────────────────────
   let hoverHz:     number | null = null
+  // Waterfall is scrolled incrementally: new rows shift the existing pixels down.
+  // A full rebuild from the ring buffer only happens when the view changes.
+  let wfImg:       ImageData | null = null
+  let wfPending    = 0
+  let wfFull       = true
   let dataDirty    = false
   let overlayDirty = true
   let rafId:       number | null = null
@@ -155,6 +180,7 @@ export function init(
     resizeDprCanvas(specOverlay, specCanvas.offsetWidth,  specCanvas.offsetHeight,  d)
     resizeDprCanvas(wfCanvas,    wfCanvas.offsetWidth,    wfCanvas.offsetHeight,    d)
     resizeDprCanvas(wfOverlay,   wfCanvas.offsetWidth,    wfCanvas.offsetHeight,    d)
+    wfFull       = true
     dataDirty    = true
     overlayDirty = true
   }
@@ -175,11 +201,11 @@ export function init(
 
   function xToHz(cssX: number, cssWidth: number): number {
     const sf = viewFracToSpanFrac(cssX / cssWidth)
-    return state.hwCenterHz - state.sampleRateHz / 2 + sf * state.sampleRateHz
+    return state.hwCenterHz + panShift - state.sampleRateHz / 2 + sf * state.sampleRateHz
   }
 
   function hzToPhysX(hz: number, pw: number): number {
-    const spanStart = state.hwCenterHz - state.sampleRateHz / 2
+    const spanStart = state.hwCenterHz + panShift - state.sampleRateHz / 2
     const sf        = (hz - spanStart) / state.sampleRateHz
     const vf        = (sf - zoomStart) / (zoomEnd - zoomStart)
     return vf * pw
@@ -202,7 +228,10 @@ export function init(
 
   // ── Push line ──────────────────────────────────────────────────────────────
 
-  function pushLine(dbmBins: number[] | Float32Array, seq: number): void {
+  function pushLine(dbmBins: number[] | Float32Array, seq: number, reset = false, loHz = NaN, hiHz = NaN): void {
+    // The window the rows describe changed (remote receiver zoomed/panned).
+    // History is kept; it is re-projected onto the new axis on the next rebuild.
+    if (reset) { wfFull = true; lastSeq = -1 }
     // Detect dropped frames — log but continue; waterfall is a live display
     if (lastSeq !== -1 && seq !== lastSeq + 1) {
       const dropped = seq - lastSeq - 1
@@ -213,9 +242,14 @@ export function init(
     const raw = new Float32Array(dbmBins.length)
     for (let i = 0; i < dbmBins.length; i++) raw[i] = (dbmBins as number[])[i]
     latestDbm     = raw
+    latestLo      = loHz
+    latestHi      = hiHz
     ringBuf[head] = raw
+    ringLo[head]  = loHz
+    ringHi[head]  = hiHz
     head          = (head + 1) % maxRows
     if (rowCount < maxRows) rowCount++
+    wfPending++
     dataDirty    = true
     overlayDirty = true
   }
@@ -223,9 +257,18 @@ export function init(
   // ── State / palette updates ────────────────────────────────────────────────
 
   function updateState(patch: Partial<WaterfallState>): void {
+    if (panShift !== 0) {
+      if (patch.sampleRateHz !== undefined && patch.sampleRateHz !== state.sampleRateHz) panShift = 0
+      else if (patch.hwCenterHz !== undefined && patch.hwCenterHz !== state.hwCenterHz) {
+        panShift -= patch.hwCenterHz - state.hwCenterHz          // the server delivered part of the move
+        if (Math.abs(panShift) < state.sampleRateHz / 4096) panShift = 0
+      }
+      notifyShift()
+    }
     if (patch.zoomStart !== undefined) { zoomStart = patch.zoomStart; delete (patch as Record<string, unknown>).zoomStart }
     if (patch.zoomEnd   !== undefined) { zoomEnd   = patch.zoomEnd;   delete (patch as Record<string, unknown>).zoomEnd   }
     state        = { ...state, ...patch }
+    wfFull       = true
     dataDirty    = true
     overlayDirty = true
   }
@@ -234,7 +277,14 @@ export function init(
     state.minDbm = minDbm
     state.maxDbm = maxDbm
     palette      = buildPalette(name)
+    wfFull       = true
     dataDirty    = true
+  }
+
+  let markers: WaterfallMarker[] = []
+  function setMarkers(m: WaterfallMarker[]): void {
+    markers = m
+    overlayDirty = true
   }
 
   function setOverlays(names: string[]): void {
@@ -249,6 +299,10 @@ export function init(
     const target    = e.currentTarget as HTMLCanvasElement
     const pivot     = e.offsetX / target.offsetWidth
     const span      = zoomEnd - zoomStart
+
+    // Remote receivers zoom server-side for real resolution (not a client crop).
+    if (callbacks.OnWheelZoom?.(e.deltaY < 0, xToHz(e.offsetX, target.offsetWidth), pivot)) return
+
     const factor    = e.deltaY > 0 ? 1.25 : 0.8
     let newSpan     = Math.min(1.0, Math.max(0.02, span * factor))
     const pivotFrac = zoomStart + pivot * span
@@ -259,8 +313,110 @@ export function init(
     zoomStart    = Math.max(0, newStart)
     zoomEnd      = Math.min(1, newEnd)
     callbacks.OnZoomChanged(zoomStart, zoomEnd)
+    wfFull       = true
     dataDirty    = true
     overlayDirty = true
+  }
+
+  // ── Drag to pan ────────────────────────────────────────────────────────────
+
+  let drag: { x0: number; lastX: number; moved: boolean } | null = null
+
+  function onMouseDown(e: MouseEvent): void {
+    if (e.button !== 0) return
+    drag = { x0: e.clientX, lastX: e.clientX, moved: false }
+    window.addEventListener('mousemove', onDragMove)
+    window.addEventListener('mouseup',   onDragEnd)
+  }
+
+  function onDragMove(e: MouseEvent): void {
+    if (!drag) return
+    if (!drag.moved && Math.abs(e.clientX - drag.x0) < 4) return
+    if (!drag.moved) {
+      drag.moved = true
+      for (const c of [specOverlay, wfOverlay]) c.style.cursor = 'grabbing'
+    }
+    const rect      = wfCanvas.getBoundingClientRect()
+    const dx        = e.clientX - drag.lastX
+    drag.lastX      = e.clientX
+    if (dx === 0) return
+    const viewSpan  = zoomEnd - zoomStart
+    const deltaFrac = -dx / rect.width * viewSpan          // fraction of the full span
+
+    // Dragging right moves the content right, i.e. the window center left.
+    if (callbacks.OnPanHz?.(deltaFrac * state.sampleRateHz)) {
+      panShift += deltaFrac * state.sampleRateHz              // show the move now, not after the round trip
+      notifyShift()
+      wfFull = true; dataDirty = true; overlayDirty = true
+      return
+    }
+
+    let ns = zoomStart + deltaFrac, ne = zoomEnd + deltaFrac
+    if (ns < 0) { ne -= ns; ns = 0 }
+    if (ne > 1) { ns -= ne - 1; ne = 1 }
+    zoomStart = Math.max(0, ns); zoomEnd = Math.min(1, ne)
+    callbacks.OnZoomChanged(zoomStart, zoomEnd)
+    wfFull = true; dataDirty = true; overlayDirty = true
+  }
+
+  // After the drag, let any leftover optimistic shift expire if the server never matched it
+  // (e.g. the window was clamped at a band edge).
+  function settlePan(): void {
+    if (panSettle) clearTimeout(panSettle)
+    panSettle = setTimeout(() => {
+      panSettle = null
+      if (panShift !== 0) { panShift = 0; notifyShift(); wfFull = true; dataDirty = true; overlayDirty = true }
+    }, 800)
+  }
+
+  function onDragEnd(): void {
+    settlePan()
+    window.removeEventListener('mousemove', onDragMove)
+    window.removeEventListener('mouseup',   onDragEnd)
+    for (const c of [specOverlay, wfOverlay]) c.style.cursor = 'crosshair'
+    // 'click' fires right after mouseup — keep the flag until then.
+    setTimeout(() => { drag = null }, 0)
+  }
+
+  // ── Touch: one finger pans, two fingers pinch-zoom, tap tunes ──────────────
+
+  let pinch: { dist: number } | null = null
+  const touchDist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+
+  function onTouchStart(e: TouchEvent): void {
+    if (e.touches.length === 2) {
+      drag = null
+      pinch = { dist: touchDist(e.touches) }
+    } else if (e.touches.length === 1) {
+      const x = e.touches[0].clientX
+      drag = { x0: x, lastX: x, moved: false }
+    }
+  }
+
+  function onTouchMove(e: TouchEvent): void {
+    if (e.touches.length === 2 && pinch) {
+      e.preventDefault()
+      const d = touchDist(e.touches)
+      const ratio = d / pinch.dist
+      if (ratio > 1.35 || ratio < 1 / 1.35) {
+        const rect = wfCanvas.getBoundingClientRect()
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left
+        callbacks.OnWheelZoom?.(ratio > 1, xToHz(midX, rect.width), midX / rect.width)
+        pinch.dist = d
+      }
+      return
+    }
+    if (e.touches.length === 1 && drag) {
+      const x = e.touches[0].clientX
+      if (!drag.moved && Math.abs(x - drag.x0) < 8) return
+      e.preventDefault()                         // also stops the synthetic click
+      onDragMove({ clientX: x } as MouseEvent)
+    }
+  }
+
+  function onTouchEnd(e: TouchEvent): void {
+    if (e.touches.length < 2) pinch = null
+    if (e.touches.length === 0) { settlePan(); setTimeout(() => { drag = null }, 0) }
   }
 
   // ── Mouse interaction ──────────────────────────────────────────────────────
@@ -282,6 +438,7 @@ export function init(
   }
 
   function onClick(e: MouseEvent): void {
+    if (drag?.moved) return                      // that was a pan, not a tune
     const rect      = wfCanvas.getBoundingClientRect()
     const cssX      = e.clientX - rect.left
     const clickedHz = snapToStep(xToHz(cssX, rect.width))
@@ -317,25 +474,33 @@ export function init(
     spec.clearRect(0, 0, pw, ph)
 
     const dbmPerPx = new Float32Array(pw)
+    const hasSpan  = latestHi > latestLo
+    const spanLo   = state.hwCenterHz + panShift - state.sampleRateHz / 2
     for (let x = 0; x < pw; x++) {
       const sf    = viewFracToSpanFrac(x / pw)
-      dbmPerPx[x] = lerpDbm(latestDbm, Math.min(sf * binsIn, binsIn - 1))
+      let frac    = sf
+      if (hasSpan) {
+        frac = (spanLo + sf * state.sampleRateHz - latestLo) / (latestHi - latestLo)
+        if (frac < 0 || frac > 1) { dbmPerPx[x] = state.minDbm; continue }
+      }
+      dbmPerPx[x] = lerpDbm(latestDbm, Math.min(frac * binsIn, binsIn - 1))
     }
 
-    // Vertical gradient fill
-    for (let x = 0; x < pw; x++) {
-      const norm = dbmToNorm(dbmPerPx[x])
-      const sigH = Math.max(1, Math.floor(norm * ph))
-      const yTop = ph - sigH
+    // Palette-colored vertical gradient: color follows signal level (y), one fill.
+    const grad = spec.createLinearGradient(0, 0, 0, ph)
+    const STOPS = 8
+    for (let k = 0; k <= STOPS; k++) {
+      const norm = 1 - k / STOPS
       const pi   = Math.floor(norm * 255) * 4
-      const r    = palette[pi], g = palette[pi + 1], b = palette[pi + 2]
-      const grad = spec.createLinearGradient(x, yTop, x, ph)
-      grad.addColorStop(0,   `rgba(${r},${g},${b},0.85)`)
-      grad.addColorStop(0.6, `rgba(${r},${g},${b},0.35)`)
-      grad.addColorStop(1,   `rgba(${r},${g},${b},0.05)`)
-      spec.fillStyle = grad
-      spec.fillRect(x, yTop, 1, sigH)
+      grad.addColorStop(k / STOPS, `rgba(${palette[pi]},${palette[pi + 1]},${palette[pi + 2]},${(0.08 + 0.7 * norm).toFixed(3)})`)
     }
+    spec.beginPath()
+    spec.moveTo(0, ph)
+    for (let x = 0; x < pw; x++) spec.lineTo(x, ph - dbmToNorm(dbmPerPx[x]) * ph)
+    spec.lineTo(pw - 1, ph)
+    spec.closePath()
+    spec.fillStyle = grad
+    spec.fill()
 
     // Catmull-Rom smoothed outline
     const step = Math.max(1, Math.round(d))
@@ -356,57 +521,76 @@ export function init(
 
   // ── Waterfall ──────────────────────────────────────────────────────────────
 
+  // One history row = one CSS pixel (physical px at the current DPR), like a
+  // hardware waterfall. Previously rows were stretched to fill the panel, so a
+  // few early rows looked like huge blocks.
+  const rowPx = () => Math.max(1, Math.round(getDpr()))
+
+  function paintRow(data: Uint8ClampedArray, pw: number, y0: number, y1: number, rowDbm: Float32Array, rowLo: number, rowHi: number): void {
+    const binsIn  = rowDbm.length
+    const base    = y0 * pw * 4
+    const hasSpan = rowHi > rowLo
+    const spanLo  = state.hwCenterHz + panShift - state.sampleRateHz / 2
+    for (let x = 0; x < pw; x++) {
+      const sf   = viewFracToSpanFrac(x / pw)
+      const di   = base + x * 4
+      let frac   = sf
+      if (hasSpan) {
+        frac = (spanLo + sf * state.sampleRateHz - rowLo) / (rowHi - rowLo)
+        if (frac < 0 || frac > 1) {           // this row never saw that frequency
+          data[di] = data[di + 1] = data[di + 2] = data[di + 3] = 0
+          continue
+        }
+      }
+      const dbm  = lerpDbm(rowDbm, Math.min(frac * binsIn, binsIn - 1))
+      const pi   = Math.floor(dbmToNorm(dbm) * 255) * 4
+      data[di]     = palette[pi]
+      data[di + 1] = palette[pi + 1]
+      data[di + 2] = palette[pi + 2]
+      data[di + 3] = 255
+    }
+    for (let y = y0 + 1; y < y1; y++) data.copyWithin(y * pw * 4, base, base + pw * 4)
+  }
+
   function renderWaterfall(): void {
-    if (rowCount === 0) return
+    const pw = physW(wfCanvas)
+    const ph = physH(wfCanvas)
+    if (pw === 0 || ph === 0) return
 
-    const pw      = physW(wfCanvas)
-    const ph      = physH(wfCanvas)
-    const imgData = wf.createImageData(pw, ph)
-    const data    = imgData.data
-    const rowH    = ph / Math.min(rowCount, maxRows)
+    const rowH    = rowPx()
+    const visible = Math.ceil(ph / rowH)
 
-    for (let row = 0; row < rowCount; row++) {
-      const idx    = ((head - 1 - row) + maxRows) % maxRows
-      const rowDbm = ringBuf[idx]
-      if (!rowDbm) continue
+    if (!wfImg || wfImg.width !== pw || wfImg.height !== ph) {
+      wfImg  = wf.createImageData(pw, ph)
+      wfFull = true
+    }
+    const data = wfImg.data
 
-      const binsIn  = rowDbm.length
-      const yStart  = Math.floor(row * rowH)
-      const yEnd    = Math.min(ph, Math.floor((row + 1) * rowH) + 1)
-      const nextIdx = ((head - 2 - row) + maxRows) % maxRows
-      const nextDbm = ringBuf[nextIdx]
-
-      const rowPx = new Float32Array(pw)
-      let nextPx: Float32Array | null = null
-      for (let x = 0; x < pw; x++) {
-        const sf = viewFracToSpanFrac(x / pw)
-        rowPx[x] = lerpDbm(rowDbm, Math.min(sf * binsIn, binsIn - 1))
+    if (wfFull) {
+      data.fill(0)
+      const n = Math.min(rowCount, visible)
+      for (let row = 0; row < n; row++) {
+        const ri = ((head - 1 - row) + maxRows) % maxRows
+        const rowDbm = ringBuf[ri]
+        if (rowDbm) paintRow(data, pw, row * rowH, Math.min(ph, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
       }
-      if (nextDbm && rowH < 1) {
-        nextPx = new Float32Array(pw)
-        for (let x = 0; x < pw; x++) {
-          const sf  = viewFracToSpanFrac(x / pw)
-          nextPx[x] = lerpDbm(nextDbm, Math.min(sf * binsIn, binsIn - 1))
-        }
+    } else if (wfPending > 0) {
+      const n     = Math.min(wfPending, visible, rowCount)
+      const shift = n * rowH
+      if (shift >= ph) data.fill(0)
+      else data.copyWithin(shift * pw * 4, 0, (ph - shift) * pw * 4)
+      for (let row = 0; row < n; row++) {
+        const ri = ((head - 1 - row) + maxRows) % maxRows
+        const rowDbm = ringBuf[ri]
+        if (rowDbm) paintRow(data, pw, row * rowH, Math.min(ph, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
       }
-
-      for (let y = yStart; y < yEnd; y++) {
-        const vt = rowH < 1 ? (y - yStart) / Math.max(1, yEnd - yStart) : 0
-        for (let x = 0; x < pw; x++) {
-          let dbm = rowPx[x]
-          if (nextPx && vt > 0) dbm = dbm * (1 - vt) + nextPx[x] * vt
-          const norm = dbmToNorm(dbm)
-          const pi   = Math.floor(norm * 255) * 4
-          const di   = (y * pw + x) * 4
-          data[di]     = palette[pi]
-          data[di + 1] = palette[pi + 1]
-          data[di + 2] = palette[pi + 2]
-          data[di + 3] = 255
-        }
-      }
+    } else {
+      return
     }
 
-    wf.putImageData(imgData, 0, 0)
+    wfFull    = false
+    wfPending = 0
+    wf.putImageData(wfImg, 0, 0)
   }
 
   // ── Overlays ───────────────────────────────────────────────────────────────
@@ -423,12 +607,40 @@ export function init(
     drawDemodOverlay(specOvl, spw, sph, d)
     drawDemodOverlay(wfOvl,   wpw, wph, d)
 
+    drawMarkers(specOvl, spw, sph, d)
+
     for (const name of enabledOverlays) {
       const ovl = overlayRegistry[name]
       if (!ovl) continue
       ovl.drawSpec?.(specOvl, spw, sph, state, d)
       ovl.drawWf?.(wfOvl,    wpw, wph, state, d)
     }
+  }
+
+  // Labels for decoded signals (FT8): a tick at the frequency and a callsign/label on a staggered lane.
+  function drawMarkers(ctx: CanvasRenderingContext2D, pw: number, ph: number, d: number): void {
+    if (markers.length === 0) return
+    ctx.save()
+    ctx.font = `${9 * d}px monospace`
+    ctx.textBaseline = 'top'
+    const laneEnd: number[] = [-1e9, -1e9, -1e9, -1e9]
+    for (const m of markers) {
+      const x = hzToPhysX(m.hz, pw)
+      if (x < 0 || x > pw) continue
+      const w = ctx.measureText(m.label).width
+      let lane = laneEnd.findIndex(end => x - 2 * d > end)
+      if (lane < 0) lane = laneEnd.indexOf(Math.min(...laneEnd))
+      laneEnd[lane] = x + w + 4 * d
+      const y = 2 * d + lane * 11 * d
+      const color = m.cq ? '95,211,138' : '255,211,77'
+      ctx.globalAlpha = m.fresh ? 1 : 0.45
+      ctx.strokeStyle = `rgba(${color},0.8)`
+      ctx.lineWidth = d
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, ph); ctx.stroke()
+      ctx.fillStyle = `rgb(${color})`
+      ctx.fillText(m.label, Math.min(x + 2 * d, pw - w - 2 * d), y)
+    }
+    ctx.restore()
   }
 
   // Draws a cursor + filter band for every active demodulator.
@@ -552,7 +764,13 @@ export function init(
     canvas.addEventListener('wheel',      onWheel,      { passive: false })
     canvas.addEventListener('mousemove',  onMouseMove)
     canvas.addEventListener('mouseleave', onMouseLeave)
+    canvas.addEventListener('mousedown',  onMouseDown)
     canvas.addEventListener('click',      onClick)
+    canvas.addEventListener('touchstart', onTouchStart, { passive: true })
+    canvas.addEventListener('touchmove',  onTouchMove,  { passive: false })
+    canvas.addEventListener('touchend',   onTouchEnd)
+    canvas.addEventListener('touchcancel', onTouchEnd)
+    canvas.style.touchAction = 'pan-y'           // page scrolls vertically; we own horizontal
     canvas.style.cursor = 'crosshair'
   }
 
@@ -563,6 +781,7 @@ export function init(
     updateState,
     updatePalette,
     setOverlays,
+    setMarkers,
     dispose() {
       if (rafId !== null) cancelAnimationFrame(rafId)
       resizeObs.disconnect()
@@ -572,8 +791,11 @@ export function init(
         canvas.removeEventListener('wheel',      onWheel)
         canvas.removeEventListener('mousemove',  onMouseMove)
         canvas.removeEventListener('mouseleave', onMouseLeave)
+        canvas.removeEventListener('mousedown',  onMouseDown)
         canvas.removeEventListener('click',      onClick)
       }
+      window.removeEventListener('mousemove', onDragMove)
+      window.removeEventListener('mouseup',   onDragEnd)
       _instances.delete(specId)
     },
   })
@@ -583,8 +805,12 @@ export function init(
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-export function pushLine(specId: string, dbmBins: number[] | Float32Array, seq: number): void {
-  _instances.get(specId)?.pushLine(dbmBins, seq)
+export function pushLine(specId: string, dbmBins: number[] | Float32Array, seq: number, reset = false, loHz = NaN, hiHz = NaN): void {
+  _instances.get(specId)?.pushLine(dbmBins, seq, reset, loHz, hiHz)
+}
+
+export function setMarkers(specId: string, markers: WaterfallMarker[]): void {
+  _instances.get(specId)?.setMarkers(markers)
 }
 
 export function updateState(specId: string, patch: Partial<WaterfallState>): void {

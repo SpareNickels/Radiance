@@ -3,8 +3,6 @@ import { getConnection, HubConnectionState, Push, Invoke } from '../lib/signalr'
 import {
   type ReceiverState,
   type HardwareState,
-  type ViewState,
-  type DemodDescriptor,
   type DeviceInfo,
   type DeviceState,
   type SignalMetrics,
@@ -14,9 +12,12 @@ import {
   type AntennaPort,
   DEFAULT_RECEIVER_STATE,
   isInSpan,
-  spanLowHz,
-  spanHighHz,
 } from '../types/radio';
+import { createKiwiController, KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController';
+import { kiwiAudio } from '../backends/kiwi/KiwiAudio';
+import type { KiwiConnectOptions } from '../backends/kiwi/KiwiSession';
+
+export type BackendKind = 'hub' | 'kiwi';
 
 // ── Store shape ───────────────────────────────────────────────────────────────
 
@@ -24,6 +25,20 @@ interface ReceiverStore {
   state:             ReceiverState;
   connectionStatus:  ConnectionStatus;
   availableDevices:  DeviceInfo[];
+
+  // Which source feeds the rack: the local SignalR hub, or a remote KiwiSDR
+  // reached directly from the browser.
+  backend:       BackendKind;
+  kiwiError:     string | null;
+  kiwiHost:      string | null;
+  kiwiZoom:      number;
+  kiwiConnect:   (opts: KiwiConnectOptions, startHz?: number, mode?: DemodMode) => void;
+  kiwiDisconnect:() => void;
+  kiwiZoomBy:    (delta: number) => void;
+  kiwiZoomAt:    (zoomIn: boolean, pivotHz: number, pivotFrac: number) => void;
+  kiwiPanBy:     (deltaHz: number) => void;
+  kiwiSetView:   (zoom: number, centerHz: number) => void;
+  kiwiSetAgc:    (on: boolean, gain: number) => void;
 
   // Per-demod metrics keyed by demodId.
   // Updated at ~4 Hz — read via subscribeMetrics or selectMetrics(id).
@@ -78,18 +93,39 @@ interface ReceiverStore {
 export const useReceiverStore = create<ReceiverStore>((set, get) => {
   const hub = getConnection();
 
+  // ── Kiwi backend bridge ────────────────────────────────────────────────────
+  const kiwi = createKiwiController({
+    getState:   () => get().state,
+    patchState: fn => set(s => ({ state: fn(s.state) })),
+    setStatus:  (st, msg) => set(s => ({
+      connectionStatus: st,
+      kiwiError: st === 'Error' ? (msg ?? 'Connection failed') : (st === 'Receiving' ? null : s.kiwiError),
+      backend: st === 'Disconnected' ? 'hub' : s.backend,
+    })),
+    emitWaterfall: l => get()._waterfallSubs.forEach(fn => fn(l)),
+    onZoom: z => { if (get().kiwiZoom !== z) set({ kiwiZoom: z }); },
+    emitMetrics:   m => {
+      set(s => ({ metricsById: { ...s.metricsById, [m.demodId]: m } }));
+      get()._metricsSubs.forEach(fn => fn(m));
+    },
+  });
+  const isKiwi = () => get().backend === 'kiwi';
+
   // ── Server → client handlers ───────────────────────────────────────────────
 
   hub.on(Push.WaterfallLine, (line: WaterfallLine) => {
+    if (isKiwi()) return;
     get()._waterfallSubs.forEach(fn => fn(line));
   });
 
   hub.on(Push.Metrics, (m: SignalMetrics) => {
+    if (isKiwi()) return;
     set(s => ({ metricsById: { ...s.metricsById, [m.demodId]: m } }));
     get()._metricsSubs.forEach(fn => fn(m));
   });
 
   hub.on(Push.DeviceState, (ds: DeviceState) => {
+    if (isKiwi()) return;
     set(s => {
       const hw = s.state.hardware;
       const newHw: HardwareState = {
@@ -150,7 +186,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
         const stream = hub.stream(Invoke.StreamWaterfall);
         const sub = stream.subscribe({
           next:     (line: WaterfallLine) => {
-            if (signal.aborted) return;
+            if (signal.aborted || isKiwi()) return;
             get()._waterfallSubs.forEach(fn => fn(line));
           },
           error:    e  => { if (!signal.aborted) console.error('[waterfall]', e); },
@@ -179,6 +215,10 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     state:             DEFAULT_RECEIVER_STATE,
     connectionStatus:  'Disconnected',
     availableDevices:  [],
+    backend:           'hub',
+    kiwiError:         null,
+    kiwiHost:          null,
+    kiwiZoom:          4,
     metricsById:       {},
     _waterfallSubs:    new Set(),
     _metricsSubs:      new Set(),
@@ -187,15 +227,32 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     async start() {
       if (hub.state !== HubConnectionState.Disconnected) return;
-      set({ connectionStatus: 'Connecting' });
+      if (!isKiwi()) set({ connectionStatus: 'Connecting' });
       try {
         await hub.start();
-        set({ connectionStatus: 'Connected' });
+        if (!isKiwi()) set({ connectionStatus: 'Connected' });
         startWaterfallStream();
       } catch {
-        set({ connectionStatus: 'Error' });
+        // No local hub (e.g. static hosting) — that's fine, Kiwi mode still works.
+        if (!isKiwi()) set({ connectionStatus: 'Disconnected' });
       }
     },
+
+    kiwiConnect(opts, startHz, mode) {
+      set({ backend: 'kiwi', kiwiError: null, kiwiHost: opts.host, kiwiZoom: 4 });
+      kiwi.connect(opts, startHz, mode);
+    },
+
+    kiwiDisconnect() {
+      kiwi.disconnect();
+      set({ backend: 'hub', kiwiHost: null, connectionStatus: 'Disconnected' });
+    },
+
+    kiwiZoomBy(delta) { kiwi.zoomBy(delta); },
+    kiwiZoomAt(zoomIn, pivotHz, pivotFrac) { kiwi.zoomAt(zoomIn, pivotHz, pivotFrac); },
+    kiwiPanBy(deltaHz) { kiwi.panBy(deltaHz); },
+    kiwiSetView(zoom, centerHz) { kiwi.setView(zoom, centerHz); },
+    kiwiSetAgc(on, gain) { kiwi.setAgc(on, gain); },
 
     async refreshDevices() {
       await invoke(Invoke.ListDevices);
@@ -229,6 +286,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     // ── Hardware ─────────────────────────────────────────────────────────────
 
     async setHwCenter(hz) {
+      if (isKiwi()) { kiwi.recenter(hz); return; }
       // Optimistic update — server will confirm via DeviceState push
       set(s => {
         const sr = s.state.hardware.sampleRateHz;
@@ -282,6 +340,12 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     // ── Demodulator lifecycle ─────────────────────────────────────────────────
 
     async createDemod(hz, mode, loHz, hiHz) {
+      if (isKiwi()) {
+        // A Kiwi channel has exactly one demodulator — "create" just retunes it.
+        if (!isInSpan(get().state.hardware, hz)) kiwi.recenter(hz);
+        kiwi.tune(hz, mode, loHz, hiHz);
+        return KIWI_DEMOD_ID;
+      }
       const { hardware } = get().state;
 
       // If outside the current span, retune hardware first.
@@ -308,6 +372,11 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     async updateDemod(id, hz, mode, loHz, hiHz) {
+      if (isKiwi()) {
+        if (!isInSpan(get().state.hardware, hz)) kiwi.recenter(hz);
+        kiwi.tune(hz, mode, loHz, hiHz);
+        return;
+      }
       const { hardware } = get().state;
       if (!isInSpan(hardware, hz)) {
         await get().setHwCenter(hz);
@@ -316,6 +385,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     async destroyDemod(id) {
+      if (isKiwi()) return;   // the Kiwi channel can't be removed, only disconnected
       await invoke(Invoke.DestroyDemod, { id });
       // If this was the active demod, clear the selection
       set(s => ({
@@ -330,18 +400,27 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     async destroyAllDemods() {
+      if (isKiwi()) return;
       await invoke(Invoke.DestroyAllDemods);
       set(s => ({ state: { ...s.state, view: { ...s.state.view, activeDemodId: null } } }));
     },
 
     async setSquelch(demodId, db, enabled) {
+      if (isKiwi()) return;   // TODO: client-side squelch gate for Kiwi audio
       await invoke(Invoke.SetSquelch, { demodId, db, enabled });
     },
 
     // ── Audio ─────────────────────────────────────────────────────────────────
 
-    setVolume:       vol     => set(s => ({ state: { ...s.state, volume: Math.max(0, Math.min(1, vol)) } })),
-    setMuted:        muted   => set(s => ({ state: { ...s.state, muted } })),
+    setVolume: vol => {
+      const v = Math.max(0, Math.min(1, vol));
+      kiwiAudio.setVolume(v, get().state.muted);
+      set(s => ({ state: { ...s.state, volume: v } }));
+    },
+    setMuted: muted => {
+      kiwiAudio.setVolume(get().state.volume, muted);
+      set(s => ({ state: { ...s.state, muted } }));
+    },
     setNoiseBlanker: enabled => set(s => ({ state: { ...s.state, noiseBlanker: enabled } })),
     setNotchFilter:  enabled => set(s => ({ state: { ...s.state, notchFilter: enabled } })),
 
