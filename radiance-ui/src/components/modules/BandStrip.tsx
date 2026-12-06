@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useReceiverStore } from '../../store/receiverStore'
 import { BANDS } from '../../lib/bands'
+import { fs } from '../../lib/fs'
 
 // Thin 0–30 MHz overview: band allocations, the demod, and the window you are looking at.
 // Click or drag to move the window anywhere in the band.
@@ -42,7 +43,7 @@ export default function BandStrip() {
       {[0, 5, 10, 15, 20, 25, 30].map(m => (
         <span key={m} style={{
           position: 'absolute', top: 0, left: pct(m * 1e6), transform: m === 30 ? 'translateX(-100%)' : m === 0 ? 'none' : 'translateX(-50%)',
-          fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', padding: '0 2px', pointerEvents: 'none',
+          fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', padding: '0 2px', pointerEvents: 'none',
         }}>{m}</span>
       ))}
       {/* the window you are looking at */}

@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import {
-  PASSBANDS, PRESET_GROUPS, WIDTH_RANGE, bandAt, edgesForWidth, parseFrequency,
+  DEFAULT_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
   type Preset, type PresetMode,
 } from '../../lib/bands'
 import RackModule from '../rack/RackModule'
 import { sharedStepHz, setSharedStep, stepOnGrid } from '../../lib/sharedStep'
 import type { DemodMode } from '../../types/radio'
+import { useModuleSize } from '../../lib/moduleSize'
+import { useModuleSetting } from '../../store/settingsStore'
+import { tuneTo } from '../../lib/radio'
+import { fs } from '../../lib/fs'
 
 const KIWI_ID = 'kiwi'
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
@@ -20,12 +25,12 @@ const STEPS = [
 ]
 
 const label8: React.CSSProperties = {
-  fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2,
+  fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2,
   textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4,
 }
 const chip = (on: boolean): React.CSSProperties => ({
   flex: 1, textAlign: 'center', padding: '5px 0', borderRadius: 2, cursor: 'pointer', userSelect: 'none',
-  fontFamily: 'var(--font-mono)', fontSize: 9,
+  fontFamily: 'var(--font-mono)', fontSize: fs(9),
   background: on ? 'linear-gradient(180deg, #1a2e38 0%, #0e1e28 100%)' : 'transparent',
   border: on ? '1px solid var(--border-bright)' : '1px solid transparent',
   color: on ? 'var(--accent)' : 'var(--text-dim)',
@@ -37,21 +42,16 @@ const bigBtn: React.CSSProperties = {
   borderRight: '1px solid #0a1418', borderBottom: '1px solid #0a1418', borderRadius: 3,
   boxShadow: '0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04)',
   cursor: 'pointer', userSelect: 'none',
-  fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: 1.5, color: 'var(--text-secondary)',
+  fontFamily: 'var(--font-mono)', fontSize: fs(10), letterSpacing: 1.5, color: 'var(--text-secondary)',
 }
 const presetBtn: React.CSSProperties = {
-  fontFamily: 'var(--font-mono)', fontSize: 9, padding: '4px 0', cursor: 'pointer',
+  fontFamily: 'var(--font-mono)', fontSize: fs(9), padding: '4px 0', cursor: 'pointer',
   background: '#0a0d0f', border: '1px solid var(--border)', color: 'var(--text-secondary)',
-}
-
-function toPresetMode(m: DemodMode): PresetMode {
-  return (m === 'AM' || m === 'USB' || m === 'LSB' || m === 'CW' || m === 'NFM') ? m : (m === 'FM' || m === 'WFM') ? 'NFM' : 'AM'
 }
 
 export default function KiwiTuner() {
   const demod      = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
   const live       = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
-  const updateDemod = useReceiverStore(s => s.updateDemod)
   const setView    = useReceiverStore(s => s.kiwiSetView)
   const volume     = useReceiverStore(s => s.state.volume)
   const muted      = useReceiverStore(s => s.state.muted)
@@ -72,13 +72,15 @@ export default function KiwiTuner() {
   const mode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
   const band  = live ? bandAt(hz / 1000) : undefined
-  const [wMin, wMax] = WIDTH_RANGE[mode]
+  const audioRate = useKiwiDetails(s => s.details.audioRateHz)
+  const nyq = audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const [wMin, wMax] = widthRange(mode, nyq)
 
   function tune(newHz: number, newMode: PresetMode = mode, lo?: number, hi?: number) {
     if (!live) return
     const clamped = Math.max(1_000, Math.min(30_000_000, newHz))
     const [dl, dh] = PASSBANDS[newMode]
-    void updateDemod(KIWI_ID, clamped, newMode as DemodMode, lo ?? dl, hi ?? dh)
+    void tuneTo({ hz: clamped, mode: newMode as DemodMode, lowHz: lo ?? dl, highHz: hi ?? dh })
   }
 
   // Same grid the waterfall snaps clicks to, so Up/Down and a click agree.
@@ -87,13 +89,13 @@ export default function KiwiTuner() {
   function changeMode(m: PresetMode) {
     if (!live) return
     const [lo, hi] = PASSBANDS[m]
-    void updateDemod(KIWI_ID, hz, m as DemodMode, lo, hi)
+    void tuneTo({ hz, mode: m as DemodMode, lowHz: lo, highHz: hi })
   }
 
   function changeWidth(w: number) {
     if (!live) return
-    const [lo, hi] = edgesForWidth(mode, w)
-    void updateDemod(KIWI_ID, hz, mode as DemodMode, lo, hi)
+    const [lo, hi] = edgesForWidth(mode, w, nyq)
+    void tuneTo({ hz, mode: mode as DemodMode, lowHz: lo, highHz: hi })
   }
 
   function usePreset(p: Preset) {
@@ -108,6 +110,39 @@ export default function KiwiTuner() {
     if (parsed) tune(parsed)
   }
 
+  const { size } = useModuleSize('KiwiTuner')
+  const cond = size === 'condensed'
+  const [keyboard] = useModuleSetting('KiwiTuner', 'keyboard', true)
+
+  // Keyboard: ←/→ tune by the step, ↑/↓ change bandwidth; Shift = 10× / 5× bigger jumps.
+  // Active anywhere on the page except while typing in a text field.
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyRef.current = e => {
+    if (!live || !keyboard || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+    const t = e.target as HTMLElement | null
+    if (t) {
+      const tag = t.tagName
+      const textual = tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable ||
+        (tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes((t as HTMLInputElement).type))
+      if (textual) return
+    }
+    const big = e.shiftKey
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      tune(stepOnGrid(hz, e.key === 'ArrowRight' ? 1 : -1, stepHz * (big ? 10 : 1)))
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const dir = e.key === 'ArrowUp' ? 1 : -1
+      let next = width || wMin
+      for (let i = 0; i < (big ? 3 : 1); i++) next = stepWidth(next, dir, wMin, wMax)
+      changeWidth(next)
+    } else return
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+
   function onWheel(e: React.WheelEvent) {
     if (!live) return
     step(e.deltaY < 0 ? 1 : -1)
@@ -117,7 +152,12 @@ export default function KiwiTuner() {
     <RackModule
       moduleId="KiwiTuner"
       title="Tuner"
-      meta={<div className={`faceplate-led ${live ? '' : 'off'}`} />}
+      condensed
+      options={[{ key: 'keyboard', label: 'Keyboard tuning', type: 'toggle', default: true }]}
+      meta={<>
+        {size === 'minimized' && live && <span>{(hz / 1e6).toFixed(4)} MHz · {mode}</span>}
+        <div className={`faceplate-led ${live ? '' : 'off'}`} />
+      </>}
     >
       {/* Frequency */}
       <div style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid var(--border)' }} onWheel={onWheel}>
@@ -130,7 +170,7 @@ export default function KiwiTuner() {
             placeholder="7.2  ·  7200k"
             style={{
               width: '100%', boxSizing: 'border-box', background: '#06090b', border: '1px solid var(--accent-dim)',
-              color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: 24, padding: '2px 6px', outline: 'none',
+              color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: fs(24), padding: '2px 6px', outline: 'none',
             }}
           />
         ) : (
@@ -150,7 +190,7 @@ export default function KiwiTuner() {
       </div>
 
       {/* Listen + volume */}
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+      {!cond && <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 10 }}>
         <button style={{
           ...bigBtn, flex: '0 0 92px',
           color: playing ? 'var(--accent)' : 'var(--text-secondary)',
@@ -162,24 +202,33 @@ export default function KiwiTuner() {
                onChange={e => setVolume(+e.target.value)} />
         <button style={{ ...presetBtn, padding: '4px 6px', color: muted ? 'var(--warn)' : 'var(--text-dim)' }}
                 onClick={() => setMuted(!muted)} title="Mute">{muted ? '🔇' : '🔊'}</button>
-      </div>
+      </div>}
 
       {/* Step */}
       <div style={{ marginBottom: 8 }}>
-        <div style={label8}>Step</div>
+        <div style={{ ...label8, display: 'flex', justifyContent: 'space-between' }}
+             title="Keyboard: ←/→ tune, ↑/↓ bandwidth, Shift for bigger jumps">
+          <span>Step</span>{!cond && keyboard && <span style={{ letterSpacing: 1 }}>← → tune · ↑ ↓ width</span>}
+        </div>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
           {STEPS.map(s => (
             <button key={s.hz} style={chip(stepHz === s.hz)} onClick={() => setStepHz(s.hz)}>{s.label}</button>
           ))}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: cond ? '1fr auto 1fr' : '1fr 1fr', gap: 6, marginTop: 6 }}>
           <button style={{ ...bigBtn, opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => step(-1)}>◀ Down</button>
+          {cond && (
+            <button style={{ ...bigBtn, padding: '0 14px', opacity: live ? 1 : 0.4, color: playing ? 'var(--accent)' : 'var(--text-secondary)' }}
+                    disabled={!live} onClick={playing ? stop : start} title={playing ? 'Stop listening' : 'Listen'}>
+              {playing ? '■' : '▶'}
+            </button>
+          )}
           <button style={{ ...bigBtn, opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => step(1)}>Up ▶</button>
         </div>
       </div>
 
       {/* Mode + width */}
-      <div style={{ marginBottom: 8 }}>
+      {!cond && <div style={{ marginBottom: 8 }}>
         <div style={label8}>Mode</div>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
           {MODES.map(m => (
@@ -189,13 +238,13 @@ export default function KiwiTuner() {
         <div style={{ ...label8, marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
           <span>Bandwidth</span><span>{live ? `${width} Hz` : ''}</span>
         </div>
-        <input type="range" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : 50}
+        <input type="range" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : wMin < 100 ? 10 : 50}
                value={Math.max(wMin, Math.min(wMax, width || wMin))} style={{ width: '100%' }}
                onChange={e => changeWidth(+e.target.value)} />
-      </div>
+      </div>}
 
       {/* Band presets */}
-      {PRESET_GROUPS.map(g => (
+      {!cond && PRESET_GROUPS.map(g => (
         <div key={g.title} style={{ marginBottom: 6 }}>
           <div style={label8}>{g.title}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))', gap: 3 }}>

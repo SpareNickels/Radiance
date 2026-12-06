@@ -31,6 +31,7 @@ interface ReceiverStore {
   backend:       BackendKind;
   kiwiError:     string | null;
   kiwiHost:      string | null;
+  kiwiPort:      number | null;
   kiwiZoom:      number;
   kiwiConnect:   (opts: KiwiConnectOptions, startHz?: number, mode?: DemodMode) => void;
   kiwiDisconnect:() => void;
@@ -218,6 +219,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     backend:           'hub',
     kiwiError:         null,
     kiwiHost:          null,
+    kiwiPort:          null,
     kiwiZoom:          4,
     metricsById:       {},
     _waterfallSubs:    new Set(),
@@ -232,6 +234,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
         await hub.start();
         if (!isKiwi()) set({ connectionStatus: 'Connected' });
         startWaterfallStream();
+        void invoke(Invoke.ListDevices);   // so the Radio module knows right away whether a local radio exists
       } catch {
         // No local hub (e.g. static hosting) — that's fine, Kiwi mode still works.
         if (!isKiwi()) set({ connectionStatus: 'Disconnected' });
@@ -239,13 +242,13 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     kiwiConnect(opts, startHz, mode) {
-      set({ backend: 'kiwi', kiwiError: null, kiwiHost: opts.host, kiwiZoom: 4 });
+      set({ backend: 'kiwi', kiwiError: null, kiwiHost: opts.host, kiwiPort: opts.port, kiwiZoom: 4 });
       kiwi.connect(opts, startHz, mode);
     },
 
     kiwiDisconnect() {
       kiwi.disconnect();
-      set({ backend: 'hub', kiwiHost: null, connectionStatus: 'Disconnected' });
+      set({ backend: 'hub', kiwiHost: null, kiwiPort: null, connectionStatus: 'Disconnected' });
     },
 
     kiwiZoomBy(delta) { kiwi.zoomBy(delta); },

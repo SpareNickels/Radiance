@@ -7,6 +7,7 @@ import { Ft8Body } from './Ft8Panel'
 import { TextModesBody } from './TextModesPanel'
 import { ImageModesBody } from './ImageModesPanel'
 import { chipBtn } from './modeStyles'
+import { fs } from '../../lib/fs'
 
 type Tab = 'FT8' | TextMode | ImageMode
 const GROUPS: { title: string; tabs: { id: Tab; label: string }[] }[] = [
@@ -58,7 +59,7 @@ export default function DecodersPanel() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         {GROUPS.map(g => (
           <div key={g.title} style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: g.tabs.length }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 7, letterSpacing: 2, color: 'var(--text-dim)', textTransform: 'uppercase' }}>{g.title}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(7), letterSpacing: 2, color: 'var(--text-dim)', textTransform: 'uppercase' }}>{g.title}</div>
             <div style={{ display: 'flex', gap: 3 }}>
               {g.tabs.map(x => (
                 <button key={x.id} style={{ ...chipBtn(tab === x.id), flex: 1, padding: '5px 8px' }} onClick={() => pick(x.id)}>{x.label}</button>

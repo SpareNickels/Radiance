@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { useReceiverStore, selectDevices, selectStatus } from '../../store/receiverStore'
+import VfdScreen from '../rack/VfdScreen'
+import { fs } from '../../lib/fs'
+import { localSpec } from '../../lib/radioSpecs'
+import RadioSpecs from './RadioSpecs'
+
+const mono = { fontFamily: 'var(--font-mono)' } as const
+const btn: React.CSSProperties = {
+  ...mono, fontSize: fs(9), letterSpacing: 1.5, textTransform: 'uppercase',
+  padding: '4px 8px', background: '#0a0d0f', border: '1px solid var(--border)', color: 'var(--text-secondary)', cursor: 'pointer',
+}
+
+/** The radio attached to the machine running Radiance.Server: pick a device and connect to it. */
+export default function LocalRadio() {
+  const status   = useReceiverStore(selectStatus)
+  const devices  = useReceiverStore(selectDevices)
+  const spanHz   = useReceiverStore(s => s.state.hardware.sampleRateHz)
+  const start    = useReceiverStore(s => s.start)
+  const refresh  = useReceiverStore(s => s.refreshDevices)
+  const connect  = useReceiverStore(s => s.connectDevice)
+  const stop     = useReceiverStore(s => s.disconnectDevice)
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
+
+  const serverUp = status === 'Connected' || status === 'Receiving' || status === 'Reconnecting'
+  const active = devices.find(d => d.inUse)
+  const spec = localSpec((active ?? devices[0])?.hwVer)
+
+  return (
+    <>
+      <VfdScreen palette="green" header={<span>{active ? active.hwVer : 'LOCAL RADIO'}</span>}>
+        <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <span>{status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO') : 'SERVER OFFLINE'}</span>
+          <span>{status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
+        </div>
+      </VfdScreen>
+
+      {!serverUp && (
+        <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-dim)', margin: '8px 0 4px', lineHeight: 1.5 }}>
+          The Radiance server is not reachable, so no local radio can be used. Web receivers still work.
+          <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(start)}>Retry</button></div>
+        </div>
+      )}
+
+      {serverUp && devices.length === 0 && (
+        <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-dim)', margin: '8px 0 4px', lineHeight: 1.5 }}>
+          The server is running but sees no SDR. Plug one in and scan.
+          <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Scan for devices</button></div>
+        </div>
+      )}
+
+      {serverUp && devices.map(d => (
+        <div key={d.serial} style={{
+          display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, padding: '4px 6px', background: '#0a0d0f',
+          border: `1px solid ${d.inUse ? 'var(--accent-dim)' : 'var(--border)'}`,
+        }}>
+          <div className={`faceplate-led ${d.inUse ? '' : 'off'}`} style={{ flexShrink: 0 }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ ...mono, fontSize: fs(10), color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>{d.hwVer}</div>
+            <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.serial}</div>
+          </div>
+          {d.inUse
+            ? <button style={{ ...btn, color: 'var(--warn)' }} disabled={busy} onClick={() => void run(stop)}>■ Stop</button>
+            : <button style={btn} disabled={busy} onClick={() => void run(() => connect(d.serial))}>▶ Connect</button>}
+        </div>
+      ))}
+      {serverUp && devices.length > 0 && (
+        <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Rescan</button></div>
+      )}
+      {serverUp && spec && (
+        <RadioSpecs spec={spec} live={status === 'Receiving' && spanHz ? { 'Now': `span ${(spanHz / 1e6).toFixed(2)} MHz` } : undefined} />
+      )}
+    </>
+  )
+}

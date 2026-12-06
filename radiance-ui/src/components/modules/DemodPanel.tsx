@@ -8,6 +8,7 @@ import {
 import { type DemodMode, type DemodDescriptor, formatHz } from '../../types/radio'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import RackModule from '../rack/RackModule'
+import { fs } from '../../lib/fs'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -67,13 +68,13 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
         {/* Frequency + mode */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{
-            fontFamily: 'var(--font-mono)', fontSize: 12,
+            fontFamily: 'var(--font-mono)', fontSize: fs(12),
             color: isActive ? 'var(--accent)' : 'var(--text-primary)',
             letterSpacing: 0.5,
           }}>
             {formatHz(demod.frequencyHz)}
           </div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', letterSpacing: 1 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', letterSpacing: 1 }}>
             {demod.id}
           </div>
         </div>
@@ -85,7 +86,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
           onChange={e => onModeChange(e.target.value as DemodMode)}
           style={{
             background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
-            color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: 9,
+            color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(9),
             padding: '2px 4px', outline: 'none',
           }}
         >
@@ -98,7 +99,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
           style={{
             background: 'transparent', border: '1px solid var(--border)',
             borderRadius: 2, cursor: 'pointer', padding: '2px 5px',
-            fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--warn)',
+            fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)',
           }}
         >
           ✕
@@ -108,7 +109,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
       {/* Signal meter */}
       <div style={{ padding: '4px 8px', borderBottom: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', width: 24 }}>SNR</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', width: 24 }}>SNR</span>
           <div style={{
             flex: 1, height: 4, borderRadius: 2,
             background: 'var(--bg-deep)', overflow: 'hidden',
@@ -119,11 +120,11 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
               transition: 'width 0.25s ease, background 0.25s ease',
             }} />
           </div>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: sigColor, width: 44, textAlign: 'right' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: sigColor, width: 44, textAlign: 'right' }}>
             {metrics ? `${metrics.signalDbm.toFixed(0)} dBm` : '—'}
           </span>
           {metrics?.squelched && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--warn)', letterSpacing: 1 }}>SQ</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--warn)', letterSpacing: 1 }}>SQ</span>
           )}
         </div>
       </div>
@@ -137,7 +138,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
             background: playing ? 'rgba(0,180,255,0.15)' : 'transparent',
             border: `1px solid ${playing ? 'var(--accent-dim)' : 'var(--border)'}`,
             borderRadius: 2, cursor: 'pointer', padding: '3px 8px',
-            fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1,
+            fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1,
             color: playing ? 'var(--accent)' : 'var(--text-dim)',
             minWidth: 48,
           }}
@@ -153,7 +154,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
             onChange={e => onSquelch(demod.squelchDb, e.target.checked)}
             style={{ margin: 0 }}
           />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', letterSpacing: 1 }}>SQ</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', letterSpacing: 1 }}>SQ</span>
         </label>
         <input
           type="number"
@@ -165,11 +166,11 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
             width: 46, background: 'transparent',
             border: '1px solid var(--border)', borderRadius: 2,
             color: demod.squelchEnabled ? 'var(--text-primary)' : 'var(--text-dim)',
-            fontFamily: 'var(--font-mono)', fontSize: 9,
+            fontFamily: 'var(--font-mono)', fontSize: fs(9),
             textAlign: 'center', padding: '1px 2px', outline: 'none',
           }}
         />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>dBm</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>dBm</span>
       </div>
     </div>
   )
@@ -213,7 +214,7 @@ export default function DemodPanel() {
     borderTop: '1px solid #2a3a47', borderLeft: '1px solid #2a3a47',
     borderRight: '1px solid #0a1418', borderBottom: '1px solid #0a1418',
     borderRadius: 3, cursor: 'pointer',
-    fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1,
+    fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1,
     padding: '3px 8px', color: 'var(--text-secondary)',
   }
 
@@ -223,7 +224,7 @@ export default function DemodPanel() {
       title="Demodulators"
       titleStyle="brushedaluminum"
       meta={
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)' }}>
           {demods.length} active
         </span>
       }
@@ -234,7 +235,7 @@ export default function DemodPanel() {
         marginBottom: 10, paddingBottom: 8,
         borderBottom: '1px solid var(--border)',
       }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
           Audio
         </span>
 
@@ -258,7 +259,7 @@ export default function DemodPanel() {
           onChange={e => setVolume(parseFloat(e.target.value))}
           style={{ flex: 1, accentColor: 'var(--accent)', opacity: muted ? 0.4 : 1 }}
         />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', width: 28, textAlign: 'right' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', width: 28, textAlign: 'right' }}>
           {Math.round(volume * 100)}%
         </span>
       </div>
@@ -266,12 +267,12 @@ export default function DemodPanel() {
       {/* Active demod list */}
       {demods.length === 0 ? (
         <div style={{
-          fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)',
+          fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-dim)',
           textAlign: 'center', padding: '16px 0', letterSpacing: 1,
         }}>
           No demodulators active.
           <br />
-          <span style={{ fontSize: 9 }}>Click the waterfall to create one.</span>
+          <span style={{ fontSize: fs(9) }}>Click the waterfall to create one.</span>
         </div>
       ) : (
         demods.map(d => (
@@ -303,7 +304,7 @@ export default function DemodPanel() {
           style={{
             flex: 1, background: '#0a0d0f', border: '1px solid var(--border)',
             borderRadius: 2, color: 'var(--text-primary)',
-            fontFamily: 'var(--font-mono)', fontSize: 10,
+            fontFamily: 'var(--font-mono)', fontSize: fs(10),
             padding: '2px 4px', outline: 'none',
           }}
         />
@@ -312,7 +313,7 @@ export default function DemodPanel() {
           onChange={e => setNewMode(e.target.value as DemodMode)}
           style={{
             background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
-            color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: 9,
+            color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(9),
             padding: '2px 4px', outline: 'none',
           }}
         >

@@ -10,6 +10,7 @@ import {
 } from '../../store/receiverStore'
 import { type DemodMode, type AntennaPort, type ConnectionStatus, formatHz } from '../../types/radio'
 import RackModule from '../rack/RackModule'
+import { fs } from '../../lib/fs'
 
 interface LogEntry { ts: string; text: string; color: string }
 
@@ -18,7 +19,7 @@ const ANTENNA_PORTS: AntennaPort[] = ['Antenna_A', 'Antenna_B', 'Hi_Z']
 
 const inputStyle: React.CSSProperties = {
   background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
-  color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: 10,
+  color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(10),
   padding: '2px 4px', outline: 'none', flex: 1,
 }
 const btnStyle: React.CSSProperties = {
@@ -26,11 +27,11 @@ const btnStyle: React.CSSProperties = {
   borderTop: '1px solid #2a3a47', borderLeft: '1px solid #2a3a47',
   borderRight: '1px solid #0a1418', borderBottom: '1px solid #0a1418',
   borderRadius: 3, cursor: 'pointer',
-  fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1,
+  fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1,
   padding: '3px 8px', color: 'var(--text-secondary)',
 }
 const sectionLabel: React.CSSProperties = {
-  fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2,
+  fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2,
   textTransform: 'uppercase', color: 'var(--text-dim)',
   marginBottom: 4, marginTop: 6,
 }
@@ -160,7 +161,7 @@ export default function RadioControl() {
       {/* ── Devices ─────────────────────────────────────────────────────── */}
       <div style={sectionLabel}>Devices</div>
       {devices.length === 0 ? (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', marginBottom: 4 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-dim)', marginBottom: 4 }}>
           No devices found
         </div>
       ) : devices.map(d => (
@@ -172,10 +173,10 @@ export default function RadioControl() {
         }}>
           <div className={`faceplate-led ${d.inUse ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>
               {d.hwVer}
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {d.serial}
             </div>
           </div>
@@ -253,7 +254,7 @@ export default function RadioControl() {
 
       {/* Active demod list */}
       {demods.length === 0 ? (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', marginBottom: 4 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-dim)', marginBottom: 4 }}>
           No demodulators active
         </div>
       ) : demods.map(d => (
@@ -266,10 +267,10 @@ export default function RadioControl() {
         }} onClick={() => setActiveDemod(d.id)}>
           <div className={`faceplate-led ${d.id === activeDemodId ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: d.id === activeDemodId ? 'var(--accent)' : 'var(--text-primary)' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: d.id === activeDemodId ? 'var(--accent)' : 'var(--text-primary)' }}>
               {d.mode} — {formatHz(d.frequencyHz)}
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>
               {d.id}
             </div>
           </div>
@@ -298,7 +299,7 @@ export default function RadioControl() {
         <span className="ctrl-label">Filter</span>
         <input style={{ ...inputStyle, width: 60, flex: 'none' }} type="number"
                value={filterLo} onChange={e => setFilterLo(parseInt(e.target.value))} />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', padding: '0 2px' }}>↔</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', padding: '0 2px' }}>↔</span>
         <input style={{ ...inputStyle, width: 60, flex: 'none' }} type="number"
                value={filterHi} onChange={e => setFilterHi(parseInt(e.target.value))} />
       </div>
@@ -364,7 +365,7 @@ export default function RadioControl() {
       <div style={{
         height: 160, overflowY: 'auto', borderRadius: 2, padding: '4px 6px',
         background: '#060809', border: '1px solid var(--border)',
-        fontFamily: 'var(--font-mono)', fontSize: 9, lineHeight: 1.6,
+        fontFamily: 'var(--font-mono)', fontSize: fs(9), lineHeight: 1.6,
         color: 'var(--text-secondary)',
       }}>
         {log.map((e, i) => (

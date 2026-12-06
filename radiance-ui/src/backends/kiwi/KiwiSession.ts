@@ -25,6 +25,8 @@ export interface KiwiCallbacks {
   onAudio:     (samples: Float32Array, sampleRate: number, gapPackets: number) => void
   onSmeter:    (dbm: number) => void
   onInfo:      (info: KiwiInfo) => void
+  /** Receiver self-description; called as pieces arrive (merge them). */
+  onDetails?:  (d: KiwiDetails) => void
 }
 
 export interface KiwiInfo {
@@ -39,6 +41,14 @@ export interface KiwiTune {
   freqKHz: number
   lowCut:  number   // Hz relative to carrier
   highCut: number
+}
+
+/** What the receiver says about itself (from its config and connect messages). All optional. */
+export interface KiwiDetails {
+  name?: string; device?: string; location?: string; grid?: string; aslM?: string
+  antenna?: string; gps?: string; owner?: string; adminEmail?: string
+  audioRateHz?: number
+  version?: string; rxChans?: number; noPwdChans?: number; myChan?: number; inactivityMins?: number
 }
 
 export interface KiwiConnectOptions {
@@ -201,7 +211,15 @@ export class KiwiSession {
     if ('down' in kv)     return this.fail('Receiver is down')
     // badp=0 means authentication succeeded; non-zero codes are failures.
     if (kv.badp !== undefined && kv.badp !== '0')
-      return this.fail(kv.badp === '1' ? 'Password required or incorrect' : `Authentication refused (badp=${kv.badp})`)
+      return this.fail(kv.badp === '1'
+        ? (this.opts.password
+            ? 'Password incorrect'
+            // Kiwis that reserve some channels for password holders answer an anonymous listener with
+            // badp=1 once the open channels are taken, so this usually means "full", not "locked".
+            : 'Receiver refused an anonymous listener: it needs a password, or its password-free channels are all in use (try again shortly)')
+        : `Authentication refused (badp=${kv.badp})`)
+
+    this.readDetails(kv)
 
     if (kv.bandwidth)   this.info.maxFreqKHz = parseFloat(kv.bandwidth) / 1000
     if (kv.wf_cal)      this.info.wfCal = parseInt(kv.wf_cal, 10)
@@ -235,6 +253,33 @@ export class KiwiSession {
       this.wfReady = true
       this.cb.onInfo({ ...this.info })
     }
+  }
+
+  private readDetails(kv: Record<string, string>) {
+    if (!this.cb.onDetails) return
+    const d: KiwiDetails = {}
+    if (kv.version_maj) d.version = `v${kv.version_maj}.${kv.version_min ?? '0'}`
+    if (kv.sample_rate) d.audioRateHz = Math.round(parseFloat(kv.sample_rate))
+    if (kv.rx_chans)    d.rxChans = parseInt(kv.rx_chans, 10)
+    if (kv.chan_no_pwd) d.noPwdChans = parseInt(kv.chan_no_pwd, 10)
+    if (kv.rx_chan)     d.myChan = parseInt(kv.rx_chan, 10)
+    if (kv.load_cfg) {
+      try {
+        const j = JSON.parse(decodeURIComponent(kv.load_cfg)) as Record<string, unknown>
+        const str = (k: string) => {
+          const v = j[k]
+          if (typeof v !== 'string' || !v.trim()) return undefined
+          try { return decodeURIComponent(v).trim() } catch { return v.trim() }
+        }
+        d.name = str('rx_name'); d.device = str('rx_device'); d.location = str('rx_location')
+        d.grid = str('rx_grid'); d.antenna = str('rx_antenna'); d.gps = str('rx_gps')
+        d.owner = str('owner_info'); d.adminEmail = str('admin_email')
+        if (j.rx_asl !== undefined && j.rx_asl !== '') d.aslM = String(j.rx_asl)
+        if (typeof j.inactivity_timeout_mins === 'number' && j.inactivity_timeout_mins > 0) d.inactivityMins = j.inactivity_timeout_mins
+      } catch { /* config not JSON — ignore */ }
+    }
+    for (const k of Object.keys(d) as (keyof KiwiDetails)[]) if (d[k] === undefined) delete d[k]
+    if (Object.keys(d).length) this.cb.onDetails(d)
   }
 
   private sendTune() {

@@ -1,224 +1,142 @@
-import { useState, useEffect } from 'react'
-import {
-  useReceiverStore,
-  selectHardware,
-  selectActiveDemod,
-} from '../../store/receiverStore'
-import { type MemoryChannel, channelFromState, formatHz } from '../../types/radio'
+import { useMemo, useState } from 'react'
+import { useReceiverStore, selectActiveDemod } from '../../store/receiverStore'
+import { useMemories, memoriesFor, useRadioKey, type Memory } from '../../store/memoryStore'
+import { bandAt } from '../../lib/bands'
+import { tuneTo } from '../../lib/radio'
 import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
-
-const STORAGE_KEY   = 'radiance.memories'
-const CHANNEL_COUNT = 20
-
-function loadChannels(): (MemoryChannel | null)[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch { /* ignore */ }
-  return Array(CHANNEL_COUNT).fill(null)
-}
-
-function saveChannels(channels: (MemoryChannel | null)[]) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(channels)) } catch { /* ignore */ }
-}
+import { fs } from '../../lib/fs'
+import { useModuleSetting } from '../../store/settingsStore'
 
 const btnStyle: React.CSSProperties = {
   background: 'linear-gradient(180deg, #1a2830 0%, #0e1820 100%)',
   borderTop: '1px solid #2a3a47', borderLeft: '1px solid #2a3a47',
   borderRight: '1px solid #0a1418', borderBottom: '1px solid #0a1418',
   borderRadius: 3, cursor: 'pointer',
-  fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1,
+  fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1,
   padding: '3px 10px', color: 'var(--text-secondary)',
 }
+const tabBtn = (on: boolean, disabled = false): React.CSSProperties => ({
+  ...btnStyle, flex: 1, textAlign: 'center', padding: '4px 6px',
+  color: on ? 'var(--accent)' : 'var(--text-dim)', borderColor: on ? 'var(--accent-dim)' : undefined,
+  opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : 'pointer',
+  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+})
 
+type Scope = 'global' | 'radio'
+
+const fmtMHz = (hz: number) => (hz / 1e6).toFixed(hz % 1000 === 0 ? 3 : 4)
+
+/** Saved frequencies. Global ones work on any receiver; per-radio ones are tied to one receiver and remember its view. */
 export default function MemoryPanel() {
-  const hardware       = useReceiverStore(selectHardware)
-  const activeDemod    = useReceiverStore(selectActiveDemod)
-  const state          = useReceiverStore(s => s.state)
-  const createDemod    = useReceiverStore(s => s.createDemod)
-  const updateDemod    = useReceiverStore(s => s.updateDemod)
-  const setHwCenter    = useReceiverStore(s => s.setHwCenter)
-  const setGain        = useReceiverStore(s => s.setGain)
-  const setAntenna     = useReceiverStore(s => s.setAntenna)
-  const setSquelch     = useReceiverStore(s => s.setSquelch)
+  const demod     = useReceiverStore(selectActiveDemod)
+  const backend   = useReceiverStore(s => s.backend)
+  const kiwiHost  = useReceiverStore(s => s.kiwiHost)
+  const zoom      = useReceiverStore(s => s.kiwiZoom)
+  const viewHz    = useReceiverStore(s => s.state.view.viewCenterHz)
+  const setView   = useReceiverStore(s => s.kiwiSetView)
+  const radio     = useRadioKey()
 
-  const [channels,     setChannels]     = useState<(MemoryChannel | null)[]>(loadChannels)
-  const [activeIndex,  setActiveIndex]  = useState<number | null>(null)
-  const [selectedSlot, setSelectedSlot] = useState(0)
-  const [writeLabel,   setWriteLabel]   = useState('')
+  const [scopeSel, setScopeSel] = useSetScope()
+  // A radio-scope list only exists while connected to that radio.
+  const scope: Scope = scopeSel === 'radio' && radio ? 'radio' : 'global'
+  const key = scope === 'radio' ? radio! : 'global'
 
-  useEffect(() => { saveChannels(channels) }, [channels])
+  const store  = useMemories()
+  const items  = useMemo(() => memoriesFor(store, key), [store, key])
+  const [label, setLabel] = useState('')
+  const [note, setNote]   = useState('')
+  const live = !!demod
 
-  async function recall(idx: number) {
-    const ch = channels[idx]
-    if (!ch) { setSelectedSlot(idx); return }
+  const current = (m: Memory) => !!demod && Math.abs(demod.frequencyHz - m.hz) < 1 && demod.mode === m.mode
 
-    setActiveIndex(idx)
+  async function recall(m: Memory) {
+    if (!live) return
+    await tuneTo({ hz: m.hz, mode: m.mode, lowHz: m.lowHz, highHz: m.highHz })
+    if (backend === 'kiwi' && m.zoom !== undefined) setView(m.zoom, m.viewHz ?? m.hz)
+  }
 
-    // Restore hardware settings
-    await setGain(ch.gainDb, ch.agcEnabled)
-    await setAntenna(ch.antenna)
-
-    // If the channel frequency is outside the current span, retune hardware first
-    if (ch.frequencyHz < hardware.spanLowHz || ch.frequencyHz > hardware.spanHighHz)
-      await setHwCenter(ch.frequencyHz)
-
-    // Create or update a demod at the recalled frequency
-    if (activeDemod) {
-      await updateDemod(activeDemod.id, ch.frequencyHz, ch.mode, ch.filterLowHz, ch.filterHighHz)
-      await setSquelch(activeDemod.id, ch.squelchDb, ch.squelchEnabled)
-    } else {
-      const id = await createDemod(ch.frequencyHz, ch.mode, ch.filterLowHz, ch.filterHighHz)
-      if (id) await setSquelch(id, ch.squelchDb, ch.squelchEnabled)
+  function save() {
+    if (!demod) return
+    const band = bandAt(demod.frequencyHz / 1000)
+    const m: Omit<Memory, 'id' | 'created'> = {
+      label: label.trim() || (band ? `${band.name} ${fmtMHz(demod.frequencyHz)}` : `${fmtMHz(demod.frequencyHz)} MHz`),
+      hz: demod.frequencyHz, mode: demod.mode, lowHz: demod.filterLowHz, highHz: demod.filterHighHz,
+      note: note.trim() || undefined,
+      ...(scope === 'radio' && backend === 'kiwi' ? { zoom, viewHz } : {}),
     }
+    store.add(key, m, scope === 'radio' ? kiwiHost ?? undefined : undefined)
+    setLabel(''); setNote('')
   }
 
-  function write() {
-    if (!activeDemod) return   // nothing to snapshot without an active demod
-    const label = writeLabel.trim().toUpperCase() || `CH${selectedSlot.toString().padStart(2, '0')}`
-    const ch    = channelFromState(selectedSlot, label, state, activeDemod)
-    const next  = [...channels]
-    next[selectedSlot] = ch
-    setChannels(next)
-    setWriteLabel('')
-  }
-
-  function clear() {
-    const next = [...channels]
-    next[selectedSlot] = null
-    setChannels(next)
-    if (activeIndex === selectedSlot) setActiveIndex(null)
-  }
-
-  const activeChannel = activeIndex !== null ? channels[activeIndex] : null
+  const sorted = useMemo(() => [...items].sort((a, b) => a.hz - b.hz), [items])
 
   return (
     <RackModule
       moduleId="MemoryPanel"
-      title="Memory Channels"
+      title="Memory"
       titleStyle="brushedaluminum"
-      meta={
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-secondary)' }}>
-          {activeChannel?.label ?? '——'}
-        </span>
-      }
+      meta={<span>{items.length} {scope === 'global' ? 'global' : 'this radio'}</span>}
     >
+      <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+        <button style={tabBtn(scope === 'global')} onClick={() => setScopeSel('global')}
+                title="Frequencies that work on any receiver">Global</button>
+        <button style={tabBtn(scope === 'radio', !radio)} disabled={!radio} onClick={() => setScopeSel('radio')}
+                title={radio ? `Saved for ${radio} only, including its zoom and view` : 'Connect to a receiver to use its own memories'}>
+          {radio ? kiwiHost : 'This radio'}
+        </button>
+      </div>
+
       <VfdScreen
         palette="green"
-        maxHeight={260}
+        maxHeight={240}
         header={
           <>
-            <span style={{ minWidth: 18 }}>CH</span>
-            <span style={{ flex: 1, paddingLeft: 6 }}>LABEL</span>
-            <span style={{ width: 110, textAlign: 'right' }}>FREQ</span>
-            <span style={{ width: 36, textAlign: 'right' }}>MODE</span>
+            <span style={{ flex: 1 }}>LABEL</span>
+            <span style={{ width: 84, textAlign: 'right' }}>MHZ</span>
+            <span style={{ width: 40, textAlign: 'right' }}>MODE</span>
+            <span style={{ width: 20 }} />
           </>
         }
       >
-        {channels.map((ch, i) => {
-          const isActive   = activeIndex === i
-          const isSelected = selectedSlot === i
-
-          return (
-            <div
-              key={i}
-              className={`vfd-row-hover vfd-divider ${isActive ? 'vfd-row-active' : ''}`}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '3px 6px', minHeight: 22, cursor: 'pointer',
-                outline: isSelected && !isActive ? '1px solid var(--vfd-dim)' : 'none',
-                outlineOffset: -1,
-              }}
-              onClick={() => recall(i)}
-            >
-              <span className="vfd-text-dim" style={{ minWidth: 18, fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1 }}>
-                {i.toString().padStart(2, '0')}
-              </span>
-
-              {ch ? (
-                <>
-                  <span className="vfd-text-primary" style={{ flex: 1, fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    {isActive && <span className="vfd-cursor">▶</span>}
-                    {ch.label}
-                  </span>
-                  <span className="vfd-text-secondary" style={{ width: 110, textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: 0.5 }}>
-                    {formatHz(ch.frequencyHz)}
-                  </span>
-                  <span className="vfd-text-dim" style={{ width: 36, textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1 }}>
-                    {ch.mode}
-                  </span>
-                </>
-              ) : (
-                <span className="vfd-text-ghost" style={{ flex: 1, fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 3 }}>
-                  - - - - - - - - -
-                </span>
-              )}
-            </div>
-          )
-        })}
-      </VfdScreen>
-
-      {/* Controls */}
-      <div style={{ marginTop: 8 }}>
-        <div className="ctrl-row" style={{ marginBottom: 6 }}>
-          <span className="ctrl-label">Label</span>
-          <input
-            type="text"
-            value={writeLabel}
-            maxLength={8}
-            placeholder="e.g. ATIS"
-            onChange={e => setWriteLabel(e.target.value)}
-            style={{
-              flex: 1, background: '#0a0d0f', border: '1px solid var(--border)',
-              borderRadius: 2, color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)', fontSize: 10, padding: '2px 6px', outline: 'none',
-            }}
-          />
-        </div>
-
-        {/* Write button dims when no demod is active — nothing to snapshot */}
-        {!activeDemod && (
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', marginBottom: 6 }}>
-            Select a demodulator to write a channel
+        {sorted.length === 0 && (
+          <div className="vfd-text-dim" style={{ padding: '8px 6px' }}>
+            {scope === 'global' ? 'Nothing saved. Tune somewhere and press Save.' : 'No memories for this receiver yet.'}
           </div>
         )}
-
-        {/* Slot selector */}
-        <div className="ctrl-row" style={{ alignItems: 'flex-start' }}>
-          <span className="ctrl-label" style={{ paddingTop: 4 }}>Channel</span>
-          <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-            {channels.map((ch, i) => (
-              <button
-                key={i}
-                onClick={() => setSelectedSlot(i)}
-                style={{
-                  ...btnStyle,
-                  padding: '2px 5px', fontSize: 9,
-                  color: selectedSlot === i ? 'var(--accent)' :
-                         ch !== null       ? 'var(--text-secondary)' : 'var(--text-dim)',
-                  borderColor: selectedSlot === i ? 'var(--accent-dim)' : undefined,
-                }}
-              >
-                {i.toString().padStart(2, '0')}
-              </button>
-            ))}
+        {sorted.map(m => (
+          <div key={m.id} className={`vfd-row-hover vfd-divider ${current(m) ? 'vfd-row-active' : ''}`}
+               title={[m.note, live ? 'Click to tune' : 'Connect to a receiver to tune'].filter(Boolean).join(' — ')}
+               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px', minHeight: 22, cursor: live ? 'pointer' : 'default', opacity: live ? 1 : 0.6 }}
+               onClick={() => void recall(m)}>
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {m.label}{m.zoom !== undefined && <span style={{ opacity: 0.6 }}> ⌕{m.zoom}</span>}
+            </span>
+            <span style={{ width: 84, textAlign: 'right' }}>{fmtMHz(m.hz)}</span>
+            <span style={{ width: 40, textAlign: 'right' }}>{m.mode}</span>
+            <button style={{ width: 20, background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', opacity: 0.6, padding: 0 }}
+                    title="Delete" onClick={e => { e.stopPropagation(); store.remove(key, m.id) }}>✕</button>
           </div>
-        </div>
+        ))}
+      </VfdScreen>
 
-        <div className="ctrl-row" style={{ marginTop: 6, gap: 4 }}>
-          <button
-            style={{ ...btnStyle, flex: 1, opacity: activeDemod ? 1 : 0.4, cursor: activeDemod ? 'pointer' : 'default' }}
-            onClick={write}
-            disabled={!activeDemod}
-          >
-            ✦ Write
-          </button>
-          <button style={btnStyle} onClick={clear}>
-            ✕ Clear
-          </button>
-        </div>
+      <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <input className="ctrl-input" value={label} placeholder="Label (optional)" maxLength={40}
+               onChange={e => setLabel(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()}
+               style={{ width: '100%', boxSizing: 'border-box' }} />
+        <input className="ctrl-input" value={note} placeholder="Note (optional)" maxLength={120}
+               onChange={e => setNote(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()}
+               style={{ width: '100%', boxSizing: 'border-box' }} />
+        <button style={{ ...btnStyle, opacity: live ? 1 : 0.4, cursor: live ? 'pointer' : 'default' }} disabled={!live} onClick={save}>
+          ✦ Save {demod ? `${fmtMHz(demod.frequencyHz)} ${demod.mode}` : 'current frequency'} to {scope === 'global' ? 'global' : kiwiHost}
+        </button>
       </div>
     </RackModule>
   )
+}
+
+// Which scope tab the user last picked (persisted per module in the settings store).
+function useSetScope(): [Scope, (s: Scope) => void] {
+  const [v, set] = useModuleSetting<Scope>('MemoryPanel', 'scope', 'global')
+  return [v, set]
 }

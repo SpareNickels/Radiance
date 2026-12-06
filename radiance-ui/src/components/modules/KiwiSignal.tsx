@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReceiverStore } from '../../store/receiverStore'
 import RackModule from '../rack/RackModule'
+import { fs } from '../../lib/fs'
+import { useModuleSize } from '../../lib/moduleSize'
 
 // S-meter (HF convention: S9 = -73 dBm, 6 dB per S-unit, then dB over S9) + AGC.
 
@@ -37,10 +39,12 @@ export default function KiwiSignal() {
   const pk   = live ? Math.round(norm(peakDbm) * SEGS) : -1
   const s9seg = Math.round(norm(S9) * SEGS)
 
+  const cond = useModuleSize('KiwiSignal').size === 'condensed'
+
   return (
-    <RackModule moduleId="KiwiSignal" title="Signal" meta={<span>{live ? sLabel(dbm) : '—'}</span>}>
+    <RackModule moduleId="KiwiSignal" title="Signal" condensed meta={<span>{live ? sLabel(dbm) : '—'}</span>}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
-        <div className="freq-readout" style={{ fontSize: 22, opacity: live ? 1 : 0.4 }}>
+        <div className="freq-readout" style={{ fontSize: fs(22), opacity: live ? 1 : 0.4 }}>
           {live ? sLabel(dbm) : '—'}
         </div>
         <div className="freq-sub">{live ? `${dbm.toFixed(1)} dBm · SNR ${snr.toFixed(0)} dB` : ''}</div>
@@ -58,7 +62,7 @@ export default function KiwiSignal() {
           }} />
         })}
       </div>
-      <div style={{ position: 'relative', height: 12, fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>
+      <div style={{ position: 'relative', height: 12, fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>
         {[1, 3, 5, 7, 9].map(n => (
           <span key={n} style={{ position: 'absolute', left: `${norm(FLOOR + n * 6) * 100}%`, transform: 'translateX(-50%)' }}>{n}</span>
         ))}
@@ -68,7 +72,7 @@ export default function KiwiSignal() {
       </div>
 
       {/* AGC */}
-      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+      {!cond && <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
         <div className="ctrl-row">
           <span className="ctrl-label">AGC</span>
           <label className="toggle">
@@ -83,7 +87,7 @@ export default function KiwiSignal() {
                  onChange={e => { const g = +e.target.value; setGain(g); setAgc(false, g) }} />
           <span className="ctrl-value">{gain}</span>
         </div>
-      </div>
+      </div>}
     </RackModule>
   )
 }

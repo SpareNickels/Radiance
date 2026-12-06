@@ -1,3 +1,5 @@
+import type { Capability } from '../backends/capabilities';
+
 // ── Enums ─────────────────────────────────────────────────────────────────────
 
 export type DemodMode =
@@ -14,14 +16,23 @@ export type ConnectionStatus =
   | 'Reconnecting'
   | 'Error';
 
-export type ModuleCategory =
-  | 'Tuning'
-  | 'Demodulation'
-  | 'Audio'
-  | 'Display'
-  | 'Meters'
-  | 'Decoders'
-  | 'System';
+/**
+ * What a module is for, ordered upstream to downstream:
+ *   Source   – picks and connects the radio itself
+ *   Controls – change what is tuned or how it is demodulated
+ *   Displays – show the spectrum or audio; may also tune/zoom by clicking
+ *   Meters   – read-only readouts (may carry a gain control)
+ *   Decoders – turn audio into data; they ask the radio to move to a known frequency
+ *   Reference – information from outside the radio (propagation, callsigns); never changes it
+ */
+export type ModuleRole = 'Source' | 'Controls' | 'Displays' | 'Meters' | 'Decoders' | 'Reference';
+export const MODULE_ROLES: ModuleRole[] = ['Source', 'Controls', 'Displays', 'Meters', 'Decoders', 'Reference'];
+
+/** What a module can change on the radio besides its own state. Empty = purely read-only. */
+export type ModuleEffect = 'source' | 'tuning' | 'audio' | 'gain' | 'view';
+export const EFFECT_LABEL: Record<ModuleEffect, string> = {
+  source: 'connects', tuning: 'tunes', audio: 'audio', gain: 'gain', view: 'zoom/view',
+};
 
 // ── Demodulator descriptor ────────────────────────────────────────────────────
 // Mirrors Radiance.Shared.DemodDescriptor.
@@ -187,9 +198,16 @@ export interface RackColumn {
   slots: SlotEntry[];
 }
 
+/** How much of a module is shown. Minimized keeps only the title bar; condensed keeps the essentials. */
+export type ModuleSize = 'full' | 'condensed' | 'minimized';
+
 export interface RackLayout {
   columnCount: number;
   columns:     RackColumn[];
+  /** Per-module size on this tab. Modules not listed fall back to the older app-wide setting, then the default. */
+  sizes?:      Record<string, ModuleSize>;
+  /** The size a minimized module returns to. */
+  sizesPrev?:  Record<string, ModuleSize>;
 }
 
 export const DEFAULT_LAYOUT: RackLayout = {
@@ -198,6 +216,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
     { slots: [
       { moduleId: 'KiwiReceiver',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'KiwiTuner',        colSpan: 1, rowSpan: 1 },
+      { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
       { moduleId: 'VfoPanel',         colSpan: 1, rowSpan: 1 },
       { moduleId: 'DemodPanel',       colSpan: 1, rowSpan: 1 },
     ]},
@@ -208,73 +227,58 @@ export const DEFAULT_LAYOUT: RackLayout = {
     ]},
     { slots: [
       { moduleId: 'KiwiSignal',       colSpan: 1, rowSpan: 1 },
-      { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
+      { moduleId: 'PropagationPanel',  colSpan: 1, rowSpan: 1 },
+      { moduleId: 'CallsignPanel',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },
     ]},
+  ],
+};
+
+/** Phone layout: one column, in the order the old mobile stylesheet used. */
+export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
+  columnCount: 1,
+  columns: [{
+    slots: ['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner', 'KiwiSignal', 'DecodersPanel', 'Waveform',
+            'DemodPanel', 'VfoPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl']
+      .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })),
+  }],
+};
+
+/** Tablet layout: two columns. */
+export const DEFAULT_TABLET_LAYOUT: RackLayout = {
+  columnCount: 2,
+  columns: [
+    { slots: ['KiwiReceiver', 'KiwiTuner', 'KiwiSignal', 'VfoPanel', 'DemodPanel', 'MemoryPanel', 'RadioControl']
+        .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
+    { slots: ['SpectrumWaterfall', 'Waveform', 'DecodersPanel', 'PropagationPanel', 'CallsignPanel']
+        .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
   ],
 };
 
 export interface ModuleDefinition {
   id:          string;
   displayName: string;
-  category:    ModuleCategory;
-  // Which source the module makes sense for. Omitted = always shown.
-  // 'hub'  = needs the local SDR server (hardware, antenna, multiple demods)
-  // 'kiwi' = built around a remote receiver (one channel, server-side zoom)
-  only?:       'hub' | 'kiwi';
+  role:        ModuleRole;
+  /** Everything this module is allowed to change on the radio. Tuning always goes through lib/radio `tuneTo`. */
+  affects:     ModuleEffect[];
+  /** Capabilities the active source must offer for this module to be shown (see backends/capabilities). */
+  requires:    Capability[];
 }
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
-  { id: 'VfoPanel',           displayName: 'VFO — A',            category: 'Tuning',       only: 'hub'  },
-  { id: 'DemodPanel',         displayName: 'Demod',              category: 'Demodulation', only: 'hub'  },
-  { id: 'RadioControl',       displayName: 'Radio Control',      category: 'System',       only: 'hub'  },
-  { id: 'KiwiTuner',          displayName: 'Tuner',              category: 'Tuning',       only: 'kiwi' },
-  { id: 'KiwiSignal',         displayName: 'Signal',             category: 'Meters',       only: 'kiwi' },
-  { id: 'DecodersPanel',      displayName: 'Decoders',           category: 'Demodulation', only: 'kiwi' },
-  { id: 'SpectrumWaterfall',  displayName: 'Spectrum/Waterfall', category: 'Display'      },
-  { id: 'MemoryPanel',        displayName: 'Memory Channels',    category: 'System'       },
-  { id: 'KiwiReceiver',       displayName: 'Remote Receiver',    category: 'System'       },
-  { id: 'Waveform',           displayName: 'Waveform',           category: 'Display'      },
+  { id: 'KiwiReceiver',       displayName: 'Radio',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
+  { id: 'RadioControl',       displayName: 'Radio Control',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
+  { id: 'KiwiTuner',          displayName: 'Tuner',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune', 'serverZoom'] },
+  { id: 'VfoPanel',           displayName: 'VFO — A',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
+  { id: 'DemodPanel',         displayName: 'Demod',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
+  { id: 'MemoryPanel',        displayName: 'Memory',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
+  { id: 'SpectrumWaterfall',  displayName: 'Spectrum/Waterfall', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
+  { id: 'Waveform',           displayName: 'Waveform',           role: 'Displays',  affects: [],                   requires: [] },
+  { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: ['remoteAgc'] },
+  { id: 'DecodersPanel',      displayName: 'Decoders',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
+  { id: 'PropagationPanel',   displayName: 'Propagation',        role: 'Reference', affects: [],                   requires: [] },
+  { id: 'CallsignPanel',      displayName: 'Callsign',           role: 'Reference', affects: [],                   requires: [] },
 ];
-
-// ── Memory channels ───────────────────────────────────────────────────────────
-
-export interface MemoryChannel {
-  index:          number;
-  label:          string;
-  frequencyHz:    number;
-  mode:           DemodMode;
-  filterLowHz:    number;
-  filterHighHz:   number;
-  squelchDb:      number;
-  squelchEnabled: boolean;
-  antenna:        AntennaPort;
-  lnaState:       number;
-  agcEnabled:     boolean;
-  gainDb:         number;
-}
-
-export function channelFromState(
-  index: number,
-  label: string,
-  s:     ReceiverState,
-  demod: DemodDescriptor,
-): MemoryChannel {
-  return {
-    index,
-    label,
-    frequencyHz:    demod.frequencyHz,
-    mode:           demod.mode,
-    filterLowHz:    demod.filterLowHz,
-    filterHighHz:   demod.filterHighHz,
-    squelchDb:      demod.squelchDb,
-    squelchEnabled: demod.squelchEnabled,
-    antenna:        s.hardware.antenna,
-    lnaState:       s.hardware.lnaState,
-    agcEnabled:     s.hardware.agcEnabled,
-    gainDb:         s.hardware.gainDb,
-  };
-}
 
 export function formatHz(hz: number): string {
   if (hz >= 1e9) return `${(hz / 1e9).toFixed(4)} GHz`;

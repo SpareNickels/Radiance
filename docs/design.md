@@ -1,0 +1,184 @@
+# Radiance UI: design decisions
+
+High-level notes for anyone extending `radiance-ui` (the React/Vite front end). It records *why* things are
+shaped the way they are, so a new radio, module or data source slots in without surprises. For build and run
+instructions see the root `README.md` and `radiance-ui/README.md`.
+
+## Shape of the app
+
+- **Radiance.Server** (ASP.NET) hosts the UI, a SignalR hub for the local SDRplay hardware, and a ws→wss relay
+  so an HTTPS page can reach plain `ws://` Kiwi receivers. It is optional for Kiwi use.
+- **radiance-ui** is a rack of independent *modules* (panels) the user arranges. Most state lives in a few zustand
+  stores; modules are thin views over them.
+- The browser talks to Kiwi receivers directly (`src/backends/kiwi`), and to the local hub through SignalR
+  (`src/store/receiverStore.ts`). `receiverStore` exposes one interface for both; the active one is `backend`.
+
+## Modules
+
+Everything the user sees in the rack is a module, declared once in `MODULE_REGISTRY` (`src/types/radio.ts`) and
+mapped to a component in `RackFrame.tsx`.
+
+| Field | Meaning |
+|---|---|
+| `role` | What the module is for, ordered upstream to downstream: **Source** (picks/connects the radio), **Controls** (changes what is tuned), **Displays** (spectrum, waveform; may also tune by clicking), **Meters** (read-only readouts), **Decoders** (audio to data), **Reference** (information from outside the radio: propagation, callsigns) |
+| `affects` | Everything the module may change on the radio: `source`, `tuning`, `audio`, `gain`, `view`. Empty means read-only. Shown in the layout editor and each module's ⚙ menu so crossover is visible |
+| `requires` | Capabilities the active radio must offer (below). A module whose requirements are unmet is not shown |
+
+Rules that keep the lanes clean:
+
+1. **All retuning goes through `tuneTo` (`src/lib/radio.ts`).** Controls, a click on the spectrum, decoders
+   (e.g. "go to the FT8 frequency") and memories all call it. It owns passband defaults and demod bookkeeping.
+   Do not call `updateDemod` directly from a module (the hub-only VFO/Demod/Radio Control panels are the
+   exception, because they drive hardware specifics).
+2. **Reference modules never touch the radio.** They read stores and external data only.
+3. **A module declares what it needs, not which radio it is for.** No `if (backend === 'kiwi')` for gating.
+
+### Sizes and the ⚙ menu
+
+Every module has a ⚙ menu (`ModuleMenu.tsx`) with its size, its own options, and a reset. Sizes are **full**,
+**condensed** (the module trims itself; opt in with `<RackModule condensed>` and read `useModuleSize(id)`) and
+**minimized** (title bar only; children stay mounted so decoders and audio keep running). Size is stored per
+viewport, so a phone can start with most modules minimized. Module options are declared as a list
+(`options={[{ key, label, type, default }]}`) and read with `useModuleSetting(moduleId, key, default)`.
+
+## Radios and capabilities
+
+`src/backends/capabilities.ts` is the contract between radios and modules.
+
+| Capability | Meaning |
+|---|---|
+| `tune` | Retune the demodulator (frequency, mode, passband) |
+| `multiDemod` | Several demodulators at once |
+| `hardwareControl` | Device gain steps, antenna port, sample rate, center frequency |
+| `remoteAgc` | AGC / manual gain on a remote receiver |
+| `serverZoom` | The server zooms and pans the waterfall; the client asks for a view |
+| `audioTap` | Demodulated audio is available in the browser, so in-browser decoders (FT8, RTTY, ...) can run |
+
+Current sources: **kiwi** = `tune, serverZoom, remoteAgc, audioTap`; **hub** (local SDRplay) = `tune, multiDemod,
+hardwareControl`.
+
+### The Radio module (source selector)
+
+The first module (id `KiwiReceiver`, shown as **Radio**) picks the source: **Local** (a physical radio on the server) or
+**Web** (a KiwiSDR). Rules:
+
+- With no explicit choice, Local is the default when the server is reachable and reports at least one device; otherwise Web.
+- An explicit choice is stored in settings (`KiwiReceiver.source`) and wins, except that being connected to a web
+  receiver always counts as Web. Switching to Local disconnects the web receiver (one source at a time).
+- The header badge next to "RADIANCE" shows a radio name only when one is confirmed in use (a connected web receiver's
+  name/host, or the local device's hardware name while receiving). Otherwise it shows nothing.
+
+The Radio module also carries a **Specs** cheatsheet (make/model, tuning range, bandwidth, ADC, antenna ports, notch
+filters, bias-T) for the selected radio. Local figures live in `src/lib/radioSpecs.ts`, keyed on the hardware name the
+server reports, and follow SDRplay's datasheets; add a row there when supporting a new model. Web receivers show the
+fixed KiwiSDR limits plus the live zoom and span.
+
+Zoom for web receivers is a spectrum/waterfall control (shown only for sources with `serverZoom`), not a Radio control.
+The spectrum's look (trace style, peak hold, waterfall palette, dBm scale, squelch line) lives in its ⚙ menu and
+persists under the module id; the bar keeps only operating controls (zoom, auto range, floor/ceiling).
+
+After a web receiver zooms in, the waterfall's older rows were captured at lower resolution and can only be stretched,
+which looks blocky next to fresh rows. "Rows from before a zoom" (⚙ menu) keeps, dims (default) or clears them.
+
+### Adding a new radio type (WebSDR, OpenWebRX, ...)
+
+1. Write the backend under `src/backends/<name>/`. Model it on `kiwi/kiwiController.ts`: it receives a small
+   bridge (`getState`, `patchState`, `setStatus`, `emitWaterfall`, `emitMetrics`) and keeps the demod list in the
+   shared store so `tuneTo` works unchanged.
+2. Add the source to `SourceKind` and `SOURCE_CAPABILITIES` in `capabilities.ts`, listing only what it really
+   supports. Update `useSource()` so it is selected when connected.
+3. Wire connect/disconnect into `receiverStore` next to the Kiwi calls (`kiwiConnect` is the pattern). Record
+   the target in the store (`kiwiHost`/`kiwiPort` are used for per-radio memories and location).
+4. Decide each module's behavior: if a module's `requires` is unmet it simply disappears. Add `requires` to a
+   module only when it genuinely cannot work without a capability.
+5. Provide a location if the radio can (see Location). If it cannot, location features switch off by themselves.
+6. If the radio has a directory like receiverbook, add a snapshot script under `scripts/` in the style of
+   `fetch-catalog.mjs` / `check-catalog.mjs`.
+
+Known Kiwi facts worth remembering: audio is 12 kHz (some firmware 20.25 kHz), so passbands are limited to
+±rate/2 (`widthRange` in `lib/bands.ts` takes the Nyquist from the receiver); the waterfall arrives as 1024 bins
+at roughly 10 rows/s; an anonymous connect that is refused (`badp=1`) means the password-free channels are full
+or the receiver requires a password, which the `/status` page often foreshadows (`status=private`).
+
+## Layout
+
+- Three viewports, each with its **own saved layout and saved presets**: phone (up to 767 px, one column), tablet
+  (768-1099 px, up to two) and desktop (1100 px+, up to six). `useViewport()` selects; `layoutStore` swaps.
+- Edits are a **draft** until Save. The header's Layout button is replaced by an "Editing layout" badge while
+  editing; the only exits are Save and Cancel (Cancel confirms if there are changes). Crossing a breakpoint
+  discards the draft.
+- The sidebar is a **palette** (tap a module to add/remove it). Moving modules is done on the module itself via
+  its drag handle. New modules land in the shortest column. On a phone all modules fold while editing so they are
+  easy to drag.
+
+## Settings and persistence
+
+One persisted snapshot, `radiance.settings.v1`, with two scopes:
+
+- **global** (`GlobalSettings`): text scale, minimum text size, brightness. Applied live as CSS variables
+  (`--ts`, `--fs-floor`, `--text-*`).
+- **modules**: free-form per-module values keyed by module id (`size.<viewport>`, options, UI memory).
+
+Rules:
+
+- **Never hardcode a font size.** Use `fs(px)` in TSX or `max(var(--fs-floor), calc(Npx * var(--ts)))` in CSS, and
+  `scaledPx(px)` for canvas text. This is what makes the text-size setting work everywhere.
+- Persistence goes through `SettingsAdapter` (`settingsStore.ts`). Browser storage is the only adapter today;
+  a server-backed adapter (cross-device sync) can replace it without touching callers. The same pattern is used
+  by `memoryStore` (`MemoryAdapter`).
+- The settings panel exports/imports a JSON file. Memories are not part of that export yet.
+
+Other keys still in `localStorage`: layouts and presets (`radiance.layout*`, one set per viewport), Kiwi
+favorites and recents (`radiance.kiwi.*`), the decoder tab, and `radiance.memories.v2`.
+
+## Memory
+
+`memoryStore.ts`. Two scopes: **global** (frequency, mode, passband that work on any receiver) and **per radio**
+(keyed `host:port`, also remembers zoom and view center). Recall goes through `tuneTo`. Per-radio lists only
+exist while connected to that radio. The old fixed 20-slot list migrates into global once.
+
+## Receiver catalog
+
+- `npm run catalog` snapshots receiverbook's KiwiSDR list to `public/catalog/kiwisdr.json` (receiverbook sends
+  no CORS headers, so the browser cannot read it directly).
+- `npm run catalog:check` fetches each receiver's public `/status` page once (no audio connection) and writes
+  `public/catalog/health.json`: reachable, public/private, users, SNR, GPS lock. The Catalog tab hides dead,
+  private and full receivers by default, shows load and SNR, and sorts by signal or free slots. Re-run it
+  whenever the list feels stale; "full" goes out of date within hours.
+- Only plain `ws://` receivers (about 97% of the list) need the server relay when the page is served over HTTPS.
+
+## Location
+
+`lib/location.ts` answers "where is the radio?" with its provenance: manual entry > the receiver's GPS > its
+Maidenhead grid > the directory listing. It returns `null` if none is known, and location-based features (day/night,
+distance to a callsign) then switch off with a visible message instead of guessing. Manual positions are stored
+per radio under the `Location` settings scope.
+
+## Reference data and privacy
+
+| Source | Used for | Notes |
+|---|---|---|
+| NOAA SWPC (`services.swpc.noaa.gov`) | Solar flux, Kp, GOES X-ray | Public, no key, CORS open; fetched from the browser every 5 min |
+| `lib/sun.ts` | Day/night, gray line, sunrise/sunset | Pure maths, no network |
+| Big CTY (`public/data/bigcty.csv`, country-files.com) | Callsign to country, zones, reference position | Bundled; refresh occasionally from <https://www.country-files.com/bigcty/cty.csv> |
+| callook.info | US license details | Free, no key, CORS open. Sends the callsign to a third party; there is a toggle |
+
+Ideas not built yet: band conditions from hamqsl.com (no CORS headers, so it needs a small proxy in
+Radiance.Server), QRZ/HamQTH lookups (need the user's own account; credentials must live on the server, never in
+the browser), and a contact log (callsign + radio + time + frequency + notes, modeled on memories with its own
+scope).
+
+## Callsigns
+
+`lib/callsign.ts` finds callsigns in text (`CALL_RE`), looks up the prefix table, and queries callook for US
+calls. `components/CallsignText.tsx` renders any text with detected callsigns as small buttons; clicking one calls
+`showCallsign()` (`store/callsignStore.ts`), which sets the Callsign module's current call and unfolds it. To
+make a new text area callsign-aware, render its text through `<CallsignText text={...} />`. Today that covers FT8
+decodes and the text decoders.
+
+## Working on the UI
+
+- `npm run dev` serves on port 4401; the Kiwi receiver can be tested by picking "Sample KiwiSDR" in Remote
+  Receiver. The dev site is normally reached through the server's YARP proxy on 4400.
+- Verify layout changes at phone, tablet and desktop widths. Text must stay readable at the XL text size.
+- Keep `npx tsc -b` clean.

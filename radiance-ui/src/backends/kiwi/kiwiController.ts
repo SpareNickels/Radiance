@@ -12,6 +12,7 @@ import type {
 } from '../../types/radio'
 import { KiwiSession, KIWI_MAX_ZOOM, type KiwiConnectOptions, type KiwiInfo } from './KiwiSession'
 import { kiwiAudio } from './KiwiAudio'
+import { useKiwiDetails } from './kiwiDetails'
 
 export const KIWI_DEMOD_ID = 'kiwi'
 
@@ -104,6 +105,7 @@ export function createKiwiController(bridge: KiwiBridge) {
       reqZoom = pubZoom = startZoom
       noiseEst = -120
       bridge.setStatus('Connecting')
+      useKiwiDetails.getState().begin({ host: opts.host, port: opts.port, secure: opts.secure })
 
       const startD: DemodDescriptor = {
         id: KIWI_DEMOD_ID, frequencyHz: startHz, mode: startMode,
@@ -118,6 +120,7 @@ export function createKiwiController(bridge: KiwiBridge) {
           if (st === 'closed') bridge.setStatus('Disconnected')
           if (st === 'error')  { bridge.setStatus('Error', msg); this.teardown() }
         },
+        onDetails: d => useKiwiDetails.getState().merge(d),
         onInfo: i => {
           info = i
           const cf = clampCenter(startHz / 1000, reqZoom)
@@ -168,6 +171,7 @@ export function createKiwiController(bridge: KiwiBridge) {
 
     teardown() {
       session = null
+      useKiwiDetails.getState().clear()
       if (viewTimer) { clearTimeout(viewTimer); viewTimer = null }
       kiwiAudio.reset()
       bridge.patchState(s => ({ ...s, demods: [], view: { ...s.view, activeDemodId: null } }))

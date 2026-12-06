@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react'
 import { useLayoutStore } from '../../store/layoutStore'
 import { MODULE_REGISTRY } from '../../types/radio'
+import { meets, useCapabilities } from '../../backends/capabilities'
 
 // Module components — add new ones here as you build them
 import VfoPanel          from '../modules/VfoPanel'
@@ -13,7 +14,8 @@ import Waveform from '../modules/Waveform'
 import KiwiTuner from '../modules/KiwiTuner'
 import KiwiSignal from '../modules/KiwiSignal'
 import DecodersPanel from '../modules/DecodersPanel'
-import { useReceiverStore } from '../../store/receiverStore'
+import PropagationPanel from '../modules/PropagationPanel'
+import CallsignPanel from '../modules/CallsignPanel'
 
 // Map moduleId → component
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
@@ -27,6 +29,8 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   KiwiTuner,
   KiwiSignal,
   DecodersPanel,
+  PropagationPanel,
+  CallsignPanel,
 }
 
 const SCREWS = Array.from({ length: 16 })
@@ -36,9 +40,7 @@ export default function RackFrame() {
 
   // Show only what makes sense for the active source. While editing the layout
   // everything is shown so drag/drop indexes stay aligned with the saved layout.
-  const backend   = useReceiverStore(s => s.backend)
-  const hubUp     = useReceiverStore(s => s.connectionStatus === 'Connected' || s.connectionStatus === 'Receiving')
-  const mode: 'hub' | 'kiwi' = backend === 'kiwi' ? 'kiwi' : hubUp ? 'hub' : 'kiwi'
+  const caps = useCapabilities()
   const dragState = useRef<{
     moduleId:  string
     fromCol:   number
@@ -183,7 +185,7 @@ export default function RackFrame() {
                 const Component = MODULE_COMPONENTS[slot.moduleId]
                 const def       = MODULE_REGISTRY.find(m => m.id === slot.moduleId)
                 if (!Component || !def) return null
-                if (isLocked && def.only && def.only !== mode) return null
+                if (isLocked && !meets(def.requires, caps)) return null
 
                 return (
                   <div key={`${slot.moduleId}-${si}`} className="rack-slot" data-slot={slot.moduleId}>

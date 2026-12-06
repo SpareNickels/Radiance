@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { kiwiAudio } from '../../backends/kiwi/KiwiAudio'
 import RackModule from '../rack/RackModule'
+import { fs } from '../../lib/fs'
+import { useModuleSize } from '../../lib/moduleSize'
 
 // Streaming audio waveform: new audio enters at the right edge and scrolls left,
 // drawn as per-column min/max envelopes (like a hardware scope in roll mode).
@@ -89,14 +91,16 @@ export default function Waveform() {
   }, [])
 
   const chip = (on: boolean): React.CSSProperties => ({
-    fontFamily: 'var(--font-mono)', fontSize: 9, padding: '2px 6px', cursor: 'pointer',
+    fontFamily: 'var(--font-mono)', fontSize: fs(9), padding: '2px 6px', cursor: 'pointer',
     background: on ? 'var(--accent-glow)' : '#0a0d0f',
     border: `1px solid ${on ? 'var(--accent-dim)' : 'var(--border)'}`,
     color: on ? 'var(--accent)' : 'var(--text-dim)',
   })
 
+  const cond = useModuleSize('Waveform').size === 'condensed'
+
   return (
-    <RackModule moduleId="Waveform" title="Waveform" isDisplay
+    <RackModule moduleId="Waveform" title="Waveform" isDisplay condensed
                 meta={<span>{windowSec}s · ×{gain}</span>}>
       {/* CRT bezel: graticule is CSS so the canvas can stay transparent while scrolling */}
       <div style={{
@@ -113,7 +117,7 @@ export default function Waveform() {
         <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
       </div>
 
-      <div style={{ display: 'flex', gap: 10, paddingTop: 6, alignItems: 'center' }}>
+      {!cond && <div style={{ display: 'flex', gap: '4px 10px', paddingTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           <span className="ctrl-label">Time</span>
           {WINDOWS.map(w => <button key={w} style={chip(w === windowSec)} onClick={() => setWindowSec(w)}>{w}s</button>)}
@@ -122,7 +126,7 @@ export default function Waveform() {
           <span className="ctrl-label">Gain</span>
           {GAINS.map(v => <button key={v} style={chip(v === gain)} onClick={() => setGain(v)}>×{v}</button>)}
         </div>
-      </div>
+      </div>}
     </RackModule>
   )
 }

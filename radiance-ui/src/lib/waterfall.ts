@@ -9,6 +9,7 @@
 //   • Multi-demod: overlay draws a cursor + filter band for each active demodulator
 
 import type { DemodDescriptor } from '../types/radio'
+import { scaledPx } from '../store/settingsStore'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -79,7 +80,12 @@ interface OverlayEntry {
 
 type Point = [number, number]
 
+export type SpectrumStyle = 'line' | 'filled' | 'bars'
+
 // ── Instance registry ─────────────────────────────────────────────────────────
+
+/** What to do with history captured at a coarser zoom than the live rows: it can only be stretched, so it looks blocky. */
+export type StaleRows = 'keep' | 'dim' | 'clear'
 
 interface Instance {
   pushLine:      (dbmBins: number[] | Float32Array, seq: number, reset?: boolean, loHz?: number, hiHz?: number) => void
@@ -87,7 +93,9 @@ interface Instance {
   updatePalette: (name: PaletteName, minDbm: number, maxDbm: number) => void
   setOverlays:   (names: string[]) => void
   setMarkers:    (markers: WaterfallMarker[]) => void
-  dispose:       () => void
+  setSpectrumStyle: (style: SpectrumStyle, peakHold: boolean) => void
+  setStaleRows:  (mode: StaleRows) => void
+  dispose:      () => void
 }
 
 const _instances = new Map<string, Instance>()
@@ -140,6 +148,9 @@ export function init(
 
   // ── Palette ────────────────────────────────────────────────────────────────
   let palette = buildPalette(config.palette)
+  // Same palette as one 32-bit word per entry (RGBA, little-endian): a pixel is a single store.
+  const toPal32 = (p: Uint8Array) => { const o = new Uint32Array(256); for (let i = 0; i < 256; i++) o[i] = (p[i*4] | (p[i*4+1] << 8) | (p[i*4+2] << 16) | (255 << 24)) >>> 0; return o }
+  let pal32 = toPal32(palette)
 
   // ── Zoom ───────────────────────────────────────────────────────────────────
   let zoomStart = 0.0
@@ -251,7 +262,6 @@ export function init(
     if (rowCount < maxRows) rowCount++
     wfPending++
     dataDirty    = true
-    overlayDirty = true
   }
 
   // ── State / palette updates ────────────────────────────────────────────────
@@ -277,6 +287,7 @@ export function init(
     state.minDbm = minDbm
     state.maxDbm = maxDbm
     palette      = buildPalette(name)
+    pal32        = toPal32(palette)
     wfFull       = true
     dataDirty    = true
   }
@@ -298,13 +309,18 @@ export function init(
     e.preventDefault()
     const target    = e.currentTarget as HTMLCanvasElement
     const pivot     = e.offsetX / target.offsetWidth
-    const span      = zoomEnd - zoomStart
 
     // Remote receivers zoom server-side for real resolution (not a client crop).
     if (callbacks.OnWheelZoom?.(e.deltaY < 0, xToHz(e.offsetX, target.offsetWidth), pivot)) return
 
-    const factor    = e.deltaY > 0 ? 1.25 : 0.8
-    let newSpan     = Math.min(1.0, Math.max(0.02, span * factor))
+    localZoom(e.deltaY < 0, pivot)
+  }
+
+  /** Crop the view on the client. Used when the receiver can't zoom any further. */
+  function localZoom(zoomIn: boolean, pivot: number): void {
+    const span      = zoomEnd - zoomStart
+    const factor    = zoomIn ? 0.8 : 1.25
+    let newSpan     = Math.min(1.0, Math.max(0.004, span * factor))
     const pivotFrac = zoomStart + pivot * span
     let newStart    = pivotFrac - pivot * newSpan
     let newEnd      = newStart + newSpan
@@ -401,7 +417,8 @@ export function init(
       if (ratio > 1.35 || ratio < 1 / 1.35) {
         const rect = wfCanvas.getBoundingClientRect()
         const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left
-        callbacks.OnWheelZoom?.(ratio > 1, xToHz(midX, rect.width), midX / rect.width)
+        if (!callbacks.OnWheelZoom?.(ratio > 1, xToHz(midX, rect.width), midX / rect.width))
+          localZoom(ratio > 1, midX / rect.width)
         pinch.dist = d
       }
       return
@@ -447,14 +464,34 @@ export function init(
 
   // ── Render loop ────────────────────────────────────────────────────────────
 
+  // requestAnimationFrame is the normal driver. Some hosts (an embedded/occluded/background view,
+  // power-saving) cut rAF to ~1–3 Hz while timers keep running, which made the spectrum crawl while
+  // batched waterfall rows still looked fine. A watchdog timer renders whenever rAF has stalled.
+  let timerId: ReturnType<typeof setTimeout> | null = null
+  let disposed = false
+  function watchdog(): void {
+    if (disposed) return
+    if (performance.now() - lastFrameT > 24) draw()
+    timerId = setTimeout(watchdog, 16)
+  }
   function renderFrame(): void {
+    if (disposed) return
     rafId = requestAnimationFrame(renderFrame)
-    if (dataDirty) {
-      dataDirty = false
-      renderSpectrum()
-      renderWaterfall()
-      overlayDirty = true
-    }
+    draw()
+  }
+
+  function draw(): void {
+    const now = performance.now()
+    if (now - lastFrameT < 8) return                // rAF and the watchdog never double-draw
+    const dt  = Math.min(0.25, (now - lastFrameT) / 1000)
+    lastFrameT = now
+    // The spectrum eases toward each new row every frame, so it moves at display rate
+    // even though rows only arrive ~10–20×/s.
+    const animating = stepSpectrum(dt)
+    const rowWork = dataDirty
+    dataDirty = false
+    if (rowWork || animating) renderSpectrum()
+    if (rowWork) renderWaterfall()
     if (overlayDirty) {
       overlayDirty = false
       renderOverlays()
@@ -463,60 +500,200 @@ export function init(
 
   // ── Spectrum ───────────────────────────────────────────────────────────────
 
-  function renderSpectrum(): void {
-    if (!latestDbm) return
+  // Displayed (eased) spectrum and the peak-hold trace, in source bins.
+  let dispBins: Float32Array | null = null
+  let peakBins: Float32Array | null = null
+  let dispLo = NaN, dispHi = NaN
+  let lastFrameT = performance.now()
+  let specStyle: SpectrumStyle = 'line'
+  let peakHold = false
+  let colBuf = new Float32Array(0)
 
-    const pw     = physW(specCanvas)
-    const ph     = physH(specCanvas)
-    const d      = getDpr()
-    const binsIn = latestDbm.length
+  /** Ease the displayed bins toward the newest row. Returns true while anything is still moving. */
+  function stepSpectrum(dt: number): boolean {
+    if (!latestDbm) return false
+    const n = latestDbm.length
+    if (!dispBins || dispBins.length !== n || !Object.is(dispLo, latestLo) || !Object.is(dispHi, latestHi)) {
+      dispBins = Float32Array.from(latestDbm); peakBins = Float32Array.from(latestDbm)
+      dispLo = latestLo; dispHi = latestHi
+      return true
+    }
+    // Faster on the way up so signals still snap in; slower fall keeps it from flickering.
+    const up = 1 - Math.exp(-dt / 0.035), down = 1 - Math.exp(-dt / 0.09)
+    const decay = 8 * dt                                       // peak hold falls 8 dB/s
+    let moving = false
+    const pk = peakBins!
+    for (let i = 0; i < n; i++) {
+      const diff = latestDbm[i] - dispBins[i]
+      if (diff > 0.05 || diff < -0.05) { dispBins[i] += diff * (diff > 0 ? up : down); moving = true }
+      else dispBins[i] = latestDbm[i]
+      if (dispBins[i] >= pk[i]) pk[i] = dispBins[i]
+      else if (peakHold) { pk[i] = Math.max(dispBins[i], pk[i] - decay); if (pk[i] > dispBins[i]) moving = true }
+      else pk[i] = dispBins[i]
+    }
+    return moving
+  }
+
+  /** Project source bins onto one value per physical pixel column (into colBuf). */
+  function project(bins: Float32Array, pw: number): Float32Array {
+    if (colBuf.length !== pw) colBuf = new Float32Array(pw)
+    const binsIn  = bins.length
+    const hasSpan = latestHi > latestLo
+    const spanLo  = state.hwCenterHz + panShift - state.sampleRateHz / 2
+    const last = binsIn - 1
+    const fracAt = (xf: number) => {
+      const sf = viewFracToSpanFrac(xf / pw)
+      return hasSpan ? (spanLo + sf * state.sampleRateHz - latestLo) / (latestHi - latestLo) : sf
+    }
+    let p0 = fracAt(0) * binsIn
+    for (let x = 0; x < pw; x++) {
+      const p1 = fracAt(x + 1) * binsIn
+      if (hasSpan && (p0 < 0 || p1 > binsIn) && (p1 < 0 || p0 > binsIn)) { colBuf[x] = state.minDbm; p0 = p1; continue }
+      // Each column covers [p0, p1) in bins. Point-sampling it drops bins when there are more bins
+      // than pixels, and which ones it drops changes as the view moves (shimmer). Take the max of
+      // every bin the column covers instead.
+      if (p1 - p0 > 1) {
+        const a = Math.max(0, Math.floor(p0)), b = Math.min(last, Math.ceil(p1) - 1)
+        let m = -Infinity
+        for (let i = a; i <= b; i++) if (bins[i] > m) m = bins[i]
+        colBuf[x] = m
+      } else {
+        colBuf[x] = lerpDbm(bins, Math.max(0, Math.min((p0 + p1) / 2, last)))
+      }
+      p0 = p1
+    }
+    return colBuf
+  }
+
+  /** Source-bin position under physical column x. */
+  function xToBin(x: number, pw: number, binsIn: number): number {
+    const hasSpan = latestHi > latestLo
+    const spanLo  = state.hwCenterHz + panShift - state.sampleRateHz / 2
+    const sf = viewFracToSpanFrac(x / pw)
+    return (hasSpan ? (spanLo + sf * state.sampleRateHz - latestLo) / (latestHi - latestLo) : sf) * binsIn
+  }
+
+  /** x (physical px) of a position in source bins; inverse of the column mapping above. */
+  function binToX(pos: number, pw: number, binsIn: number): number {
+    const frac    = pos / binsIn
+    const hasSpan = latestHi > latestLo
+    const spanLo  = state.hwCenterHz + panShift - state.sampleRateHz / 2
+    const sf = hasSpan ? (frac * (latestHi - latestLo) + latestLo - spanLo) / state.sampleRateHz : frac
+    return ((sf - zoomStart) / (zoomEnd - zoomStart)) * pw
+  }
+
+  function renderSpectrum(): void {
+    if (!latestDbm || !dispBins) return
+
+    const pw = physW(specCanvas)
+    const ph = physH(specCanvas)
+    const d  = getDpr()
 
     spec.clearRect(0, 0, pw, ph)
 
-    const dbmPerPx = new Float32Array(pw)
-    const hasSpan  = latestHi > latestLo
-    const spanLo   = state.hwCenterHz + panShift - state.sampleRateHz / 2
-    for (let x = 0; x < pw; x++) {
-      const sf    = viewFracToSpanFrac(x / pw)
-      let frac    = sf
-      if (hasSpan) {
-        frac = (spanLo + sf * state.sampleRateHz - latestLo) / (latestHi - latestLo)
-        if (frac < 0 || frac > 1) { dbmPerPx[x] = state.minDbm; continue }
-      }
-      dbmPerPx[x] = lerpDbm(latestDbm, Math.min(frac * binsIn, binsIn - 1))
-    }
+    const dbmPerPx = project(dispBins, pw)
 
-    // Palette-colored vertical gradient: color follows signal level (y), one fill.
+    // Palette-colored vertical gradient: color follows signal level (y).
+    const fillStrength = specStyle === 'line' ? 0.22 : 1
     const grad = spec.createLinearGradient(0, 0, 0, ph)
     const STOPS = 8
     for (let k = 0; k <= STOPS; k++) {
       const norm = 1 - k / STOPS
       const pi   = Math.floor(norm * 255) * 4
-      grad.addColorStop(k / STOPS, `rgba(${palette[pi]},${palette[pi + 1]},${palette[pi + 2]},${(0.08 + 0.7 * norm).toFixed(3)})`)
+      let r = palette[pi], g = palette[pi + 1], b = palette[pi + 2]
+      let a = (0.06 + 0.74 * norm) * fillStrength
+      if (specStyle === 'filled') {                            // dark palette ends would vanish: lift toward the trace color
+        r = r * 0.6; g = g * 0.6 + 70; b = b * 0.6 + 100
+        a = 0.28 + 0.5 * norm
+      } else if (specStyle === 'bars') a = 0.9
+      grad.addColorStop(k / STOPS, `rgba(${r | 0},${g | 0},${b | 0},${a.toFixed(3)})`)
     }
-    spec.beginPath()
-    spec.moveTo(0, ph)
-    for (let x = 0; x < pw; x++) spec.lineTo(x, ph - dbmToNorm(dbmPerPx[x]) * ph)
-    spec.lineTo(pw - 1, ph)
-    spec.closePath()
-    spec.fillStyle = grad
-    spec.fill()
 
-    // Catmull-Rom smoothed outline
-    const step = Math.max(1, Math.round(d))
+    if (specStyle === 'bars') {
+      // Bars are glued to groups of source bins (not to screen columns), so panning slides whole
+      // bars along instead of re-bucketing the data under fixed columns.
+      const binsIn = dispBins.length
+      const pxPerBin = Math.abs(binToX(1, pw, binsIn) - binToX(0, pw, binsIn))
+      const G = Math.max(1, Math.round(Math.max(2, 1.5 * d) / Math.max(pxPerBin, 1e-6)))
+      const gap = Math.max(1, Math.round(d))
+      // Groups that touch the view.
+      const posA = xToBin(0, pw, binsIn), posB = xToBin(pw, pw, binsIn)
+      const gFirst = Math.max(0, Math.floor(Math.min(posA, posB) / G))
+      const gLast  = Math.min(Math.floor((binsIn - 1) / G), Math.floor(Math.max(posA, posB) / G))
+      spec.beginPath()
+      for (let g = gFirst; g <= gLast; g++) {
+        const b0 = g * G, b1 = Math.min(binsIn, b0 + G)
+        let m = -Infinity
+        for (let i = b0; i < b1; i++) if (dispBins[i] > m) m = dispBins[i]
+        const xa = Math.round(binToX(b0, pw, binsIn)), xb = Math.round(binToX(b1, pw, binsIn))
+        const x0 = Math.min(xa, xb), w = Math.max(1, Math.abs(xb - xa) - gap)
+        if (x0 + w < 0 || x0 > pw) continue
+        const y = ph - dbmToNorm(m) * ph
+        spec.rect(x0, y, w, ph - y)
+      }
+      spec.fillStyle = grad
+      spec.fill()
+    } else {
+      spec.beginPath()
+      spec.moveTo(0, ph)
+      for (let x = 0; x < pw; x++) spec.lineTo(x, ph - dbmToNorm(dbmPerPx[x]) * ph)
+      spec.lineTo(pw - 1, ph)
+      spec.closePath()
+      spec.fillStyle = grad
+      spec.fill()
+    }
+
+    // Peak hold (drawn under the live trace)
+    if (peakHold && peakBins) {
+      const pkPx = project(peakBins, pw)
+      spec.beginPath()
+      for (let x = 0; x < pw; x++) {
+        const y = ph - dbmToNorm(pkPx[x]) * ph - 1
+        if (x === 0) spec.moveTo(x, y); else spec.lineTo(x, y)
+      }
+      spec.strokeStyle = 'rgba(255, 190, 80, 0.7)'
+      spec.lineWidth   = Math.max(1, d)
+      spec.stroke()
+    }
+    if (specStyle === 'bars') return
+
+    // Catmull-Rom smoothed outline (recomputes colBuf only if peak hold overwrote it)
+    const live = peakHold ? project(dispBins, pw) : dbmPerPx
+    const step = Math.max(1, Math.round(d)) * 2
     const pts: Point[] = []
     for (let x = 0; x < pw; x += step) {
-      pts.push([x, ph - dbmToNorm(dbmPerPx[x]) * ph - 1])
+      let m = live[x]
+      for (let k = x + 1; k < Math.min(pw, x + step); k++) if (live[k] > m) m = live[k]   // don't skip peaks between points
+      pts.push([x, ph - dbmToNorm(m) * ph - 1])
     }
+    // Glow = a wider translucent stroke under the line. (shadowBlur on a long path is very expensive.)
+    const outline = new Path2D()
+    drawCatmullRom(outline as unknown as CanvasRenderingContext2D, pts)
     spec.save()
+    spec.lineJoin = 'round'
+    if (specStyle === 'line') {
+      spec.strokeStyle = 'rgba(0, 180, 255, 0.22)'
+      spec.lineWidth   = 4.5 * d
+      spec.stroke(outline)
+    }
     spec.strokeStyle = 'rgba(0, 210, 255, 0.95)'
-    spec.lineWidth   = 1.5 * d
-    spec.shadowColor = 'rgba(0,180,255,0.5)'
-    spec.shadowBlur  = 4 * d
-    spec.beginPath()
-    drawCatmullRom(spec, pts)
-    spec.stroke()
+    spec.lineWidth   = (specStyle === 'line' ? 1.5 : 1.1) * d
+    spec.stroke(outline)
     spec.restore()
+  }
+
+  let staleRows: StaleRows = 'dim'
+  function setStaleRows(mode: StaleRows): void {
+    if (mode === staleRows) return
+    staleRows = mode
+    wfFull = true; dataDirty = true
+  }
+
+  function setSpectrumStyle(style: SpectrumStyle, peak: boolean): void {
+    specStyle = style
+    if (peak !== peakHold && peakBins && dispBins) peakBins.set(dispBins)
+    peakHold  = peak
+    dataDirty = true
   }
 
   // ── Waterfall ──────────────────────────────────────────────────────────────
@@ -524,33 +701,69 @@ export function init(
   // One history row = one CSS pixel (physical px at the current DPR), like a
   // hardware waterfall. Previously rows were stretched to fill the panel, so a
   // few early rows looked like huge blocks.
-  const rowPx = () => Math.max(1, Math.round(getDpr()))
+  // Half a CSS pixel per row on high-density screens (1 device pixel on most phones) keeps rows from looking like blocks.
+  const rowPx = () => Math.max(1, Math.round(getDpr() / 2))
 
-  function paintRow(data: Uint8ClampedArray, pw: number, y0: number, y1: number, rowDbm: Float32Array, rowLo: number, rowHi: number): void {
-    const binsIn  = rowDbm.length
-    const base    = y0 * pw * 4
+  // Column → source-bin mapping. Rows captured at the same window share it, so it is built once
+  // per rebuild instead of per pixel per row.
+  let mapPw = -1, mapBins = -1, mapLo = NaN, mapHi = NaN, mapSpanLo = NaN, mapSpan = NaN, mapZs = NaN, mapZe = NaN
+  let mapI0 = new Int32Array(0), mapF = new Float32Array(0), mapI1 = new Int32Array(0)
+
+  function columnMap(pw: number, bins: number, rowLo: number, rowHi: number): void {
+    const spanLo = state.hwCenterHz + panShift - state.sampleRateHz / 2
+    if (pw === mapPw && bins === mapBins && rowLo === mapLo && rowHi === mapHi && spanLo === mapSpanLo &&
+        state.sampleRateHz === mapSpan && zoomStart === mapZs && zoomEnd === mapZe) return
+    if (mapI0.length !== pw) { mapI0 = new Int32Array(pw); mapF = new Float32Array(pw); mapI1 = new Int32Array(pw) }
     const hasSpan = rowHi > rowLo
-    const spanLo  = state.hwCenterHz + panShift - state.sampleRateHz / 2
-    for (let x = 0; x < pw; x++) {
-      const sf   = viewFracToSpanFrac(x / pw)
-      const di   = base + x * 4
-      let frac   = sf
-      if (hasSpan) {
-        frac = (spanLo + sf * state.sampleRateHz - rowLo) / (rowHi - rowLo)
-        if (frac < 0 || frac > 1) {           // this row never saw that frequency
-          data[di] = data[di + 1] = data[di + 2] = data[di + 3] = 0
-          continue
-        }
-      }
-      const dbm  = lerpDbm(rowDbm, Math.min(frac * binsIn, binsIn - 1))
-      const pi   = Math.floor(dbmToNorm(dbm) * 255) * 4
-      data[di]     = palette[pi]
-      data[di + 1] = palette[pi + 1]
-      data[di + 2] = palette[pi + 2]
-      data[di + 3] = 255
+    const fracAt = (xf: number) => {
+      const sf = viewFracToSpanFrac(xf / pw)
+      return hasSpan ? (spanLo + sf * state.sampleRateHz - rowLo) / (rowHi - rowLo) : sf
     }
-    for (let y = y0 + 1; y < y1; y++) data.copyWithin(y * pw * 4, base, base + pw * 4)
+    let q0 = fracAt(0) * bins
+    for (let x = 0; x < pw; x++) {
+      const q1 = fracAt(x + 1) * bins
+      const mid = (q0 + q1) / 2
+      if (hasSpan && (mid < 0 || mid > bins)) { mapI0[x] = -1; q0 = q1; continue }   // this row never saw that frequency
+      const pos = Math.max(0, Math.min(mid, bins - 1))
+      const i0 = Math.floor(pos)
+      mapI0[x] = i0
+      mapF[x] = pos - i0
+      // More than one bin under this pixel: remember the span so paintRow can take the max (no aliasing).
+      const lo = Math.max(0, Math.floor(Math.min(q0, q1))), hi = Math.min(bins - 1, Math.ceil(Math.max(q0, q1)) - 1)
+      mapI1[x] = hi > lo ? hi : -1
+      if (hi > lo) mapI0[x] = lo
+      q0 = q1
+    }
+    mapPw = pw; mapBins = bins; mapLo = rowLo; mapHi = rowHi; mapSpanLo = spanLo
+    mapSpan = state.sampleRateHz; mapZs = zoomStart; mapZe = zoomEnd
   }
+
+  /** Paint one history row into `px` (32-bit pixels, pw wide) at line y0, repeated down to y1. */
+  function paintRow(px: Uint32Array, pw: number, y0: number, y1: number, rowDbm: Float32Array, rowLo: number, rowHi: number): void {
+    const bins = rowDbm.length
+    // Wider window than the live rows = lower resolution; only possible after the remote receiver zoomed in.
+    const stale = staleRows !== 'keep' && rowHi - rowLo > (latestHi - latestLo) * 1.02
+    if (stale && staleRows === 'clear') { px.fill(0, y0 * pw, y1 * pw); return }
+    columnMap(pw, bins, rowLo, rowHi)
+    const base = y0 * pw
+    const min  = state.minDbm
+    const inv  = (stale ? 140 : 255) / (state.maxDbm - state.minDbm)
+    const last = bins - 1
+    for (let x = 0; x < pw; x++) {
+      const i = mapI0[x]
+      if (i < 0) { px[base + x] = 0; continue }
+      const j = mapI1[x]
+      let v: number
+      if (j >= 0) { v = rowDbm[i]; for (let k = i + 1; k <= j; k++) if (rowDbm[k] > v) v = rowDbm[k] }
+      else { const a = rowDbm[i], b = rowDbm[i < last ? i + 1 : last]; v = a + (b - a) * mapF[x] }
+      const t = (v - min) * inv
+      px[base + x] = pal32[t <= 0 ? 0 : t >= 255 ? 255 : t | 0]
+    }
+    for (let y = y0 + 1; y < y1; y++) px.copyWithin(y * pw, base, base + pw)
+  }
+
+  let rowsImg: ImageData | null = null          // scratch for new rows only
+  let lastPw = 0, lastPh = 0
 
   function renderWaterfall(): void {
     const pw = physW(wfCanvas)
@@ -559,38 +772,41 @@ export function init(
 
     const rowH    = rowPx()
     const visible = Math.ceil(ph / rowH)
-
-    if (!wfImg || wfImg.width !== pw || wfImg.height !== ph) {
-      wfImg  = wf.createImageData(pw, ph)
-      wfFull = true
-    }
-    const data = wfImg.data
+    if (pw !== lastPw || ph !== lastPh) { lastPw = pw; lastPh = ph; wfFull = true }
 
     if (wfFull) {
-      data.fill(0)
+      // Whole picture from the ring buffer (view changed): one pass, one upload.
+      if (!wfImg || wfImg.width !== pw || wfImg.height !== ph) wfImg = wf.createImageData(pw, ph)
+      const px = new Uint32Array(wfImg.data.buffer)
+      px.fill(0)
       const n = Math.min(rowCount, visible)
       for (let row = 0; row < n; row++) {
         const ri = ((head - 1 - row) + maxRows) % maxRows
         const rowDbm = ringBuf[ri]
-        if (rowDbm) paintRow(data, pw, row * rowH, Math.min(ph, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
+        if (rowDbm) paintRow(px, pw, row * rowH, Math.min(ph, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
       }
+      wf.putImageData(wfImg, 0, 0)
     } else if (wfPending > 0) {
+      // Steady state: scroll what is already on the canvas (a GPU copy) and upload only the new rows.
       const n     = Math.min(wfPending, visible, rowCount)
-      const shift = n * rowH
-      if (shift >= ph) data.fill(0)
-      else data.copyWithin(shift * pw * 4, 0, (ph - shift) * pw * 4)
+      const shift = Math.min(ph, n * rowH)
+      if (shift >= ph) wf.clearRect(0, 0, pw, ph)
+      else wf.drawImage(wfCanvas, 0, 0, pw, ph - shift, 0, shift, pw, ph - shift)
+      if (!rowsImg || rowsImg.width !== pw || rowsImg.height < shift) rowsImg = wf.createImageData(pw, Math.max(shift, rowH * 8))
+      const px = new Uint32Array(rowsImg.data.buffer)
       for (let row = 0; row < n; row++) {
         const ri = ((head - 1 - row) + maxRows) % maxRows
         const rowDbm = ringBuf[ri]
-        if (rowDbm) paintRow(data, pw, row * rowH, Math.min(ph, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
+        if (rowDbm) paintRow(px, pw, row * rowH, Math.min(shift, (row + 1) * rowH), rowDbm, ringLo[ri], ringHi[ri])
+        else px.fill(0, row * rowH * pw, Math.min(shift, (row + 1) * rowH) * pw)
       }
+      wf.putImageData(rowsImg, 0, 0, 0, 0, pw, shift)
     } else {
       return
     }
 
     wfFull    = false
     wfPending = 0
-    wf.putImageData(wfImg, 0, 0)
   }
 
   // ── Overlays ───────────────────────────────────────────────────────────────
@@ -621,7 +837,7 @@ export function init(
   function drawMarkers(ctx: CanvasRenderingContext2D, pw: number, ph: number, d: number): void {
     if (markers.length === 0) return
     ctx.save()
-    ctx.font = `${9 * d}px monospace`
+    ctx.font = `${scaledPx(9) * d}px monospace`
     ctx.textBaseline = 'top'
     const laneEnd: number[] = [-1e9, -1e9, -1e9, -1e9]
     for (const m of markers) {
@@ -704,7 +920,7 @@ export function init(
           const first    = Math.ceil(st.minDbm / interval) * interval
 
           ctx.save()
-          ctx.font         = `${10 * d}px monospace`
+          ctx.font         = `${scaledPx(10) * d}px monospace`
           ctx.textAlign    = 'left'
           ctx.textBaseline = 'middle'
 
@@ -745,7 +961,7 @@ export function init(
 
           ctx.setLineDash([])
           ctx.shadowBlur   = 0
-          ctx.font         = `${10 * d}px monospace`
+          ctx.font         = `${scaledPx(10) * d}px monospace`
           ctx.textAlign    = 'right'
           ctx.textBaseline = 'bottom'
           ctx.fillStyle    = 'rgba(255,100,100,0.85)'
@@ -782,8 +998,12 @@ export function init(
     updatePalette,
     setOverlays,
     setMarkers,
+    setSpectrumStyle,
+    setStaleRows,
     dispose() {
+      disposed = true
       if (rafId !== null) cancelAnimationFrame(rafId)
+      if (timerId !== null) clearTimeout(timerId)
       resizeObs.disconnect()
       specOverlay.remove()
       wfOverlay.remove()
@@ -801,6 +1021,7 @@ export function init(
   })
 
   renderFrame()
+  watchdog()
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -819,6 +1040,14 @@ export function updateState(specId: string, patch: Partial<WaterfallState>): voi
 
 export function updatePalette(specId: string, name: PaletteName, minDbm: number, maxDbm: number): void {
   _instances.get(specId)?.updatePalette(name, minDbm, maxDbm)
+}
+
+export function setSpectrumStyle(specId: string, style: SpectrumStyle, peakHold: boolean): void {
+  _instances.get(specId)?.setSpectrumStyle(style, peakHold)
+}
+
+export function setStaleRows(specId: string, mode: StaleRows): void {
+  _instances.get(specId)?.setStaleRows(mode)
 }
 
 export function setOverlays(specId: string, names: string[]): void {

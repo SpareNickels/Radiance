@@ -95,3 +95,7 @@ flowchart TD
 
     bcast -->|SignalR| hub["SignalR Hub"]
 ```
+
+## Documentation
+
+- [`docs/design.md`](docs/design.md): UI design decisions: modules and roles, radio capabilities (and how to add a radio), layout, settings and storage, memory, catalog, location, reference data.

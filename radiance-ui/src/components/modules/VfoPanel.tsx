@@ -3,6 +3,7 @@ import { useReceiverStore, selectHardware, selectView } from '../../store/receiv
 import { spanLowHz, spanHighHz } from '../../types/radio'
 import RackModule from '../rack/RackModule'
 import { setSharedStep } from '../../lib/sharedStep'
+import { fs } from '../../lib/fs'
 
 // ── Step sizes ─────────────────────────────────────────────────────────────────
 
@@ -119,7 +120,7 @@ export default function VfoPanel() {
     borderRadius: 3, cursor: 'pointer', userSelect: 'none',
     boxShadow: '0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04)',
     transition: 'all 0.06s',
-    fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: 1.5,
+    fontFamily: 'var(--font-mono)', fontSize: fs(10), letterSpacing: 1.5,
     textTransform: 'uppercase' as const, color: 'var(--text-secondary)',
     opacity: stepping ? 0.4 : 1,
   }
@@ -162,14 +163,14 @@ export default function VfoPanel() {
 
       {/* Step selector */}
       <div style={{ marginBottom: 8 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4 }}>
           Tune Step
         </div>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
           {STEPS.map(s => (
             <button key={s.hz} onClick={() => handleStepSelect(s.hz)} style={{
               flex: 1, textAlign: 'center', padding: '5px 0',
-              borderRadius: 2, fontFamily: 'var(--font-mono)', fontSize: 9,
+              borderRadius: 2, fontFamily: 'var(--font-mono)', fontSize: fs(9),
               cursor: 'pointer', userSelect: 'none', transition: 'all 0.1s',
               background: stepHz === s.hz ? 'linear-gradient(180deg, #1a2e38 0%, #0e1e28 100%)' : 'transparent',
               border: stepHz === s.hz ? '1px solid var(--border-bright)' : '1px solid transparent',
@@ -185,12 +186,12 @@ export default function VfoPanel() {
       {/* Step buttons */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginBottom: 6 }}>
         <button style={btnBase} onClick={() => step(-1)} disabled={stepping}>
-          <span style={{ pointerEvents: 'none', color: 'var(--accent)', fontSize: 14, lineHeight: 1 }}>◀</span>
+          <span style={{ pointerEvents: 'none', color: 'var(--accent)', fontSize: fs(14), lineHeight: 1 }}>◀</span>
           <span style={{ pointerEvents: 'none' }}>Step</span>
         </button>
         <button style={btnBase} onClick={() => step(1)} disabled={stepping}>
           <span style={{ pointerEvents: 'none' }}>Step</span>
-          <span style={{ pointerEvents: 'none', color: 'var(--accent)', fontSize: 14, lineHeight: 1 }}>▶</span>
+          <span style={{ pointerEvents: 'none', color: 'var(--accent)', fontSize: fs(14), lineHeight: 1 }}>▶</span>
         </button>
       </div>
 
@@ -199,7 +200,7 @@ export default function VfoPanel() {
         ...btnBase, width: '100%', marginBottom: 10, padding: '5px 0',
         background: '#0d1418', border: '1px solid var(--border)',
         color: viewAtCenter ? 'var(--text-dim)' : 'var(--accent)',
-        fontSize: 9, letterSpacing: 2,
+        fontSize: fs(9), letterSpacing: 2,
         opacity: viewAtCenter ? 0.4 : 1,
         cursor: viewAtCenter ? 'default' : 'pointer',
       }}>
@@ -208,7 +209,7 @@ export default function VfoPanel() {
 
       {/* Span selector */}
       <div style={{ marginBottom: 10 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2, textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4 }}>
           Span
         </div>
         <div style={{ display: 'flex', gap: 3 }}>
@@ -217,7 +218,7 @@ export default function VfoPanel() {
             return (
               <button key={sp.hz} onClick={() => setSampleRate(sp.hz)} style={{
                 flex: 1, textAlign: 'center', padding: '5px 0',
-                borderRadius: 2, fontFamily: 'var(--font-mono)', fontSize: 10,
+                borderRadius: 2, fontFamily: 'var(--font-mono)', fontSize: fs(10),
                 cursor: 'pointer', userSelect: 'none', transition: 'all 0.1s',
                 background: active ? 'var(--accent-glow)' : '#0a0d0f',
                 border: `1px solid ${active ? 'var(--accent-dim)' : 'var(--border)'}`,
@@ -234,7 +235,7 @@ export default function VfoPanel() {
       <div className="vfd-bezel">
         <div className="vfd-screen vfd-blue">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px' }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--vfd-dim)', whiteSpace: 'nowrap' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2, textTransform: 'uppercase', color: 'var(--vfd-dim)', whiteSpace: 'nowrap' }}>
               Go to
             </span>
             <input
@@ -244,7 +245,7 @@ export default function VfoPanel() {
               style={{
                 flex: 1, minWidth: 0, background: 'transparent', border: 'none',
                 borderBottom: '1px solid currentColor', outline: 'none',
-                fontFamily: 'var(--font-mono)', fontSize: 13, letterSpacing: 1,
+                fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 1,
                 padding: '2px 4px', color: 'var(--vfd-primary)',
                 MozAppearance: 'textfield',
               }}
@@ -252,7 +253,7 @@ export default function VfoPanel() {
             <button onClick={goTo} style={{
               background: 'transparent', cursor: 'pointer', borderRadius: 2,
               border: '1px solid currentColor', padding: '3px 7px',
-              fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1.5,
+              fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1.5,
               textTransform: 'uppercase', color: 'var(--vfd-secondary)',
             }}>
               Go

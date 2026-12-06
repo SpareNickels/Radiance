@@ -1,16 +1,11 @@
-import { type ReactNode, useSyncExternalStore } from 'react'
+import { type ReactNode } from 'react'
 import { useLayoutStore } from '../../store/layoutStore'
-import { useCollapseStore, isCollapsed, collapseKey } from '../../store/collapseStore'
+import { useIsMobile } from '../../lib/useIsMobile'
+import { useModuleSize, type ModuleSize } from '../../lib/moduleSize'
 import Nameplate, { type NameplateStyle } from './Nameplate'
+import ModuleMenu, { type ModuleOption } from './ModuleMenu'
 
-const MOBILE_QUERY = '(max-width: 767px)'
-function useIsMobile() {
-  return useSyncExternalStore(
-    cb => { const m = window.matchMedia(MOBILE_QUERY); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-    () => window.matchMedia(MOBILE_QUERY).matches,
-    () => false,
-  )
-}
+export type { ModuleOption }
 
 interface Props {
   moduleId:      string
@@ -19,6 +14,10 @@ interface Props {
   children:      ReactNode
   titleStyle?:   NameplateStyle
   isDisplay?:    boolean        // display modules get tighter padding
+  /** Sizes the module can render besides minimized (which is always available). Default: full only. */
+  condensed?:    boolean
+  /** Module-specific options, listed in the ⚙ menu and persisted in the settings store. */
+  options?:      ModuleOption[]
 }
 
 export default function RackModule({
@@ -28,16 +27,20 @@ export default function RackModule({
   children,
   titleStyle = 'brushedaluminum',
   isDisplay  = false,
+  condensed  = false,
+  options    = [],
 }: Props) {
   const { isLocked, isDragging, removeModule } = useLayoutStore()
-  // On a phone, tapping the header folds the module down to its title bar.
-  // Children stay mounted, so decoders, canvases and audio taps keep running while collapsed.
+  // Minimized folds the module down to its title bar. Children stay mounted, so decoders, canvases
+  // and audio taps keep running. Condensed is up to the module: it reads its size and trims itself.
   const mobile    = useIsMobile()
-  const overrides = useCollapseStore(s => s.overrides)
-  const toggle    = useCollapseStore(s => s.toggle)
-  const collapsed = isCollapsed(overrides, moduleId, mobile)
-  // Desktop folds only while the layout is locked, so header clicks never fight layout editing.
-  const foldable  = mobile || isLocked
+  const { size, setSize, toggleFold } = useModuleSize(moduleId)
+  // While editing a phone layout every module folds to its title bar, so they are easy to drag.
+  const editingPhone = mobile && !isLocked
+  const collapsed = size === 'minimized' || editingPhone
+  // Folding by header click only while the layout is locked, so it never fights layout editing.
+  const foldable  = isLocked
+  const sizes: ModuleSize[] = condensed ? ['full', 'condensed', 'minimized'] : ['full', 'minimized']
 
   return (
     <div
@@ -46,12 +49,13 @@ export default function RackModule({
         isDragging ? 'dragging' : '',
         !isLocked  ? 'unlocked' : '',
         collapsed  ? 'collapsed' : '',
+        size === 'condensed' ? 'condensed' : '',
       ].join(' ')}
       data-module-id={moduleId}
     >
       {/* Faceplate */}
       <div className={`module-faceplate${foldable ? ' foldable' : ''}`}
-           onClick={foldable ? () => toggle(collapseKey(moduleId, mobile), collapsed) : undefined}
+           onClick={foldable ? toggleFold : undefined}
            role={foldable ? 'button' : undefined}
            aria-expanded={foldable ? !collapsed : undefined}>
         <div className="faceplate-screw" />
@@ -60,6 +64,10 @@ export default function RackModule({
 
         {meta && (
           <div className="faceplate-meta">{meta}</div>
+        )}
+
+        {isLocked && (
+          <ModuleMenu moduleId={moduleId} title={title} size={size} sizes={sizes} onSize={setSize} options={options} />
         )}
 
         {foldable && <span className="faceplate-chevron" aria-hidden>{collapsed ? '▸' : '▾'}</span>}

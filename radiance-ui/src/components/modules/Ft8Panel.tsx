@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useFt8Store, ft8Engine } from '../../backends/ft8/ft8Engine'
+import { tuneTo } from '../../lib/radio'
+import CallsignText from '../CallsignText'
+import { fs } from '../../lib/fs'
 
 const KIWI_ID = 'kiwi'
 
@@ -20,11 +23,11 @@ const FT8_LOW = 100, FT8_HIGH = 3100     // wider than voice SSB: FT8 tones span
 const FT8_ZOOM = 11                      // ≈14.6 kHz window around the sub-band
 
 const label8: React.CSSProperties = {
-  fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 2,
+  fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2,
   textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4,
 }
 const chipBtn = (on: boolean, off = false): React.CSSProperties => ({
-  fontFamily: 'var(--font-mono)', fontSize: 9, padding: '4px 0', cursor: off ? 'default' : 'pointer',
+  fontFamily: 'var(--font-mono)', fontSize: fs(9), padding: '4px 0', cursor: off ? 'default' : 'pointer',
   background: on ? 'linear-gradient(180deg, #1a2e38 0%, #0e1e28 100%)' : '#0a0d0f',
   border: on ? '1px solid var(--accent-dim)' : '1px solid var(--border)',
   color: on ? 'var(--accent)' : 'var(--text-secondary)', opacity: off ? 0.4 : 1,
@@ -36,7 +39,6 @@ const utc = (ms: number) => { const d = new Date(ms); return `${pad(d.getUTCHour
 export function Ft8Body() {
   const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
   const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
-  const updateDemod = useReceiverStore(s => s.updateDemod)
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled = useFt8Store(s => s.enabled)
@@ -73,7 +75,7 @@ export function Ft8Body() {
   function goBand(mhz: number) {
     if (!live) return
     const dial = Math.round(mhz * 1e6)
-    void updateDemod(KIWI_ID, dial, 'USB', FT8_LOW, FT8_HIGH)
+    void tuneTo({ hz: dial, mode: 'USB', lowHz: FT8_LOW, highHz: FT8_HIGH })
     setView(FT8_ZOOM, dial + 1500)
     if (!enabled) setEnabled(true)
   }
@@ -94,7 +96,7 @@ export function Ft8Body() {
           {enabled ? '■ Decoding' : '▶ Decode'}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-secondary)', letterSpacing: 1 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-secondary)', letterSpacing: 1 }}>
             {phaseText}
             {enabled && live && lastMs > 0 ? <span style={{ color: 'var(--text-dim)' }}> · last slot {lastN} · {Math.round(lastMs)} ms</span> : null}
           </div>
@@ -113,28 +115,28 @@ export function Ft8Body() {
       </div>
 
       {wrongMode && (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--warn)', marginBottom: 6 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)', marginBottom: 6 }}>
           FT8 is a USB mode — pick a band above or set the mode to USB.
         </div>
       )}
       {enabled && live && !nearFt8 && !wrongMode && (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', marginBottom: 6 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
           Not on a standard FT8 frequency — decodes will be rare.
         </div>
       )}
-      {error && <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--danger)', marginBottom: 6 }}>{error}</div>}
-      {note && !error && <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--text-dim)', marginBottom: 6 }}>{note}</div>}
+      {error && <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--danger)', marginBottom: 6 }}>{error}</div>}
+      {note && !error && <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>{note}</div>}
 
       <div style={{ ...label8, display: 'flex', justifyContent: 'space-between' }}>
         <span>UTC · SNR · DT · Hz · Message</span>
         <button style={{ ...chipBtn(false), padding: '0 6px' }} onClick={clear}>Clear</button>
       </div>
-      <div style={{
+      <div className="selectable" style={{
         height: 240, overflowY: 'auto', background: '#070a0c', border: '1px solid var(--border)',
-        fontFamily: 'var(--font-mono)', fontSize: 10, lineHeight: 1.5,
+        fontFamily: 'var(--font-mono)', fontSize: fs(10), lineHeight: 1.5,
       }}>
         {decodes.length === 0 && (
-          <div style={{ padding: 8, color: 'var(--text-dim)', fontSize: 9 }}>
+          <div style={{ padding: 8, color: 'var(--text-dim)', fontSize: fs(9) }}>
             {enabled
               ? 'Waiting for the end of the next 15 s slot (:00 :15 :30 :45). A busy band gives 10–30 decodes per slot.'
               : 'Press Decode, or pick a band, to start.'}
@@ -154,7 +156,7 @@ export function Ft8Body() {
               <span style={{ width: 22, textAlign: 'right' }}>{d.snr ?? '—'}</span>
               <span style={{ width: 26, textAlign: 'right', color: 'var(--text-secondary)' }}>{d.dt.toFixed(1)}</span>
               <span style={{ width: 32, textAlign: 'right', color: 'var(--text-secondary)' }}>{d.df}</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.text}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}><CallsignText text={d.text} /></span>
             </div>
           )
         })}

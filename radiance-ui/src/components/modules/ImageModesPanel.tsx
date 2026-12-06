@@ -3,6 +3,8 @@ import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useImageStore, modesEngine } from '../../backends/modes/modesEngine'
 import type { DemodMode } from '../../types/radio'
 import { chipBtn, label8, hint } from './modeStyles'
+import { tuneTo } from '../../lib/radio'
+import { fs } from '../../lib/fs'
 
 const KIWI_ID = 'kiwi'
 
@@ -26,7 +28,6 @@ const WEFAX_PRESETS: Preset[] = [
 export function ImageModesBody() {
   const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
   const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
-  const updateDemod = useReceiverStore(s => s.updateDemod)
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled   = useImageStore(s => s.enabled)
@@ -67,7 +68,7 @@ export function ImageModesBody() {
   function go(p: Preset) {
     if (!live) return
     const dial = Math.round(p.mhz * 1e6)
-    void updateDemod(KIWI_ID, dial, p.demod, 300, 2700)
+    void tuneTo({ hz: dial, mode: p.demod, lowHz: 300, highHz: 2700 })
     setView(mode === 'SSTV' ? 11 : 12, dial + 1500)
     if (!enabled) setEnabled(true)
   }
@@ -107,7 +108,7 @@ export function ImageModesBody() {
             <input type="checkbox" checked={autoSync} onChange={e => setWefax({ autoSync: e.target.checked })} /> wait for phasing
           </label>
           <select value={lpm} onChange={e => setWefax({ lpm: Number(e.target.value) })}
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: 9, background: '#0a0d0f', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), background: '#0a0d0f', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
             <option value={120}>120 LPM</option><option value={90}>90 LPM</option><option value={60}>60 LPM</option>
           </select>
           <label style={{ ...hint, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 4 }} title="Straighten a picture that leans to one side">
@@ -119,7 +120,7 @@ export function ImageModesBody() {
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1, color: state === 'receiving' && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: state === 'receiving' && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
           {status}{detail && enabled ? <span style={{ color: 'var(--text-dim)' }}> · {detail}</span> : null}
         </span>
         <span style={{ display: 'flex', gap: 4 }}>

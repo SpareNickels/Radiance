@@ -8,20 +8,38 @@ import {
 } from '../../store/receiverStore'
 import { type WaterfallLine } from '../../types/radio'
 import { subscribeStep, sharedStepHz } from '../../lib/sharedStep'
-import RackModule from '../rack/RackModule'
+import RackModule, { type ModuleOption } from '../rack/RackModule'
 import BandStrip from './BandStrip'
 import * as Waterfall from '../../lib/waterfall'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
-import type { PaletteName, WaterfallCallbacks } from '../../lib/waterfall'
+import type { PaletteName, WaterfallCallbacks, SpectrumStyle } from '../../lib/waterfall'
+import { tuneTo } from '../../lib/radio'
+import { fs } from '../../lib/fs'
+import { useModuleSize } from '../../lib/moduleSize'
+import { useSettings } from '../../store/settingsStore'
+import { KIWI_MAX_ZOOM } from '../../backends/kiwi/KiwiSession'
+import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { DEFAULT_NYQUIST, widthRange, stepWidth, edgesForWidth, toPresetMode } from '../../lib/bands'
+import type { DemodMode } from '../../types/radio'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const PALETTES = ['sdrclassic', 'inferno', 'viridis', 'plasma', 'grayscale'] as const
 
-const OVERLAYS: Record<string, string> = {
-  dbmScale:         'dBm',
-  squelchThreshold: 'Squelch',
-}
+const OVERLAY_KEYS = ['dbmScale', 'squelchThreshold'] as const
+
+// Look of the display. Lives in the module's ⚙ menu and persists under the module id.
+const OPTIONS: ModuleOption[] = [
+  { key: 'traceStyle', label: 'Trace', type: 'choice', default: 'line',
+    choices: [['line', 'Line'], ['filled', 'Filled'], ['bars', 'Bars']] },
+  { key: 'peakHold', label: 'Peak hold', type: 'toggle', default: false },
+  { key: 'palette', label: 'Waterfall colors', type: 'choice', default: 'sdrclassic',
+    choices: PALETTES.map(p => [p, p] as [string, string]) },
+  { key: 'staleRows', label: 'Rows from before a zoom', type: 'choice', default: 'dim',
+    choices: [['keep', 'Keep'], ['dim', 'Dim'], ['clear', 'Clear']] },
+  { key: 'dbmScale', label: 'dBm scale', type: 'toggle', default: false },
+  { key: 'squelchThreshold', label: 'Squelch line', type: 'toggle', default: false },
+]
 
 /** Hover readout: same resolution as the Tuner (100 Hz in MHz). */
 function fmtHover(hz: number): string {
@@ -39,6 +57,10 @@ function fmtTick(f: number, interval: number): string {
   }
   if (f >= 1e3) return `${(f / 1e3).toFixed(interval >= 1e3 ? 0 : interval >= 100 ? 1 : 2)}k`
   return `${f.toFixed(0)}`
+}
+
+function fmtWidth(w: number): string {
+  return w >= 1000 ? `${(w / 1000).toFixed(w % 1000 === 0 ? 0 : 1)} kHz` : `${w} Hz`
 }
 
 function fmtHz(hz: number): string {
@@ -72,7 +94,14 @@ export default function SpectrumWaterfall() {
   const initialized = useRef(false)
 
   // Display config
-  const [palette,         setPaletteState]    = useState<PaletteName>('sdrclassic')
+  const mod = useSettings(s => s.modules.SpectrumWaterfall)
+  const palette: PaletteName = (PALETTES as readonly unknown[]).includes(mod?.palette) ? mod!.palette as PaletteName : 'sdrclassic'
+  const specStyle: SpectrumStyle = mod?.traceStyle === 'filled' || mod?.traceStyle === 'bars' ? mod.traceStyle : 'line'
+  const peakHold = mod?.peakHold === true
+  const staleRows: Waterfall.StaleRows = mod?.staleRows === 'keep' || mod?.staleRows === 'clear' ? mod.staleRows : 'dim'
+  const overlayList = OVERLAY_KEYS.filter(k => mod?.[k] === true)
+  const overlayKey = overlayList.join(',')
+  const kiwiZoom = useReceiverStore(s => s.kiwiZoom)
   const [minDbm,          setMinDbm]          = useState(-120)
   const [maxDbm,          setMaxDbm]          = useState(-20)
   // Auto-range: follow the incoming data so quiet bands (HF noise ~ -120 dBm)
@@ -82,11 +111,12 @@ export default function SpectrumWaterfall() {
   const autoEma      = useRef<{ lo: number; hi: number } | null>(null)
   const lastAutoAt   = useRef(0)
   const rangeRef     = useRef({ min: -120, max: -20 })
-  const [enabledOverlays, setEnabledOverlays] = useState<Set<string>>(new Set())
 
   // Zoom — driven by waterfall callbacks, mirrored back to store + used for ruler
   const [zoomStart, setZoomStartLocal] = useState(0)
   const [zoomEnd,   setZoomEndLocal]   = useState(1)
+  const localViewRef = useRef<[number, number]>([0, 1])
+  localViewRef.current = [zoomStart, zoomEnd]
 
   // Hover — driven by waterfall, used for ruler label only
   const [hoverHz,  setHoverHz]  = useState(0)
@@ -127,13 +157,7 @@ export default function SpectrumWaterfall() {
       if (activeDemod) {
         // Move the active demod to the clicked frequency, keeping its mode/filter.
         // updateDemod handles out-of-span by retuning the hardware if needed.
-        await updateDemod(
-          activeDemod.id,
-          clickedHz,
-          activeDemod.mode,
-          activeDemod.filterLowHz,
-          activeDemod.filterHighHz,
-        )
+        await tuneTo({ hz: clickedHz })
       } else {
         // No active demod — create one with WFM defaults.
         // createDemod handles out-of-span retuning internally.
@@ -159,11 +183,11 @@ export default function SpectrumWaterfall() {
       spec.id, wf.id, ruler.id,
       {
         fftSize:         2048,
-        historyLines:    300,
+        historyLines:    700,
         minDbm,
         maxDbm,
         palette,
-        enabledOverlays: [...enabledOverlays],
+        enabledOverlays: overlayList,
       },
       {
         OnZoomChanged:    (s, e) => callbacksRef.current.OnZoomChanged(s, e),
@@ -174,12 +198,18 @@ export default function SpectrumWaterfall() {
         OnWheelZoom: (zoomIn, pivotHz, pivotFrac) => {
           const st = useReceiverStore.getState()
           if (st.backend !== 'kiwi') return false
+          // Past the receiver's deepest zoom (or while cropped), zoom locally instead.
+          const [zs, ze] = localViewRef.current
+          const cropped = zs > 0.001 || ze < 0.999
+          if ((zoomIn && st.kiwiZoom >= KIWI_MAX_ZOOM) || (!zoomIn && cropped)) return false
           st.kiwiZoomAt(zoomIn, pivotHz, pivotFrac)
           return true
         },
         OnPanHz: deltaHz => {
           const st = useReceiverStore.getState()
           if (st.backend !== 'kiwi') return false
+          const [zs, ze] = localViewRef.current
+          if (zs > 0.001 || ze < 0.999) return false   // panning inside a local crop
           st.kiwiPanBy(deltaHz)
           return true
         },
@@ -187,6 +217,8 @@ export default function SpectrumWaterfall() {
     )
 
     initialized.current = true
+    Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold)
+    Waterfall.setStaleRows(specId.current, staleRows)
 
     // Waterfall lines bypass React state — pushed straight to canvas
     const unsubWaterfall = subscribeWaterfall((line: WaterfallLine) => {
@@ -255,11 +287,11 @@ export default function SpectrumWaterfall() {
 
   // ── Controls ──────────────────────────────────────────────────────────────
 
-  const setPalette = useCallback((name: PaletteName) => {
-    setPaletteState(name)
-    if (initialized.current)
-      Waterfall.updatePalette(specId.current, name, minDbm, maxDbm)
-  }, [minDbm, maxDbm])
+  // Look settings come from the ⚙ menu; push changes to the canvas.
+  useEffect(() => { if (initialized.current) Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold) }, [specStyle, peakHold])
+  useEffect(() => { if (initialized.current) Waterfall.updatePalette(specId.current, palette, rangeRef.current.min, rangeRef.current.max) }, [palette])
+  useEffect(() => { if (initialized.current) Waterfall.setStaleRows(specId.current, staleRows) }, [staleRows])
+  useEffect(() => { if (initialized.current) Waterfall.setOverlays(specId.current, overlayList) }, [overlayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setDbmRange = useCallback((min: number, max: number) => {
     autoRef.current = false
@@ -271,16 +303,6 @@ export default function SpectrumWaterfall() {
       Waterfall.updatePalette(specId.current, palette, min, max)
   }, [palette])
 
-  const toggleOverlay = useCallback((name: string) => {
-    setEnabledOverlays(prev => {
-      const next = new Set(prev)
-      if (next.has(name)) next.delete(name); else next.add(name)
-      if (initialized.current)
-        Waterfall.setOverlays(specId.current, [...next])
-      return next
-    })
-  }, [])
-
   const resetZoom = useCallback(() => {
     setZoomStartLocal(0)
     setZoomEndLocal(1)
@@ -289,15 +311,52 @@ export default function SpectrumWaterfall() {
       Waterfall.updateState(specId.current, { zoomStart: 0, zoomEnd: 1 })
   }, [setZoom])
 
+  // + / − : the receiver's own zoom first; past its deepest level, crop what it sent.
+  const zoomStep = useCallback((dir: 1 | -1) => {
+    const st = useReceiverStore.getState()
+    const [zs, ze] = localViewRef.current
+    const cropped = zs > 0.001 || ze < 0.999
+    if ((dir > 0 && st.kiwiZoom >= KIWI_MAX_ZOOM) || (dir < 0 && cropped)) {
+      const span = ze - zs
+      const ns = Math.min(1, Math.max(0.004, span * (dir > 0 ? 0.5 : 2)))
+      const c = (zs + ze) / 2
+      let a = c - ns / 2, b = c + ns / 2
+      if (a < 0) { b -= a; a = 0 }
+      if (b > 1) { a -= b - 1; b = 1 }
+      a = Math.max(0, a)
+      setZoomStartLocal(a); setZoomEndLocal(b); setZoom(a, b)
+      if (initialized.current) Waterfall.updateState(specId.current, { zoomStart: a, zoomEnd: b })
+    } else st.kiwiZoomBy(dir)
+  }, [setZoom])
+
+  // A new receiver zoom level replaces any local crop.
+  useEffect(() => { resetZoom() }, [kiwiZoom]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Filter width, from the active demod. Steps along a ladder that is fine at CW widths.
+  const demod = backend === 'kiwi' ? activeDemod ?? demods[0] : activeDemod
+  const pMode = demod ? toPresetMode(demod.mode) : 'AM'
+  const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
+  const audioRate = useKiwiDetails(s => s.details.audioRateHz)
+  const nyq = audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const [wMin, wMax] = widthRange(pMode, nyq)
+  const changeWidth = (dir: 1 | -1) => {
+    if (!demod) return
+    const [lo, hi] = edgesForWidth(pMode, stepWidth(width, dir, wMin, wMax), nyq)
+    void tuneTo({ hz: demod.frequencyHz, mode: pMode as DemodMode, lowHz: lo, highHz: hi })
+  }
+
   // ── Render ────────────────────────────────────────────────────────────────
 
-  const zoomed     = zoomStart > 0.001 || zoomEnd < 0.999
+  const zoomed    = zoomStart > 0.001 || zoomEnd < 0.999
   const zoomedSpan = hardware.sampleRateHz * (zoomEnd - zoomStart)
 
   const btnBase: React.CSSProperties = {
-    fontFamily: 'var(--font-mono)', fontSize: 8, padding: '2px 5px',
+    fontFamily: 'var(--font-mono)', fontSize: fs(8), padding: '2px 5px',
     borderRadius: 2, cursor: 'pointer', transition: 'all 0.1s', letterSpacing: 1,
   }
+
+  const { size } = useModuleSize('SpectrumWaterfall')
+  const cond = size === 'condensed'
 
   return (
     <RackModule
@@ -305,6 +364,8 @@ export default function SpectrumWaterfall() {
       title="Spectrum / Waterfall"
       titleStyle="steelstamped"
       isDisplay
+      condensed
+      options={OPTIONS}
       meta={
         <>
           <span>{fmtSpanHz(hardware.sampleRateHz)} SPAN</span>
@@ -319,7 +380,7 @@ export default function SpectrumWaterfall() {
         </>
       }
     >
-      {backend === 'kiwi' && <BandStrip />}
+      {backend === 'kiwi' && !cond && <BandStrip />}
 
       {/* Spectrum canvas */}
       <div style={{ position: 'relative', height: backend === 'kiwi' ? 150 : 110, flexShrink: 0 }}>
@@ -350,50 +411,35 @@ export default function SpectrumWaterfall() {
       </div>
 
       {/* Controls bar */}
-      <div style={{
+      {!cond && <div style={{
         display: 'flex', alignItems: 'center', gap: 8,
         paddingTop: 6, flexWrap: 'wrap',
         borderTop: '1px solid var(--border)',
       }}>
 
-        {/* Palette */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
-            Palette
-          </span>
-          <div style={{ display: 'flex', gap: 2 }}>
-            {PALETTES.map(p => (
-              <button key={p} onClick={() => setPalette(p)} style={{
-                ...btnBase,
-                border:     `1px solid ${palette === p ? 'var(--accent-dim)' : 'var(--border)'}`,
-                color:      palette === p ? 'var(--accent)'      : 'var(--text-dim)',
-                background: palette === p ? 'var(--accent-glow)' : '#0a0d0f',
-              }}>
-                {p}
-              </button>
-            ))}
+        {/* Server-side zoom (web receivers) */}
+        {backend === 'kiwi' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
+              Zoom {kiwiZoom}
+            </span>
+            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }} onClick={() => zoomStep(-1)} title="Zoom out">−</button>
+            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }} onClick={() => zoomStep(+1)} title="Zoom in. Past the receiver's deepest zoom this magnifies what it sent">+</button>
           </div>
-        </div>
+        )}
 
-        {/* Overlays */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
-            Show
-          </span>
-          {Object.entries(OVERLAYS).map(([key, label]) => {
-            const on = enabledOverlays.has(key)
-            return (
-              <button key={key} onClick={() => toggleOverlay(key)} style={{
-                ...btnBase,
-                border:     `1px solid ${on ? 'var(--accent-dim)' : 'var(--border)'}`,
-                color:      on ? 'var(--accent)'      : 'var(--text-dim)',
-                background: on ? 'var(--accent-glow)' : '#0a0d0f',
-              }}>
-                {label}
-              </button>
-            )
-          })}
-        </div>
+        {/* Filter bandwidth */}
+        {demod && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
+              BW {fmtWidth(width)}
+            </span>
+            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }}
+                    disabled={width <= wMin} onClick={() => changeWidth(-1)} title="Narrower filter">−</button>
+            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }}
+                    disabled={width >= wMax} onClick={() => changeWidth(+1)} title="Wider filter">+</button>
+          </div>
+        )}
 
         {/* dBm range */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
@@ -408,17 +454,17 @@ export default function SpectrumWaterfall() {
             }}>
             Auto
           </button>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>Floor</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>Floor</span>
           <input type="number" value={minDbm} step={5}
             onChange={e => setDbmRange(parseFloat(e.target.value), maxDbm)}
-            style={{ width: 46, background: 'transparent', border: '1px solid var(--border)', borderRadius: 2, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: 9, textAlign: 'center', padding: '1px 2px', outline: 'none' }}
+            style={{ width: 46, background: 'transparent', border: '1px solid var(--border)', borderRadius: 2, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(9), textAlign: 'center', padding: '1px 2px', outline: 'none' }}
           />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>→</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>→</span>
           <input type="number" value={maxDbm} step={5}
             onChange={e => setDbmRange(minDbm, parseFloat(e.target.value))}
-            style={{ width: 46, background: 'transparent', border: '1px solid var(--border)', borderRadius: 2, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: 9, textAlign: 'center', padding: '1px 2px', outline: 'none' }}
+            style={{ width: 46, background: 'transparent', border: '1px solid var(--border)', borderRadius: 2, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(9), textAlign: 'center', padding: '1px 2px', outline: 'none' }}
           />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-dim)' }}>dBm</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>dBm</span>
         </div>
 
         {/* Zoom reset */}
@@ -430,7 +476,7 @@ export default function SpectrumWaterfall() {
             Reset Zoom
           </button>
         )}
-      </div>
+      </div>}
     </RackModule>
   )
 }

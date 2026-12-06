@@ -3,6 +3,9 @@ import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useTextStore, modesEngine, type TextMode } from '../../backends/modes/modesEngine'
 import type { DemodMode } from '../../types/radio'
 import { chipBtn, label8, hint } from './modeStyles'
+import { tuneTo } from '../../lib/radio'
+import CallsignText from '../CallsignText'
+import { fs } from '../../lib/fs'
 
 const KIWI_ID = 'kiwi'
 
@@ -42,7 +45,6 @@ const MODES: ModeDef[] = [
 export function TextModesBody() {
   const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
   const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
-  const updateDemod = useReceiverStore(s => s.updateDemod)
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled = useTextStore(s => s.enabled)
@@ -72,7 +74,7 @@ export function TextModesBody() {
   function go(p: Preset) {
     if (!live) return
     const dial = Math.round(p.mhz * 1e6)
-    void updateDemod(KIWI_ID, dial, def.demod, def.lo, def.hi)
+    void tuneTo({ hz: dial, mode: def.demod, lowHz: def.lo, highHz: def.hi })
     setView(def.zoom, dial + 1000)
     if (!enabled) setEnabled(true)
   }
@@ -99,7 +101,7 @@ export function TextModesBody() {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: 1, color: locked && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: locked && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
           {!enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' : info || 'LISTENING'}
         </span>
         <span style={{ display: 'flex', gap: 4 }}>
@@ -108,12 +110,12 @@ export function TextModesBody() {
         </span>
       </div>
 
-      <div ref={box} style={{
+      <div ref={box} className="selectable" style={{
         height: 160, overflowY: 'auto', background: '#070a0c', border: '1px solid var(--border)', padding: '4px 6px',
-        fontFamily: 'var(--font-mono)', fontSize: 11, lineHeight: 1.45, color: 'var(--text-primary)',
+        fontFamily: 'var(--font-mono)', fontSize: fs(11), lineHeight: 1.45, color: 'var(--text-primary)',
         whiteSpace: 'pre-wrap', wordBreak: 'break-word',
       }}>
-        {text || <span style={{ color: 'var(--text-dim)', fontSize: 9 }}>
+        {text ? <CallsignText text={text} /> : <span style={{ color: 'var(--text-dim)', fontSize: fs(9) }}>
           {enabled ? 'Listening… text appears here as it is decoded.' : 'Press Decode, or pick a frequency, to start.'}
         </span>}
       </div>
