@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Slider } from '../ui/Controls'
 import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useImageStore, modesEngine } from '../../backends/modes/modesEngine'
 import type { DemodMode } from '../../types/radio'
@@ -112,7 +113,7 @@ export function ImageModesBody() {
             <option value={120}>120 LPM</option><option value={90}>90 LPM</option><option value={60}>60 LPM</option>
           </select>
           <label style={{ ...hint, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 4 }} title="Straighten a picture that leans to one side">
-            slant <input type="range" min={-600} max={600} step={10} value={slantPpm} onChange={e => setWefax({ slantPpm: Number(e.target.value) })} style={{ width: 80 }} />
+            slant <Slider ariaLabel="Slant" noValue min={-600} max={600} step={10} value={slantPpm} defaultValue={0} onChange={v => setWefax({ slantPpm: v })} style={{ width: 96, minHeight: 0 }} />
           </label>
           <button style={{ ...chipBtn(false), padding: '4px 6px' }} title="Move the picture left" onClick={() => modesEngine.wefax.nudge(-60)}>◀</button>
           <button style={{ ...chipBtn(false), padding: '4px 6px' }} title="Move the picture right" onClick={() => modesEngine.wefax.nudge(60)}>▶</button>

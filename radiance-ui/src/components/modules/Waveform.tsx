@@ -103,8 +103,8 @@ export default function Waveform() {
     <RackModule moduleId="Waveform" title="Waveform" isDisplay condensed
                 meta={<span>{windowSec}s · ×{gain}</span>}>
       {/* CRT bezel: graticule is CSS so the canvas can stay transparent while scrolling */}
-      <div style={{
-        position: 'relative', height: 120, flexShrink: 0, background: '#04080a',
+      <div className="wave-wrap" style={{
+        position: 'relative', background: '#04080a',
         backgroundImage: [
           'linear-gradient(to right, rgba(0,212,255,0.07) 1px, transparent 1px)',
           'linear-gradient(to bottom, rgba(0,212,255,0.07) 1px, transparent 1px)',

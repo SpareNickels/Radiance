@@ -10,7 +10,7 @@ import type {
   ConnectionStatus, DemodDescriptor, DemodMode, ReceiverState,
   SignalMetrics, WaterfallLine,
 } from '../../types/radio'
-import { KiwiSession, KIWI_MAX_ZOOM, type KiwiConnectOptions, type KiwiInfo } from './KiwiSession'
+import { KiwiSession, KIWI_MAX_ZOOM, DEFAULT_AGC, type KiwiAgc, type KiwiConnectOptions, type KiwiInfo } from './KiwiSession'
 import { kiwiAudio } from './KiwiAudio'
 import { useKiwiDetails } from './kiwiDetails'
 
@@ -41,6 +41,7 @@ export function createKiwiController(bridge: KiwiBridge) {
   let info: KiwiInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
   let noiseEst = -120
   let lastMetrics = 0
+  let agc: KiwiAgc = { ...DEFAULT_AGC }
 
   function clampCenter(cfKHz: number, z: number) {
     const span = info.maxFreqKHz / Math.pow(2, z)
@@ -160,7 +161,7 @@ export function createKiwiController(bridge: KiwiBridge) {
       publishSpan(cf, reqZoom)
       session.connect(
         { mod: KIWI_MODES[startMode], freqKHz: startHz / 1000, lowCut: startD.filterLowHz, highCut: startD.filterHighHz },
-        reqZoom, cf,
+        reqZoom, cf, agc,
       )
     },
 
@@ -190,7 +191,8 @@ export function createKiwiController(bridge: KiwiBridge) {
       scheduleView()
     },
 
-    setAgc(on: boolean, gain: number) { session?.setAgc(on, gain) },
+    /** Remembered across connects, so the saved AGC setting applies to the next receiver too. */
+    setAgc(p: Partial<KiwiAgc>) { agc = { ...agc, ...p }; session?.setAgc(p) },
 
     /** Drag-pan: shift the window by deltaHz. */
     panBy(deltaHz: number) {

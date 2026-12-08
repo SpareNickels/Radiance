@@ -4,6 +4,7 @@ import { fs } from '../../lib/fs'
 import { useReceiverStore } from '../../store/receiverStore'
 import { KIWI_SPEC } from '../../lib/radioSpecs'
 import RadioSpecs from './RadioSpecs'
+import { fmtMins } from '../../lib/duration'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
 
@@ -11,7 +12,7 @@ function Row({ k, v, warn }: { k: string; v?: string | number; warn?: boolean })
   if (v === undefined || v === '') return null
   return (
     <div style={{ display: 'flex', gap: 8, padding: '2px 0', alignItems: 'baseline' }}>
-      <span style={{ ...mono, fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)', flex: '0 0 62px' }}>{k}</span>
+      <span style={{ ...mono, fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)', flex: '0 0 78px' }}>{k}</span>
       <span style={{ ...mono, fontSize: fs(10), color: warn ? 'var(--warn)' : 'var(--text-secondary)', minWidth: 0, overflowWrap: 'anywhere' }}>{v}</span>
     </div>
   )
@@ -57,7 +58,8 @@ export default function KiwiDetailsPanel() {
           <Row k="Channels" v={chans} />
           <Row k="Hardware" v={firmware} />
           <Row k="GPS" v={gps} />
-          <Row k="Idle limit" v={d.inactivityMins ? `${d.inactivityMins} min` : undefined} />
+          <Row k="Daily limit" v={d.ipLimitMins ? `${fmtMins(d.ipLimitMins)} per day, per IP address` : undefined} />
+          <Row k="Idle limit" v={d.inactivityMins ? `${fmtMins(d.inactivityMins)} without activity, then disconnected` : undefined} />
           <Row k="Owner" v={d.owner} />
           <Row k="Contact" v={d.adminEmail} />
           {!Object.keys(d).length && !st && (

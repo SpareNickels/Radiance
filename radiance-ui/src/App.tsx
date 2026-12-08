@@ -8,12 +8,15 @@ import LayoutEditor from './components/rack/LayoutEditor'
 import SettingsPanel from './components/rack/SettingsPanel'
 import { useKiwiDetails } from './backends/kiwi/kiwiDetails'
 import { fs } from './lib/fs'
+import { useUpdateAvailable } from './lib/updateCheck'
+import { useTuneHistory } from './store/tuneHistory'
 
 export default function App() {
   const isLocked     = useLayoutStore(s => s.isLocked)
   const startEditing = useLayoutStore(s => s.startEditing)
   const setViewport  = useLayoutStore(s => s.setViewport)
   const viewport     = useViewport()
+  const updateReady  = useUpdateAvailable()
   const [showSettings, setShowSettings] = useState(false)
   // Phone, tablet and desktop each keep their own layout; follow the viewport.
   useEffect(() => { setViewport(viewport) }, [viewport, setViewport])
@@ -33,8 +36,8 @@ export default function App() {
 
       {/* Top bar */}
       <header className="flex items-center gap-3 px-4 flex-shrink-0"
-              style={{ height: 42, background: '#0b1215', borderBottom: '1px solid var(--border)', zIndex: 20 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 4, color: 'var(--text-primary)' }}>
+              style={{ minHeight: 42, paddingTop: 'env(safe-area-inset-top)', background: '#0b1215', borderBottom: '1px solid var(--border)', zIndex: 20 }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 4, color: 'var(--text-primary)', flexShrink: 0 }}>
           RADIANCE
         </span>
         {radioName && (
@@ -48,7 +51,8 @@ export default function App() {
         )}
 
         {/* Connection indicator */}
-        <div className="flex items-center gap-2" style={{ marginLeft: 8 }}>
+        {/* The word drops away first when the bar is crowded; the LED stays */}
+        <div className="conn-status" title={status}>
           <div className={`faceplate-led ${
             status === 'Receiving'    ? '' :
             status === 'Connected'    ? 'warn' :
@@ -59,7 +63,7 @@ export default function App() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex items-center gap-2 ml-auto" style={{ flexShrink: 0 }}>
           {isLocked ? (
             <button className="rack-tool-btn" onClick={startEditing} title="Rearrange, add and remove modules">
               ⊞ Layout
@@ -74,6 +78,10 @@ export default function App() {
         </div>
       </header>
 
+      {updateReady && (
+        <button className="update-banner" onClick={() => location.reload()}>A new version is ready. Tap to reload</button>
+      )}
+
       {/* Tabs sit under the header, or at the bottom on a phone (see .tabbar--bottom) */}
       {viewport !== 'phone' && <TabBar />}
 
@@ -85,8 +93,21 @@ export default function App() {
         {!isLocked && <LayoutEditor />}
       </div>
       {viewport === 'phone' && <TabBar />}
+      <UndoToast />
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
     </div>
   )
 }
 
+/** A line that appears briefly after Undo / Redo so you can see what it did, even with the History module off screen. */
+function UndoToast() {
+  const toast = useTuneHistory(s => s.toast)
+  const [shown, setShown] = useState<string | null>(null)
+  useEffect(() => {
+    if (!toast) return
+    setShown(toast.text)
+    const t = setTimeout(() => setShown(null), 2200)
+    return () => clearTimeout(t)
+  }, [toast])
+  return shown ? <div className="undo-toast" role="status">{shown}</div> : null
+}

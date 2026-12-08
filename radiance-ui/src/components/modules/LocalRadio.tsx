@@ -20,21 +20,32 @@ export default function LocalRadio() {
   const refresh  = useReceiverStore(s => s.refreshDevices)
   const connect  = useReceiverStore(s => s.connectDevice)
   const stop     = useReceiverStore(s => s.disconnectDevice)
+  const onWeb    = useReceiverStore(s => s.backend === 'kiwi')
+  const webHost  = useReceiverStore(s => s.kiwiHost)
+  const dropWeb  = useReceiverStore(s => s.kiwiDisconnect)
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
 
-  const serverUp = status === 'Connected' || status === 'Receiving' || status === 'Reconnecting'
-  const active = devices.find(d => d.inUse)
+  // While a web receiver is active, the shared status describes it, not the local server. A device list we
+  // already have means the server was there.
+  const serverUp = onWeb ? devices.length > 0 : status === 'Connected' || status === 'Receiving' || status === 'Reconnecting'
+  const active = onWeb ? undefined : devices.find(d => d.inUse)
   const spec = localSpec((active ?? devices[0])?.hwVer)
 
   return (
     <>
       <VfdScreen palette="green" header={<span>{active ? active.hwVer : 'LOCAL RADIO'}</span>}>
         <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>{status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO') : 'SERVER OFFLINE'}</span>
-          <span>{status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
+          <span>{onWeb ? 'WEB RECEIVER ACTIVE' : status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO') : 'SERVER OFFLINE'}</span>
+          <span>{!onWeb && status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
         </div>
       </VfdScreen>
+
+      {onWeb && (
+        <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-secondary)', margin: '8px 0 2px', lineHeight: 1.5 }}>
+          Still listening to <span style={{ color: 'var(--accent)' }}>{webHost}</span>. Connecting a local radio will disconnect it.
+        </div>
+      )}
 
       {!serverUp && (
         <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-dim)', margin: '8px 0 4px', lineHeight: 1.5 }}>
@@ -53,16 +64,16 @@ export default function LocalRadio() {
       {serverUp && devices.map(d => (
         <div key={d.serial} style={{
           display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, padding: '4px 6px', background: '#0a0d0f',
-          border: `1px solid ${d.inUse ? 'var(--accent-dim)' : 'var(--border)'}`,
+          border: `1px solid ${d.inUse && !onWeb ? 'var(--accent-dim)' : 'var(--border)'}`,
         }}>
-          <div className={`faceplate-led ${d.inUse ? '' : 'off'}`} style={{ flexShrink: 0 }} />
+          <div className={`faceplate-led ${d.inUse && !onWeb ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...mono, fontSize: fs(10), color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>{d.hwVer}</div>
+            <div style={{ ...mono, fontSize: fs(10), color: d.inUse && !onWeb ? 'var(--accent)' : 'var(--text-primary)' }}>{d.hwVer}</div>
             <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.serial}</div>
           </div>
-          {d.inUse
+          {d.inUse && !onWeb
             ? <button style={{ ...btn, color: 'var(--warn)' }} disabled={busy} onClick={() => void run(stop)}>■ Stop</button>
-            : <button style={btn} disabled={busy} onClick={() => void run(() => connect(d.serial))}>▶ Connect</button>}
+            : <button style={btn} disabled={busy} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.serial) })}>▶ Connect</button>}
         </div>
       ))}
       {serverUp && devices.length > 0 && (

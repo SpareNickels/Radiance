@@ -6,6 +6,8 @@ import { meets, useCapabilities } from '../../backends/capabilities'
 // Module components — add new ones here as you build them
 import VfoPanel          from '../modules/VfoPanel'
 import SpectrumWaterfall from '../modules/SpectrumWaterfall'
+import MiniWaterfall from '../modules/MiniWaterfall'
+import TuneHistory from '../modules/TuneHistory'
 import RadioControl from '../modules/RadioControl'
 import MemoryPanel from '../modules/MemoryPanel'
 import DemodPanel from '../modules/DemodPanel'
@@ -21,6 +23,8 @@ import CallsignPanel from '../modules/CallsignPanel'
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   VfoPanel,
   SpectrumWaterfall,
+  MiniWaterfall,
+  TuneHistory,
   RadioControl,
   MemoryPanel,
   DemodPanel,
@@ -34,6 +38,14 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
 }
 
 const SCREWS = Array.from({ length: 16 })
+
+/** Modules that share the free height of a fixed column, with their relative share. Display modules scale their
+ *  canvases to it; the others (text panels) keep their size and scroll inside it. */
+const ELASTIC: Record<string, { grow: number; scrolls?: boolean }> = {
+  SpectrumWaterfall: { grow: 4 },
+  Waveform:          { grow: 1 },
+  DecodersPanel:     { grow: 3, scrolls: true },
+}
 
 export default function RackFrame() {
   const { layout, isLocked, setDragging, moveModule } = useLayoutStore()
@@ -53,14 +65,13 @@ export default function RackFrame() {
 
   // ── Drag and drop (pointer events — works on touch too) ──────────────────
 
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (isLocked) return
+  const frameRef = useRef<HTMLDivElement>(null)
+  // On touch, the title bar is also how you scroll, so a drag from it starts only after a short hold.
+  const pending = useRef<{ timer: number; x: number; y: number } | null>(null)
+  const clearPending = () => { if (pending.current) { clearTimeout(pending.current.timer); pending.current = null } }
 
-    // Only start drag from the handle
-    const handle = (e.target as HTMLElement).closest('.module-drag-handle')
-    if (!handle) return
-
-    const slotEl  = (e.target as HTMLElement).closest<HTMLElement>('.rack-slot')
+  const beginDrag = useCallback((target: HTMLElement, x: number, y: number, pointerId: number) => {
+    const slotEl  = target.closest<HTMLElement>('.rack-slot')
     const moduleEl= slotEl?.querySelector<HTMLElement>('[data-module-id]')
     if (!slotEl || !moduleEl) return
 
@@ -90,25 +101,48 @@ export default function RackFrame() {
       moduleId, fromCol, fromIdx,
       el: moduleEl,
       ghost,
-      offsetX: e.clientX - rect.left,
-      offsetY: e.clientY - rect.top,
+      offsetX: x - rect.left,
+      offsetY: y - rect.top,
     }
 
     moduleEl.style.opacity = '0.3'
     setDragging(true)
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    e.preventDefault()
-  }, [isLocked, setDragging])
+    try { frameRef.current?.setPointerCapture(pointerId) } catch { /* pointer already gone */ }
+    if (navigator.vibrate) navigator.vibrate(10)
+  }, [setDragging])
+
+  const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (isLocked) return
+    const t = e.target as HTMLElement
+    const onHandle = !!t.closest('.module-drag-handle')
+    // Anywhere on a title bar picks the module up, except its own buttons (✕).
+    if (!onHandle && (t.closest('button, input, select, textarea') || !t.closest('.module-faceplate'))) return
+
+    if (onHandle || e.pointerType !== 'touch') {
+      beginDrag(t, e.clientX, e.clientY, e.pointerId)
+      e.preventDefault()
+      return
+    }
+    const { clientX: x, clientY: y, pointerId } = e
+    clearPending()
+    pending.current = { x, y, timer: window.setTimeout(() => { pending.current = null; beginDrag(t, x, y, pointerId) }, 220) }
+  }, [isLocked, beginDrag])
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const ds = dragState.current
-    if (!ds) return
+    if (!ds) {
+      // Moved before the hold finished: the person is scrolling, not dragging.
+      const p = pending.current
+      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) clearPending()
+      return
+    }
 
     ds.ghost.style.top  = `${e.clientY - ds.offsetY}px`
     ds.ghost.style.left = `${e.clientX - ds.offsetX}px`
   }, [])
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    clearPending()
     const ds = dragState.current
     if (!ds) return
 
@@ -138,6 +172,20 @@ export default function RackFrame() {
     dragState.current = null
   }, [setDragging, moveModule])
 
+  // While a module is held, the page must not scroll under the finger.
+  useEffect(() => {
+    const block = (e: TouchEvent) => { if (dragState.current) e.preventDefault() }
+    window.addEventListener('touchmove', block, { passive: false })
+    return () => window.removeEventListener('touchmove', block)
+  }, [])
+
+  const onPointerCancel = useCallback(() => {
+    clearPending()
+    const ds = dragState.current
+    if (!ds) return
+    ds.ghost.remove(); ds.el.style.opacity = ''; dragState.current = null; setDragging(false)
+  }, [setDragging])
+
   // Cancel drag on escape
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,7 +204,9 @@ export default function RackFrame() {
 
   return (
     <div
-      className="rack-frame"
+      className={`rack-frame${layout.columns[0]?.fit === 'fixed' && layout.columnCount === 1 ? ' rack-frame--fit' : ''}`}
+      ref={frameRef}
+      onPointerCancel={onPointerCancel}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -177,7 +227,7 @@ export default function RackFrame() {
           return (
             <div
               key={ci}
-              className={`rack-column ${!isLocked ? 'rack-column--editing' : ''}`}
+              className={`rack-column ${!isLocked ? 'rack-column--editing' : ''} ${col.fit === 'fixed' ? 'rack-column--fixed' : ''}`}
               id={`rack-col-${ci}`}
               data-col={ci}
             >
@@ -187,8 +237,11 @@ export default function RackFrame() {
                 if (!Component || !def) return null
                 if (isLocked && !meets(def.requires, caps)) return null
 
+                const el = ELASTIC[slot.moduleId]
                 return (
-                  <div key={`${slot.moduleId}-${si}`} className="rack-slot" data-slot={slot.moduleId}>
+                  <div key={`${slot.moduleId}-${si}`} data-slot={slot.moduleId}
+                       className={`rack-slot${el ? (el.scrolls ? ' rack-slot--scrolls' : ' rack-slot--elastic') : ''}`}
+                       style={el ? { '--grow': el.grow } as React.CSSProperties : undefined}>
                     <Component />
                   </div>
                 )

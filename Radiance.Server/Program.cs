@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.StaticFiles;
 using MathNet.Numerics;
 using Radiance.Server;
 using Radiance.Server.Hubs;
@@ -64,7 +65,7 @@ app.UseWebSockets();
 if (!isDev)
 {
     app.UseDefaultFiles();
-    app.UseStaticFiles();
+    app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 }
 
 // ── SignalR hub ───────────────────────────────────────────────────────────────
@@ -156,7 +157,7 @@ app.MapGet("/health", () => Results.Ok(new
 // Dev: everything not matched above is proxied to Vite (HMR websocket included).
 // Prod: serve the built UI from wwwroot with SPA fallback.
 if (isDev) app.MapReverseProxy();
-else app.MapFallbackToFile("index.html");
+else app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 
 // Eagerly resolve RadioService so the singleton is constructed at startup
 // rather than on the first request. This surfaces any native library load
@@ -165,3 +166,14 @@ else app.MapFallbackToFile("index.html");
 _ = app.Services.GetRequiredService<RadioService>();
 
 app.Run();
+
+// Built assets carry a content hash in their name, so they can be cached for good. Everything else
+// (index.html above all) must be revalidated each time, or a phone's home-screen app keeps showing the
+// old build after a redeploy.
+static void SetCacheHeaders(StaticFileResponseContext ctx)
+{
+    var h = ctx.Context.Response.Headers;
+    h.CacheControl = ctx.Context.Request.Path.StartsWithSegments("/assets")
+        ? "public, max-age=31536000, immutable"
+        : "no-cache";
+}

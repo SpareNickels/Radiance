@@ -57,8 +57,8 @@ export function useSourceChoice(): { choice: SourceChoice; auto: boolean; setCho
     choice,
     auto: stored === undefined,
     setChoice: c => {
-      // One source at a time: moving to local drops any web receiver.
-      if (c === 'local' && useReceiverStore.getState().backend === 'kiwi') useReceiverStore.getState().kiwiDisconnect()
+      // Only remembers which side you were looking at. A connected receiver stays connected: the other
+      // source takes over when you actually connect to something there (see LocalRadio).
       setModule(SOURCE_MODULE, SOURCE_KEY, c)
     },
   }

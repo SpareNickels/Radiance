@@ -9,6 +9,7 @@ import { type DemodMode, type DemodDescriptor, formatHz } from '../../types/radi
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
+import { Slider } from '../ui/Controls'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -252,16 +253,8 @@ export default function DemodPanel() {
         </button>
 
         {/* Volume slider */}
-        <input
-          type="range" min={0} max={1} step={0.01}
-          value={volume}
-          disabled={muted}
-          onChange={e => setVolume(parseFloat(e.target.value))}
-          style={{ flex: 1, accentColor: 'var(--accent)', opacity: muted ? 0.4 : 1 }}
-        />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', width: 28, textAlign: 'right' }}>
-          {Math.round(volume * 100)}%
-        </span>
+        <Slider ariaLabel="Volume" value={volume} min={0} max={1} step={0.01} defaultValue={0.8} disabled={muted}
+                format={v => `${Math.round(v * 100)}%`} style={{ flex: 1, minHeight: 0 }} onChange={setVolume} />
       </div>
 
       {/* Active demod list */}

@@ -12,7 +12,9 @@ import type { DemodMode } from '../../types/radio'
 import { useModuleSize } from '../../lib/moduleSize'
 import { useModuleSetting } from '../../store/settingsStore'
 import { tuneTo } from '../../lib/radio'
+import { bandStackFor } from '../../store/tuneHistory'
 import { fs } from '../../lib/fs'
+import { Slider, Segmented } from '../ui/Controls'
 
 const KIWI_ID = 'kiwi'
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
@@ -28,13 +30,6 @@ const label8: React.CSSProperties = {
   fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2,
   textTransform: 'uppercase', color: 'var(--text-dim)', marginBottom: 4,
 }
-const chip = (on: boolean): React.CSSProperties => ({
-  flex: 1, textAlign: 'center', padding: '5px 0', borderRadius: 2, cursor: 'pointer', userSelect: 'none',
-  fontFamily: 'var(--font-mono)', fontSize: fs(9),
-  background: on ? 'linear-gradient(180deg, #1a2e38 0%, #0e1e28 100%)' : 'transparent',
-  border: on ? '1px solid var(--border-bright)' : '1px solid transparent',
-  color: on ? 'var(--accent)' : 'var(--text-dim)',
-})
 const bigBtn: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 0',
   background: 'linear-gradient(180deg, #1a2830 0%, #0e1820 100%)',
@@ -100,6 +95,13 @@ export default function KiwiTuner() {
 
   function usePreset(p: Preset) {
     if (!live) return
+    // Back to where you were in this band, if you have been there; otherwise the band's usual spot.
+    const was = bandStackFor(p.label)
+    if (was) {
+      setView(p.zoom, was.hz)
+      void tuneTo({ hz: was.hz, mode: was.mode, lowHz: was.lo, highHz: was.hi })
+      return
+    }
     setView(p.zoom, p.kHz * 1000)
     tune(p.kHz * 1000, p.mode)
   }
@@ -155,8 +157,8 @@ export default function KiwiTuner() {
       condensed
       options={[{ key: 'keyboard', label: 'Keyboard tuning', type: 'toggle', default: true }]}
       meta={<>
-        {size === 'minimized' && live && <span>{(hz / 1e6).toFixed(4)} MHz · {mode}</span>}
         <div className={`faceplate-led ${live ? '' : 'off'}`} />
+        {size === 'minimized' && live && <span>{(hz / 1e6).toFixed(4)} MHz · {mode}</span>}
       </>}
     >
       {/* Frequency */}
@@ -198,8 +200,8 @@ export default function KiwiTuner() {
         }} disabled={!live} onClick={playing ? stop : start}>
           {playing ? '■ Stop' : '▶ Listen'}
         </button>
-        <input type="range" min={0} max={1} step={0.01} value={volume} style={{ flex: 1 }}
-               onChange={e => setVolume(+e.target.value)} />
+        <Slider ariaLabel="Volume" value={volume} min={0} max={1} step={0.01} defaultValue={0.8} noValue
+                style={{ flex: 1, minHeight: 0 }} onChange={setVolume} />
         <button style={{ ...presetBtn, padding: '4px 6px', color: muted ? 'var(--warn)' : 'var(--text-dim)' }}
                 onClick={() => setMuted(!muted)} title="Mute">{muted ? '🔇' : '🔊'}</button>
       </div>}
@@ -210,11 +212,7 @@ export default function KiwiTuner() {
              title="Keyboard: ←/→ tune, ↑/↓ bandwidth, Shift for bigger jumps">
           <span>Step</span>{!cond && keyboard && <span style={{ letterSpacing: 1 }}>← → tune · ↑ ↓ width</span>}
         </div>
-        <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
-          {STEPS.map(s => (
-            <button key={s.hz} style={chip(stepHz === s.hz)} onClick={() => setStepHz(s.hz)}>{s.label}</button>
-          ))}
-        </div>
+        <Segmented label={undefined} value={stepHz} options={STEPS.map(s => [s.hz, s.label] as [number, string])} onChange={setStepHz} />
         <div style={{ display: 'grid', gridTemplateColumns: cond ? '1fr auto 1fr' : '1fr 1fr', gap: 6, marginTop: 6 }}>
           <button style={{ ...bigBtn, opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => step(-1)}>◀ Down</button>
           {cond && (
@@ -230,17 +228,11 @@ export default function KiwiTuner() {
       {/* Mode + width */}
       {!cond && <div style={{ marginBottom: 8 }}>
         <div style={label8}>Mode</div>
-        <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
-          {MODES.map(m => (
-            <button key={m} style={chip(live && mode === m)} onClick={() => changeMode(m)}>{m}</button>
-          ))}
-        </div>
-        <div style={{ ...label8, marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
-          <span>Bandwidth</span><span>{live ? `${width} Hz` : ''}</span>
-        </div>
-        <input type="range" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : wMin < 100 ? 10 : 50}
-               value={Math.max(wMin, Math.min(wMax, width || wMin))} style={{ width: '100%' }}
-               onChange={e => changeWidth(+e.target.value)} />
+        <Segmented value={live ? mode : null} disabled={!live} options={MODES.map(m => [m, m] as [PresetMode, string])} onChange={changeMode} />
+        <div style={{ height: 6 }} />
+        <Slider stacked label="Bandwidth" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : wMin < 100 ? 10 : 50}
+                value={Math.max(wMin, Math.min(wMax, width || wMin))} format={v => live ? `${v} Hz` : ''}
+                defaultValue={PASSBANDS[mode][1] - PASSBANDS[mode][0]} onChange={changeWidth} />
       </div>}
 
       {/* Band presets */}

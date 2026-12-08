@@ -7,6 +7,8 @@
 //     and the Kiwi/sound-card clock difference never build into gaps or lag
 //   • Stop (flush) silences instantly instead of letting queued audio play out
 
+import { audioFx } from './audioFx'
+
 type SampleListener = (samples: Float32Array, sampleRate: number, gapPackets?: number) => void
 
 const TARGET_SEC = 0.25
@@ -127,13 +129,17 @@ class KiwiAudio {
 
   push(samples: Float32Array, rate: number, gapPackets = 0) {
     this.listeners.forEach(fn => fn(samples, rate, gapPackets))
-    // Copy: listeners may keep the original array for later drawing.
-    if (this.enabled && this.node) this.node.port.postMessage({ type: 'samples', samples: samples.slice(), rate })
+    if (!this.enabled || !this.node) return
+    // Copy: listeners may keep the original array for later drawing. Only the played audio is cleaned up.
+    const out = samples.slice()
+    if (audioFx.active) audioFx.process(out, rate)
+    this.node.port.postMessage({ type: 'samples', samples: out, rate })
   }
 
   /** Receiver changed or dropped: discard buffered audio but keep the listening state. */
   reset() {
     this.resetListeners.forEach(fn => fn())
+    audioFx.reset()
     this.node?.port.postMessage({ type: 'flush' })
   }
 

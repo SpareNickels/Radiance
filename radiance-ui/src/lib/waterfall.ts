@@ -22,6 +22,8 @@ export interface WaterfallConfig {
   maxDbm:          number
   palette:         PaletteName
   enabledOverlays: string[]
+  /** Only taps tune. No wheel zoom, drag-pan or pinch, so the display never captures a scroll (mini waterfall). */
+  tapOnly?:        boolean
 }
 
 export interface WaterfallState {
@@ -93,6 +95,7 @@ interface Instance {
   updatePalette: (name: PaletteName, minDbm: number, maxDbm: number) => void
   setOverlays:   (names: string[]) => void
   setMarkers:    (markers: WaterfallMarker[]) => void
+  setNotch:      (hz: number | null) => void
   setSpectrumStyle: (style: SpectrumStyle, peakHold: boolean) => void
   setStaleRows:  (mode: StaleRows) => void
   dispose:      () => void
@@ -198,7 +201,11 @@ export function init(
 
   const resizeObs = new ResizeObserver(resize)
   resizeObs.observe(wfCanvas.parentElement!)
+  resizeObs.observe(specCanvas.parentElement!)      // either half can be hidden (view mode), then come back
   resize()
+
+  /** The canvas that is on screen: the waterfall, or the spectrum when only that is shown. */
+  const shownCanvas = () => (wfCanvas.offsetWidth > 0 ? wfCanvas : specCanvas)
 
   // ── Coordinate helpers (physical pixels throughout) ────────────────────────
 
@@ -352,7 +359,7 @@ export function init(
       drag.moved = true
       for (const c of [specOverlay, wfOverlay]) c.style.cursor = 'grabbing'
     }
-    const rect      = wfCanvas.getBoundingClientRect()
+    const rect      = shownCanvas().getBoundingClientRect()
     const dx        = e.clientX - drag.lastX
     drag.lastX      = e.clientX
     if (dx === 0) return
@@ -399,23 +406,45 @@ export function init(
   let pinch: { dist: number } | null = null
   const touchDist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
 
+  // A one-finger touch is decided by its first movement: mostly sideways pans the display,
+  // anything else is the page scrolling and leaves the display alone for the rest of the touch.
+  // A tap only tunes if the finger stayed put and lifted quickly.
+  let touchIntent: 'pending' | 'pan' | 'scroll' = 'pending'
+  let touchY0 = 0
+  let touchT0 = 0
+  let touchWander = false          // moved too far (any direction) or held too long to be a tap
+  let touchLastEnd = 0             // when the last touch ended, to ignore the click that follows a non-tap
+  let suppressClick = false
+
   function onTouchStart(e: TouchEvent): void {
     if (e.touches.length === 2) {
       drag = null
       pinch = { dist: touchDist(e.touches) }
+      touchIntent = 'pan'          // a pinch is deliberate
+      suppressClick = true
     } else if (e.touches.length === 1) {
       const x = e.touches[0].clientX
       drag = { x0: x, lastX: x, moved: false }
+      touchIntent = 'pending'
+      touchY0 = e.touches[0].clientY
+      touchT0 = performance.now()
+      touchWander = false
+      suppressClick = false
     }
   }
 
   function onTouchMove(e: TouchEvent): void {
+    if (config.tapOnly) {                        // never pans: just note whether this could still be a tap
+      if (e.touches.length !== 1) { suppressClick = true; return }
+      if (Math.abs(e.touches[0].clientX - (drag?.x0 ?? 0)) > 10 || Math.abs(e.touches[0].clientY - touchY0) > 10) touchWander = true
+      return
+    }
     if (e.touches.length === 2 && pinch) {
       e.preventDefault()
       const d = touchDist(e.touches)
       const ratio = d / pinch.dist
       if (ratio > 1.35 || ratio < 1 / 1.35) {
-        const rect = wfCanvas.getBoundingClientRect()
+        const rect = shownCanvas().getBoundingClientRect()
         const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left
         if (!callbacks.OnWheelZoom?.(ratio > 1, xToHz(midX, rect.width), midX / rect.width))
           localZoom(ratio > 1, midX / rect.width)
@@ -424,26 +453,42 @@ export function init(
       return
     }
     if (e.touches.length === 1 && drag) {
-      const x = e.touches[0].clientX
-      if (!drag.moved && Math.abs(x - drag.x0) < 8) return
-      e.preventDefault()                         // also stops the synthetic click
+      const x  = e.touches[0].clientX
+      const ax = Math.abs(x - drag.x0)
+      const ay = Math.abs(e.touches[0].clientY - touchY0)
+      if (ax > 10 || ay > 10) touchWander = true
+      if (touchIntent === 'scroll') return                  // the page is scrolling: hands off
+      if (touchIntent === 'pending') {
+        if (ay > 10 && ay > ax * 0.6) { touchIntent = 'scroll'; suppressClick = true; return }
+        if (ax < 16 || ax < ay * 2) return                  // not clearly sideways yet
+        touchIntent = 'pan'
+      }
+      suppressClick = true
+      e.preventDefault()                                    // also stops the synthetic click
       onDragMove({ clientX: x } as MouseEvent)
     }
   }
 
   function onTouchEnd(e: TouchEvent): void {
     if (e.touches.length < 2) pinch = null
-    if (e.touches.length === 0) { settlePan(); setTimeout(() => { drag = null }, 0) }
+    if (e.touches.length === 0) {
+      if (touchWander || performance.now() - touchT0 > 600) suppressClick = true
+      touchLastEnd = performance.now()
+      if (touchIntent === 'pan') settlePan()
+      touchIntent = 'pending'
+      setTimeout(() => { drag = null }, 0)
+    }
   }
 
   // ── Mouse interaction ──────────────────────────────────────────────────────
 
   function onMouseMove(e: MouseEvent): void {
-    const rect   = wfCanvas.getBoundingClientRect()
+    const shown  = shownCanvas()
+    const rect   = shown.getBoundingClientRect()
     const cssX   = e.clientX - rect.left
     hoverHz      = snapToStep(xToHz(cssX, rect.width))
-    const physX  = hzToPhysX(hoverHz, physW(wfCanvas))
-    const pct    = physX / physW(wfCanvas) * 100
+    const physX  = hzToPhysX(hoverHz, physW(shown))
+    const pct    = physX / physW(shown) * 100
     callbacks.OnHoverHz(hoverHz, pct)
     overlayDirty = true
   }
@@ -456,7 +501,9 @@ export function init(
 
   function onClick(e: MouseEvent): void {
     if (drag?.moved) return                      // that was a pan, not a tune
-    const rect      = wfCanvas.getBoundingClientRect()
+    // The click that follows a touch that scrolled, wandered, pinched or was held is not a tap.
+    if (suppressClick && performance.now() - touchLastEnd < 700) { suppressClick = false; return }
+    const rect     = shownCanvas().getBoundingClientRect()
     const cssX      = e.clientX - rect.left
     const clickedHz = snapToStep(xToHz(cssX, rect.width))
     callbacks.OnWaterfallClick(clickedHz)
@@ -824,6 +871,8 @@ export function init(
     drawDemodOverlay(wfOvl,   wpw, wph, d)
 
     drawMarkers(specOvl, spw, sph, d)
+    drawNotch(specOvl, spw, sph, d)
+    drawNotch(wfOvl,   wpw, wph, d)
 
     for (const name of enabledOverlays) {
       const ovl = overlayRegistry[name]
@@ -831,6 +880,26 @@ export function init(
       ovl.drawSpec?.(specOvl, spw, sph, state, d)
       ovl.drawWf?.(wfOvl,    wpw, wph, state, d)
     }
+  }
+
+  // The manual notch: a dashed marker so you can see where audio is being cut out.
+  let notchHz: number | null = null
+  function setNotch(hz: number | null): void { notchHz = hz; overlayDirty = true }
+  function drawNotch(ctx: CanvasRenderingContext2D, pw: number, ph: number, d: number): void {
+    if (notchHz === null || pw === 0) return
+    const x = hzToPhysX(notchHz, pw)
+    if (x < 0 || x > pw) return
+    ctx.save()
+    ctx.strokeStyle = 'rgba(255,90,90,0.9)'
+    ctx.lineWidth = d
+    ctx.setLineDash([4 * d, 3 * d])
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = 'rgba(255,90,90,0.95)'
+    ctx.font = `${scaledPx(9) * d}px monospace`
+    ctx.textBaseline = 'bottom'
+    ctx.fillText('N', Math.min(x + 3 * d, pw - 10 * d), ph - 2 * d)
+    ctx.restore()
   }
 
   // Labels for decoded signals (FT8): a tick at the frequency and a callsign/label on a staggered lane.
@@ -977,16 +1046,18 @@ export function init(
   // ── Event wiring ───────────────────────────────────────────────────────────
 
   for (const canvas of [specOverlay, wfOverlay]) {
-    canvas.addEventListener('wheel',      onWheel,      { passive: false })
+    if (!config.tapOnly) {
+      canvas.addEventListener('wheel',      onWheel,      { passive: false })
+      canvas.addEventListener('mousedown',  onMouseDown)
+    }
     canvas.addEventListener('mousemove',  onMouseMove)
     canvas.addEventListener('mouseleave', onMouseLeave)
-    canvas.addEventListener('mousedown',  onMouseDown)
     canvas.addEventListener('click',      onClick)
     canvas.addEventListener('touchstart', onTouchStart, { passive: true })
     canvas.addEventListener('touchmove',  onTouchMove,  { passive: false })
     canvas.addEventListener('touchend',   onTouchEnd)
     canvas.addEventListener('touchcancel', onTouchEnd)
-    canvas.style.touchAction = 'pan-y'           // page scrolls vertically; we own horizontal
+    canvas.style.touchAction = config.tapOnly ? 'auto' : 'pan-y'   // page scrolls vertically; we own horizontal unless tap-only
     canvas.style.cursor = 'crosshair'
   }
 
@@ -998,6 +1069,7 @@ export function init(
     updatePalette,
     setOverlays,
     setMarkers,
+    setNotch,
     setSpectrumStyle,
     setStaleRows,
     dispose() {
@@ -1032,6 +1104,10 @@ export function pushLine(specId: string, dbmBins: number[] | Float32Array, seq: 
 
 export function setMarkers(specId: string, markers: WaterfallMarker[]): void {
   _instances.get(specId)?.setMarkers(markers)
+}
+
+export function setNotch(specId: string, hz: number | null): void {
+  _instances.get(specId)?.setNotch(hz)
 }
 
 export function updateState(specId: string, patch: Partial<WaterfallState>): void {

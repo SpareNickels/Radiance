@@ -39,7 +39,7 @@ interface ReceiverStore {
   kiwiZoomAt:    (zoomIn: boolean, pivotHz: number, pivotFrac: number) => void;
   kiwiPanBy:     (deltaHz: number) => void;
   kiwiSetView:   (zoom: number, centerHz: number) => void;
-  kiwiSetAgc:    (on: boolean, gain: number) => void;
+  kiwiSetAgc:    (p: Partial<import('../backends/kiwi/KiwiSession').KiwiAgc>) => void;
 
   // Per-demod metrics keyed by demodId.
   // Updated at ~4 Hz — read via subscribeMetrics or selectMetrics(id).
@@ -255,7 +255,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     kiwiZoomAt(zoomIn, pivotHz, pivotFrac) { kiwi.zoomAt(zoomIn, pivotHz, pivotFrac); },
     kiwiPanBy(deltaHz) { kiwi.panBy(deltaHz); },
     kiwiSetView(zoom, centerHz) { kiwi.setView(zoom, centerHz); },
-    kiwiSetAgc(on, gain) { kiwi.setAgc(on, gain); },
+    kiwiSetAgc(p) { kiwi.setAgc(p); },
 
     async refreshDevices() {
       await invoke(Invoke.ListDevices);

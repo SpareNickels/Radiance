@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { type RackLayout, type ModuleSize, DEFAULT_LAYOUT, DEFAULT_MOBILE_LAYOUT, DEFAULT_TABLET_LAYOUT, type SlotEntry } from '../types/radio';
+import { type RackLayout, type ModuleSize, type ColumnFit, DEFAULT_LAYOUT, DEFAULT_MOBILE_LAYOUT, DEFAULT_TABLET_LAYOUT, type SlotEntry } from '../types/radio';
 import { viewportNow, type Viewport } from '../lib/useIsMobile';
 
 // v2: the default layout gained the Kiwi modules; old saved layouts would hide them.
@@ -7,6 +7,8 @@ import { viewportNow, type Viewport } from '../lib/useIsMobile';
 const storageKey = (v: Viewport) => ({ phone: 'radiance.layout.mobile.v1', tablet: 'radiance.layout.tablet.v1', desktop: 'radiance.layout.v7' })[v];
 const presetsKey = (v: Viewport) => ({ phone: 'radiance.layoutPresets.mobile.v1', tablet: 'radiance.layoutPresets.tablet.v1', desktop: 'radiance.layoutPresets.v1' })[v];
 const tabsKey    = (v: Viewport) => `radiance.tabs.${v}.v1`;
+/** Every storage key that holds layout data for a viewport (used by backup and restore). */
+export const layoutStorageKeys = (v: Viewport) => ({ tabs: tabsKey(v), presets: presetsKey(v) });
 const factory    = (v: Viewport) => ({ phone: DEFAULT_MOBILE_LAYOUT, tablet: DEFAULT_TABLET_LAYOUT, desktop: DEFAULT_LAYOUT })[v];
 /** Most columns each viewport can show. */
 export const MAX_COLUMNS: Record<Viewport, number> = { phone: 1, tablet: 2, desktop: 6 };
@@ -45,7 +47,9 @@ interface LayoutStore {
   // Draft edits (not persisted until save)
   setDragging:  (v: boolean) => void;
   setColumns:   (n: number) => void;
-  addModule:    (moduleId: string, toColumn?: number) => void;
+  setColumnFit: (col: number, fit: ColumnFit) => void;
+  reload:       () => void;     // re-read tabs and saved layouts from browser storage (after an import)
+  addModule:   (moduleId: string, toColumn?: number) => void;
   removeModule: (moduleId: string) => void;
   moveModule:   (moduleId: string, fromCol: number, fromIdx: number, toCol: number, toIdx: number) => void;
   reset:        () => void;     // draft = factory default
@@ -211,6 +215,22 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
       }
       return { layout: { ...s.layout, columnCount: count, columns: cols } };
     });
+  },
+
+  setColumnFit(col, fit) {
+    set(s => {
+      const cols = s.layout.columns.map(c => ({ ...c, slots: [...c.slots] }));
+      while (cols.length <= col) cols.push({ slots: [] });
+      cols[col] = { ...cols[col], fit };
+      return { layout: { ...s.layout, columns: cols } };
+    });
+  },
+
+  reload() {
+    const v = get().viewport;
+    const t = loadTabs(v);
+    const layout = t.tabs.find(x => x.id === t.active)!.layout;
+    set({ isLocked: true, isDragging: false, layout: clone(layout), saved: clone(layout), presets: loadPresets(v), tabs: t.tabs, activeTab: t.active });
   },
 
   addModule(moduleId, toColumn) {

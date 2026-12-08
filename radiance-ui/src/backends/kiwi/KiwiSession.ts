@@ -48,7 +48,7 @@ export interface KiwiDetails {
   name?: string; device?: string; location?: string; grid?: string; aslM?: string
   antenna?: string; gps?: string; owner?: string; adminEmail?: string
   audioRateHz?: number
-  version?: string; rxChans?: number; noPwdChans?: number; myChan?: number; inactivityMins?: number
+  version?: string; rxChans?: number; noPwdChans?: number; myChan?: number; inactivityMins?: number; ipLimitMins?: number
 }
 
 export interface KiwiConnectOptions {
@@ -60,6 +60,10 @@ export interface KiwiConnectOptions {
   password?: string
   ident?:    string
 }
+
+/** The receiver's AGC. decay is in ms; thresh in dB; gain applies when AGC is off. */
+export interface KiwiAgc { on: boolean; hang: boolean; thresh: number; slope: number; decay: number; gain: number }
+export const DEFAULT_AGC: KiwiAgc = { on: true, hang: false, thresh: -100, slope: 6, decay: 1000, gain: 50 }
 
 const WF_BINS = 1024
 export const KIWI_MAX_ZOOM = 14
@@ -82,6 +86,7 @@ export class KiwiSession {
   private tune: KiwiTune = { mod: 'am', freqKHz: 10000, lowCut: -4900, highCut: 4900 }
   private zoom = 0
   private cfKHz = 15000
+  private agc: KiwiAgc = { ...DEFAULT_AGC }
 
   private opts: KiwiConnectOptions
   private cb: KiwiCallbacks
@@ -95,7 +100,8 @@ export class KiwiSession {
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-  connect(initialTune: KiwiTune, zoom: number, cfKHz: number) {
+  connect(initialTune: KiwiTune, zoom: number, cfKHz: number, agc?: KiwiAgc) {
+    if (agc) this.agc = { ...agc }
     this.tune = initialTune
     this.zoom = zoom
     this.cfKHz = cfKHz
@@ -145,10 +151,11 @@ export class KiwiSession {
     if (this.wfReady) this.sendZoom()
   }
 
-  setAgc(on: boolean, manualGain = 50) {
-    this.send(this.snd, on
-      ? 'SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50'
-      : `SET agc=0 hang=0 thresh=-100 slope=6 decay=1000 manGain=${manualGain}`)
+  /** Receiver-side AGC. Remembered, so a reconnect (or the first connect) starts with the same settings. */
+  setAgc(p: Partial<KiwiAgc>) {
+    this.agc = { ...this.agc, ...p }
+    const a = this.agc
+    this.send(this.snd, `SET agc=${a.on ? 1 : 0} hang=${a.hang ? 1 : 0} thresh=${Math.round(a.thresh)} slope=${a.slope} decay=${a.decay} manGain=${Math.round(a.gain)}`)
   }
 
   spanKHz(zoom = this.zoom) { return this.info.maxFreqKHz / Math.pow(2, zoom) }
@@ -236,7 +243,7 @@ export class KiwiSession {
       this.send(this.snd, 'SET gen=0 mix=-1')
       this.send(this.snd, `SET ident_user=${encodeURIComponent(this.opts.ident ?? 'Radiance')}`)
       this.send(this.snd, 'SET compression=0')           // raw big-endian int16
-      this.setAgc(true)
+      this.setAgc({})
       this.sendTune()
       this.send(this.snd, 'SET keepalive')
       this.sndReady = true
@@ -276,6 +283,8 @@ export class KiwiSession {
         d.owner = str('owner_info'); d.adminEmail = str('admin_email')
         if (j.rx_asl !== undefined && j.rx_asl !== '') d.aslM = String(j.rx_asl)
         if (typeof j.inactivity_timeout_mins === 'number' && j.inactivity_timeout_mins > 0) d.inactivityMins = j.inactivity_timeout_mins
+        // Per-IP listening allowance over 24 hours; the receiver leaves it out or sets 0 when there is none.
+        if (typeof j.ip_limit_mins === 'number' && j.ip_limit_mins > 0) d.ipLimitMins = j.ip_limit_mins
       } catch { /* config not JSON — ignore */ }
     }
     for (const k of Object.keys(d) as (keyof KiwiDetails)[]) if (d[k] === undefined) delete d[k]

@@ -16,7 +16,8 @@ import type { PaletteName, WaterfallCallbacks, SpectrumStyle } from '../../lib/w
 import { tuneTo } from '../../lib/radio'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
-import { useSettings } from '../../store/settingsStore'
+import { useSettings, useModuleSetting } from '../../store/settingsStore'
+import { FX_ID } from '../../lib/audioFxBinding'
 import { KIWI_MAX_ZOOM } from '../../backends/kiwi/KiwiSession'
 import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { DEFAULT_NYQUIST, widthRange, stepWidth, edgesForWidth, toPresetMode } from '../../lib/bands'
@@ -28,9 +29,17 @@ const PALETTES = ['sdrclassic', 'inferno', 'viridis', 'plasma', 'grayscale'] as 
 
 const OVERLAY_KEYS = ['dbmScale', 'squelchThreshold'] as const
 
+const SIZES: [string, string][] = [['off', 'Off'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]
+type PartSize = 'off' | 'small' | 'medium' | 'large'
+const partSize = (v: unknown, fallback: PartSize = 'medium'): PartSize =>
+  v === 'off' || v === 'small' || v === 'medium' || v === 'large' ? v : fallback
+const SZ = { small: 'wf-sz-s', medium: 'wf-sz-m', large: 'wf-sz-l' } as const
+
 // Look of the display. Lives in the module's ⚙ menu and persists under the module id.
 const OPTIONS: ModuleOption[] = [
-  { key: 'traceStyle', label: 'Trace', type: 'choice', default: 'line',
+  { key: 'waterfallSize', label: 'Waterfall', type: 'choice', default: 'medium', choices: SIZES },
+  { key: 'spectrumSize', label: 'Spectrum', type: 'choice', default: 'medium', choices: SIZES },
+  { key: 'traceStyle', label: 'Trace', type: 'choice', default: 'bars',
     choices: [['line', 'Line'], ['filled', 'Filled'], ['bars', 'Bars']] },
   { key: 'peakHold', label: 'Peak hold', type: 'toggle', default: false },
   { key: 'palette', label: 'Waterfall colors', type: 'choice', default: 'sdrclassic',
@@ -96,7 +105,11 @@ export default function SpectrumWaterfall() {
   // Display config
   const mod = useSettings(s => s.modules.SpectrumWaterfall)
   const palette: PaletteName = (PALETTES as readonly unknown[]).includes(mod?.palette) ? mod!.palette as PaletteName : 'sdrclassic'
-  const specStyle: SpectrumStyle = mod?.traceStyle === 'filled' || mod?.traceStyle === 'bars' ? mod.traceStyle : 'line'
+  const specStyle: SpectrumStyle = mod?.traceStyle === 'filled' || mod?.traceStyle === 'line' ? mod.traceStyle : 'bars'
+  // Each half has its own size, or is off. The old single "Show" choice maps onto these until one is set.
+  const oldView = mod?.view
+  const specSize = partSize(mod?.spectrumSize, oldView === 'waterfall' ? 'off' : 'medium')
+  const wfSize   = partSize(mod?.waterfallSize, oldView === 'spectrum' ? 'off' : 'medium')
   const peakHold = mod?.peakHold === true
   const staleRows: Waterfall.StaleRows = mod?.staleRows === 'keep' || mod?.staleRows === 'clear' ? mod.staleRows : 'dim'
   const overlayList = OVERLAY_KEYS.filter(k => mod?.[k] === true)
@@ -117,6 +130,15 @@ export default function SpectrumWaterfall() {
   const [zoomEnd,   setZoomEndLocal]   = useState(1)
   const localViewRef = useRef<[number, number]>([0, 1])
   localViewRef.current = [zoomStart, zoomEnd]
+
+  // The notch (shared with the Signal module through settings) is placed by clicking the display.
+  const [notchHz, setNotchHz] = useModuleSetting<number | null>(FX_ID, 'notchHz', null)
+  const [notchArmed, setNotchArmed] = useState(false)
+  const notchArmedRef = useRef(false)
+  notchArmedRef.current = notchArmed
+  const placeNotch = useRef<(hz: number) => void>(() => {})
+  placeNotch.current = hz => { setNotchHz(Math.round(hz)); setNotchArmed(false) }
+  useEffect(() => { if (initialized.current) Waterfall.setNotch(specId.current, notchHz) }, [notchHz])
 
   // Hover — driven by waterfall, used for ruler label only
   const [hoverHz,  setHoverHz]  = useState(0)
@@ -154,6 +176,7 @@ export default function SpectrumWaterfall() {
 
   useEffect(() => {
     callbacksRef.current.OnWaterfallClick = async (clickedHz: number) => {
+      if (notchArmedRef.current) { placeNotch.current(clickedHz); return }   // this click places the notch, not a tune
       if (activeDemod) {
         // Move the active demod to the clicked frequency, keeping its mode/filter.
         // updateDemod handles out-of-span by retuning the hardware if needed.
@@ -219,6 +242,7 @@ export default function SpectrumWaterfall() {
     initialized.current = true
     Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold)
     Waterfall.setStaleRows(specId.current, staleRows)
+    Waterfall.setNotch(specId.current, notchHz)
 
     // Waterfall lines bypass React state — pushed straight to canvas
     const unsubWaterfall = subscribeWaterfall((line: WaterfallLine) => {
@@ -361,14 +385,14 @@ export default function SpectrumWaterfall() {
   return (
     <RackModule
       moduleId="SpectrumWaterfall"
-      title="Spectrum / Waterfall"
+      title="Waterfall"
       titleStyle="steelstamped"
       isDisplay
       condensed
       options={OPTIONS}
       meta={
         <>
-          <span>{fmtSpanHz(hardware.sampleRateHz)} SPAN</span>
+          {/* Most useful first: on a narrow header the later ones drop off rather than wrap */}
           {zoomed && (
             <span style={{ color: 'var(--accent)' }}>
               ZOOM {zoomedSpan >= 1e6
@@ -376,6 +400,7 @@ export default function SpectrumWaterfall() {
                 : `${(zoomedSpan / 1e3).toFixed(0)}k`}
             </span>
           )}
+          <span>{fmtSpanHz(hardware.sampleRateHz)} SPAN</span>
           <span>{minDbm} / {maxDbm} dBm</span>
         </>
       }
@@ -383,12 +408,13 @@ export default function SpectrumWaterfall() {
       {backend === 'kiwi' && !cond && <BandStrip />}
 
       {/* Spectrum canvas */}
-      <div style={{ position: 'relative', height: backend === 'kiwi' ? 150 : 110, flexShrink: 0 }}>
+      <div className={`wf-spec ${SZ[specSize === 'off' ? 'medium' : specSize]}${backend !== 'kiwi' ? ' wf-spec--rf' : ''}`}
+           style={specSize === 'off' ? { display: 'none' } : undefined}>
         <canvas ref={specRef} className="display-canvas" style={{ width: '100%', height: '100%' }} />
       </div>
 
       {/* Frequency ruler */}
-      <div ref={rulerRef} className="freq-ruler" style={{ position: 'relative', userSelect: 'none' }}>
+      <div ref={rulerRef} className="freq-ruler" style={{ position: 'relative', userSelect: 'none', ...(specSize === 'off' && wfSize === 'off' ? { display: 'none' } : {}) }}>
         {ticks.map((t, i) => (
           <span key={i} className="ruler-tick-label" style={{ left: `${t.pct.toFixed(2)}%` }}>
             {t.label}
@@ -406,7 +432,8 @@ export default function SpectrumWaterfall() {
       </div>
 
       {/* Waterfall canvas */}
-      <div className={backend === 'kiwi' ? 'scope-wrap wf-kiwi' : 'scope-wrap'} style={{ position: 'relative' }}>
+      <div className={`${backend === 'kiwi' ? 'scope-wrap wf-kiwi' : 'scope-wrap'} ${SZ[wfSize === 'off' ? 'medium' : wfSize]}`}
+           style={{ position: 'relative', ...(wfSize === 'off' ? { display: 'none' } : {}) }}>
         <canvas ref={wfRef} style={{ width: '100%', height: '100%' }} />
       </div>
 
@@ -423,8 +450,8 @@ export default function SpectrumWaterfall() {
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
               Zoom {kiwiZoom}
             </span>
-            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }} onClick={() => zoomStep(-1)} title="Zoom out">−</button>
-            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }} onClick={() => zoomStep(+1)} title="Zoom in. Past the receiver's deepest zoom this magnifies what it sent">+</button>
+            <button className="wf-step" onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">−</button>
+            <button className="wf-step" onClick={() => zoomStep(+1)} title="Zoom in. Past the receiver's deepest zoom this magnifies what it sent" aria-label="Zoom in">+</button>
           </div>
         )}
 
@@ -434,10 +461,20 @@ export default function SpectrumWaterfall() {
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
               BW {fmtWidth(width)}
             </span>
-            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }}
-                    disabled={width <= wMin} onClick={() => changeWidth(-1)} title="Narrower filter">−</button>
-            <button style={{ ...btnBase, border: '1px solid var(--border)', color: 'var(--text-dim)', background: '#0a0d0f' }}
-                    disabled={width >= wMax} onClick={() => changeWidth(+1)} title="Wider filter">+</button>
+            <button className="wf-step" disabled={width <= wMin} onClick={() => changeWidth(-1)} title="Narrower filter" aria-label="Narrower filter">−</button>
+            <button className="wf-step" disabled={width >= wMax} onClick={() => changeWidth(+1)} title="Wider filter" aria-label="Wider filter">+</button>
+          </div>
+        )}
+
+        {/* Notch (web receivers). The other clean-up switches live in the Signal module. */}
+        {backend === 'kiwi' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button aria-pressed={notchArmed || notchHz !== null}
+                    title={notchHz !== null ? 'Remove the notch' : notchArmed ? 'Click the spectrum where the tone is. Click here to cancel' : 'Notch out a tone: click this, then click the spectrum on it'}
+                    onClick={() => { if (notchHz !== null) setNotchHz(null); else setNotchArmed(a => !a) }}
+                    style={{ ...btnBase, border: `1px solid ${notchArmed || notchHz !== null ? '#a04040' : 'var(--border)'}`, color: notchArmed || notchHz !== null ? '#ff8a8a' : 'var(--text-dim)', background: notchArmed ? '#241010' : '#0a0d0f' }}>
+              {notchHz !== null ? 'Notch ✕' : notchArmed ? 'Click tone…' : 'Notch'}
+            </button>
           </div>
         )}
 
@@ -483,7 +520,7 @@ export default function SpectrumWaterfall() {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function buildTicks(
+export function buildTicks(
   hwCenterHz:   number,
   sampleRateHz: number,
   zoomStart:    number,

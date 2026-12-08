@@ -194,8 +194,13 @@ export interface SlotEntry {
   rowSpan:  number;
 }
 
+/** Scroll: the column is as tall as its modules and scrolls. Fixed: the column fits the screen and its
+ *  display modules (waterfall, scope) share whatever height is left. */
+export type ColumnFit = 'scroll' | 'fixed';
+
 export interface RackColumn {
   slots: SlotEntry[];
+  fit?:  ColumnFit;
 }
 
 /** How much of a module is shown. Minimized keeps only the title bar; condensed keeps the essentials. */
@@ -269,10 +274,12 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'KiwiReceiver',       displayName: 'Radio',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
   { id: 'RadioControl',       displayName: 'Radio Control',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
   { id: 'KiwiTuner',          displayName: 'Tuner',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune', 'serverZoom'] },
+  { id: 'TuneHistory',        displayName: 'History',            role: 'Controls',  affects: ['tuning'],           requires: [] },
   { id: 'VfoPanel',           displayName: 'VFO — A',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
   { id: 'DemodPanel',         displayName: 'Demod',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
   { id: 'MemoryPanel',        displayName: 'Memory',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
-  { id: 'SpectrumWaterfall',  displayName: 'Spectrum/Waterfall', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
+  { id: 'SpectrumWaterfall',  displayName: 'Waterfall', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
+  { id: 'MiniWaterfall',      displayName: 'Mini waterfall',     role: 'Displays',  affects: ['tuning'],           requires: [] },
   { id: 'Waveform',           displayName: 'Waveform',           role: 'Displays',  affects: [],                   requires: [] },
   { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: ['remoteAgc'] },
   { id: 'DecodersPanel',      displayName: 'Decoders',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },

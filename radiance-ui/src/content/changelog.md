@@ -1,0 +1,77 @@
+## v0.4.0 · December 7, 2026
+
+### Phones and tablets
+- Works better as a home-screen app, with updates picked up and nothing hidden behind the notch or edges.
+- Buttons are bigger and easier to tap.
+- You can drag a module around by its title bar.
+- Scrolling past the waterfall no longer pans or retunes it by accident, and taps only tune when they're quick and still.
+
+### Waterfall
+- "Spectrum / Waterfall" is now just "Waterfall".
+- The spectrum and the waterfall each get their own size: off, small, medium or large.
+- The spectrum now starts out as bars.
+- The zoom and bandwidth buttons are bigger.
+- The NR, NB and AN buttons are gone from the waterfall bar.
+- New **Mini Waterfall**, a slim strip you can add to any tab (it's on the Propagation tab to start).
+
+### Audio
+- Adjust AGC speed and threshold.
+- Noise reduction, noise blanker and automatic or manual notch now work on the audio you hear.
+
+### History and undo
+- New **History** module lists where you've tuned so you can jump back.
+- **Ctrl+Z** undoes a tuning change, and **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
+- Band buttons remember the last frequency you used in each band.
+
+### Radio
+- The daily limit per IP address now shows on the radio display and in the receiver details.
+- Switching between Local and Web only changes what you're looking at, so it no longer disconnects the web receiver.
+
+### Look and feel
+- The title plate and the title bar are separate settings. The defaults are black anodised plates on a slate bar.
+- Sliders, switches and option buttons look and work the same everywhere.
+- Each module's ⚙ menu always fits on screen.
+- Header text stays on one line, and the status word drops off first when the top bar gets crowded.
+
+### About and what's new
+- New **About Radiance** and **What's new** pages in Settings, with the story behind the app and a list of changes in every version.
+
+### Settings and layout
+- One Backup / Restore file holds your settings, memories, layouts and receivers, and old backup files still work.
+- Each column can scroll or fit to the screen.
+- Add and Remove in the layout editor update right away.
+
+## v0.3.0 · December 6, 2026
+
+- **Tabs.** Keep several setups side by side, each with its own module sizes. New tabs start from a template: Listen, Digital, Propagation or Blank.
+- Filter widths step in smaller, more useful amounts, and the bandwidth control is narrower.
+- Zoom now works on the local radio too.
+- New "keep screen on" setting so the display doesn't go to sleep while you listen.
+- Dropdown options in module menus are easier to read.
+- Text on the controls can't be selected by accident any more.
+
+## v0.2.0 · December 4, 2026
+
+Rebuilt around **KiwiSDR** web receivers, so you can listen from all over the world with nothing plugged in.
+
+- Connect to KiwiSDR receivers around the world. A catalog lists them, hides ones that are down, private or full, and sorts by signal or free slots.
+- A Receiver details panel shows what a receiver is and how busy it is.
+- Decode **FT8**, **CW** (Morse), **RTTY** and **PSK31** text, and pictures from **SSTV** and **weather fax**.
+- Click any callsign in the decodes to look it up. It shows the country, zones, distance and, for US stations, the license.
+- **Propagation** shows solar and band conditions, day and night at the receiver, and which bands look good.
+- **Memories** save a frequency, either for any receiver or for one particular receiver (with its zoom).
+- Rearrange the screen in the **layout editor**, with saved layouts and one-column phone and two-column tablet versions.
+- Every module has a ⚙ menu with size and options, and can fold down small.
+- Settings for text size, smallest text and brightness.
+- A smoother, faster waterfall with several trace styles, plus sharper rows on high-density screens.
+- Tune with the arrow keys, and set bandwidth wider.
+
+## v0.1.0 · May 24, 2026
+
+The first version, built around a radio plugged into this computer (an SDRplay RSPdx).
+
+- A waterfall and spectrum of the band, with a tuning display.
+- Listen in AM, FM, SSB and CW.
+- Two VFOs, so you can listen to two frequencies.
+- Memory channels.
+- Remote access, so it can be used from another browser.

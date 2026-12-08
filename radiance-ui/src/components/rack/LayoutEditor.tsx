@@ -14,8 +14,8 @@ const sectionHead = {
  *  Moving a module happens on the module itself, by its drag handle. */
 export default function LayoutEditor() {
   const {
-    layout, saved, presets, isPlaced, viewport,
-    setColumns, addModule, removeModule, reset,
+    layout, saved, presets, viewport,
+    setColumns, setColumnFit, addModule, removeModule, reset,
     save, cancel, savePreset, applyPreset, deletePreset,
     tabs, activeTab, renameTab, deleteTab,
   } = useLayoutStore()
@@ -23,6 +23,10 @@ export default function LayoutEditor() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState('')
   const [confirming, setConfirming] = useState(false)
+
+  // Derived from `layout` itself: calling the store's isPlaced() here hid the dependency from the
+  // React Compiler, which then kept showing the old Add / Remove state.
+  const placedIds = new Set(layout.columns.flatMap(c => c.slots.map(sl => sl.moduleId)))
 
   const dirty = JSON.stringify(layout) !== JSON.stringify(saved)
   const presetNames = Object.keys(presets).sort()
@@ -78,13 +82,32 @@ export default function LayoutEditor() {
                   title="Replace the draft with the factory layout">Factory</button>
         </div>
 
+        {/* Per-column behavior: scroll (as tall as its modules) or fixed (fits the screen) */}
+        <div style={sectionHead}>Column height</div>
+        <div className="le-col">
+          {Array.from({ length: layout.columnCount }, (_, ci) => {
+            const fit = layout.columns[ci]?.fit === 'fixed' ? 'fixed' : 'scroll'
+            return (
+              <div key={ci} className="le-item">
+                <span className="le-name">{layout.columnCount > 1 ? `Column ${ci + 1}` : 'This column'}</span>
+                <div className="st-seg">
+                  <button className={`rack-tool-btn ${fit === 'scroll' ? 'active' : ''}`} onClick={() => setColumnFit(ci, 'scroll')}
+                          title="The column is as tall as its modules and scrolls">Scroll</button>
+                  <button className={`rack-tool-btn ${fit === 'fixed' ? 'active' : ''}`} onClick={() => setColumnFit(ci, 'fixed')}
+                          title="The column fits the screen; the waterfall and scope share the space left">Fit screen</button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
         {/* Modules */}
         {MODULE_ROLES.map(role => (
           <div key={role}>
             <div style={sectionHead}>{role}</div>
             <div className="le-col">
               {MODULE_REGISTRY.filter(m => m.role === role).map(m => {
-                const placed = isPlaced(m.id)
+                const placed = placedIds.has(m.id)
                 return (
                   <button key={m.id} className={`le-module ${placed ? 'placed' : ''}`}
                           aria-pressed={placed} onClick={() => placed ? removeModule(m.id) : addModule(m.id)}>

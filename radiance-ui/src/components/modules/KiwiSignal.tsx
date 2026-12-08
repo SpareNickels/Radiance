@@ -3,6 +3,9 @@ import { useReceiverStore } from '../../store/receiverStore'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
+import { useModuleSetting } from '../../store/settingsStore'
+import { FX_ID, type AgcMode } from '../../lib/audioFxBinding'
+import { Slider, Segmented, ToggleSlider, Toggle, ControlRow } from '../ui/Controls'
 
 // S-meter (HF convention: S9 = -73 dBm, 6 dB per S-unit, then dB over S9) + AGC.
 
@@ -19,14 +22,22 @@ function sLabel(dbm: number): string {
 export default function KiwiSignal() {
   const live       = useReceiverStore(s => s.backend === 'kiwi' && s.state.demods.length > 0)
   const subscribe  = useReceiverStore(s => s.subscribeMetrics)
-  const setAgc     = useReceiverStore(s => s.kiwiSetAgc)
 
   const [dbm, setDbm] = useState(FLOOR)
   const [snr, setSnr] = useState(0)
   const peak = useRef(FLOOR)
   const [peakDbm, setPeakDbm] = useState(FLOOR)
-  const [agc, setAgcOn] = useState(true)
-  const [gain, setGain] = useState(50)
+
+  // Listening options persist as settings; lib/audioFxBinding applies them to the receiver and the audio.
+  const [agcMode, setAgcMode] = useModuleSetting<AgcMode>(FX_ID, 'agcMode', 'med')
+  const [thresh, setThresh]   = useModuleSetting(FX_ID, 'agcThresh', -100)
+  const [gain, setGain]       = useModuleSetting(FX_ID, 'agcGain', 50)
+  const [nr, setNr] = useModuleSetting(FX_ID, 'nr', false)
+  const [nb, setNb] = useModuleSetting(FX_ID, 'nb', false)
+  const [autoNotch, setAutoNotch] = useModuleSetting(FX_ID, 'autoNotch', false)
+  const [nrLevel, setNrLevel] = useModuleSetting(FX_ID, 'nrLevel', 0.6)
+  const [nbLevel, setNbLevel] = useModuleSetting(FX_ID, 'nbLevel', 0.5)
+  const [notchHz, setNotchHz] = useModuleSetting<number | null>(FX_ID, 'notchHz', null)
 
   useEffect(() => subscribe(m => {
     setDbm(m.signalDbm); setSnr(m.snrDb)
@@ -71,22 +82,28 @@ export default function KiwiSignal() {
         ))}
       </div>
 
-      {/* AGC */}
       {!cond && <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-        <div className="ctrl-row">
-          <span className="ctrl-label">AGC</span>
-          <label className="toggle">
-            <input type="checkbox" checked={agc} disabled={!live}
-                   onChange={e => { setAgcOn(e.target.checked); setAgc(e.target.checked, gain) }} />
-            <span className="toggle-track" />
-          </label>
-        </div>
-        <div className="ctrl-row" style={{ opacity: agc ? 0.4 : 1 }}>
-          <span className="ctrl-label">Manual gain</span>
-          <input type="range" min={0} max={120} value={gain} disabled={!live || agc} style={{ flex: 1, margin: '0 8px' }}
-                 onChange={e => { const g = +e.target.value; setGain(g); setAgc(false, g) }} />
-          <span className="ctrl-value">{gain}</span>
-        </div>
+        {/* AGC is done by the receiver, so it also shapes what decoders hear */}
+        <Segmented label="AGC" value={agcMode} disabled={!live} onChange={setAgcMode}
+                   options={[['off', 'Off'], ['slow', 'Slow'], ['med', 'Med'], ['fast', 'Fast']] as [AgcMode, string][]} />
+        {agcMode !== 'off' ? (
+          <Slider label="Threshold" hint="Signals weaker than this are not turned up" value={thresh} min={-130} max={0} step={1}
+                  defaultValue={-100} disabled={!live} format={v => `${v} dB`} onChange={setThresh} />
+        ) : (
+          <Slider label="Manual gain" value={gain} min={0} max={120} step={1} defaultValue={50} disabled={!live} onChange={setGain} />
+        )}
+
+        {/* Clean-up of the audio you hear; decoders still get the untouched signal */}
+        <div style={{ height: 6 }} />
+        <ToggleSlider label="Noise reduction" checked={nr} onToggle={setNr} value={nrLevel} min={0} max={1} step={0.05}
+                      defaultValue={0.6} format={v => `${Math.round(v * 100)}%`} onChange={setNrLevel} />
+        <ToggleSlider label="Noise blanker" checked={nb} onToggle={setNb} value={nbLevel} min={0} max={1} step={0.05}
+                      defaultValue={0.5} format={v => `${Math.round(v * 100)}%`} onChange={setNbLevel} />
+        <Toggle label="Auto notch" hint="Removes steady tones and heterodynes on its own" checked={autoNotch} onChange={setAutoNotch} />
+        <ControlRow label="Notch" hint="Set with the Notch button under the waterfall">
+          <span className="ctl-value" style={{ flex: 1, textAlign: 'left' }}>{notchHz === null ? 'none' : `${(notchHz / 1e6).toFixed(4)} MHz`}</span>
+          <button className="rack-tool-btn" disabled={notchHz === null} onClick={() => setNotchHz(null)}>Clear</button>
+        </ControlRow>
       </div>}
     </RackModule>
   )

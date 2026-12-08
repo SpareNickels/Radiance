@@ -7,7 +7,16 @@ import { create } from 'zustand'
 // Persistence goes through an adapter so localStorage can later be swapped for (or backed by) a
 // server API for cross-device sync without touching any caller.
 
+/** Material of the title plate on each module. 'flat' is the original dark label. */
+export type PlateStyle = 'flat' | 'steel' | 'aluminum' | 'gunmetal' | 'black'
+export const PLATES: PlateStyle[] = ['flat', 'steel', 'aluminum', 'gunmetal', 'black']
+/** Color of the title bar the plate sits on (and the rack rails). */
+export type BarColor = 'original' | 'slate' | 'graphite' | 'black' | 'navy' | 'teal' | 'steel'
+export const BAR_COLORS: BarColor[] = ['original', 'slate', 'graphite', 'black', 'navy', 'teal', 'steel']
+
 export interface GlobalSettings {
+  plate: PlateStyle
+  bar: BarColor
   /** Multiplier applied to every UI font size. */
   textScale: number
   /** No text is ever drawn smaller than this many CSS px. */
@@ -19,6 +28,8 @@ export interface GlobalSettings {
 }
 
 export const GLOBAL_DEFAULTS: GlobalSettings = {
+  plate: 'black',
+  bar: 'slate',
   textScale: 1.15,
   minTextPx: 11,
   textBrightness: 0.35,
@@ -131,6 +142,8 @@ function lerpColor(a: string, b: string, t: number) {
 }
 
 export function applyGlobalSettings(g: GlobalSettings, root: HTMLElement = document.documentElement) {
+  root.dataset.plate = PLATES.includes(g.plate) ? g.plate : 'flat'
+  root.dataset.bar = BAR_COLORS.includes(g.bar) ? g.bar : 'original'
   root.style.setProperty('--ts', String(g.textScale))
   root.style.setProperty('--fs-floor', `${g.minTextPx}px`)
   for (const [name, [from, to]] of Object.entries(TEXT_RAMP)) {

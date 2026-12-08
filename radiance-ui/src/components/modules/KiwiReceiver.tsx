@@ -10,7 +10,9 @@ import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
-import { useLocalAvailable, useSourceChoice } from '../../backends/capabilities'
+import { useLocalAvailable, useSourceChoice, type SourceChoice } from '../../backends/capabilities'
+import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { fmtMins } from '../../lib/duration'
 import LocalRadio from './LocalRadio'
 import { useModuleSetting } from '../../store/settingsStore'
 
@@ -172,6 +174,14 @@ export default function KiwiReceiver() {
   const { size } = useModuleSize('KiwiReceiver')
   const { choice, setChoice } = useSourceChoice()
   const localAvailable = useLocalAvailable()
+  // Which panel is showing. Looking at the other side must not disconnect you, so this is separate from
+  // the radio that is actually in use (`choice`).
+  const [looking, setLooking] = useState<SourceChoice | null>(null)
+  const shown: SourceChoice = looking ?? choice
+  const pick = (c: SourceChoice) => { setLooking(c); setChoice(c) }
+  const webOn = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
+  const localOn = !webOn && status === 'Receiving'
+  const limits = useKiwiDetails(s => s.details)
   const [showDetails] = useModuleSetting('KiwiReceiver', 'details', true)
 
   return (
@@ -185,14 +195,16 @@ export default function KiwiReceiver() {
     >
       {/* Which kind of radio: the one attached to this computer, or a web SDR. */}
       <div style={{ display: 'flex', gap: 2, padding: 2, marginBottom: 8, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
-        <button style={tabBtn(choice === 'local')} onClick={() => setChoice('local')}
-                title={localAvailable ? 'The radio attached to the machine running Radiance' : 'No local radio detected: open to see why'}>
-          LOCAL{localAvailable ? '' : ' ·  none'}
+        <button style={tabBtn(shown === 'local')} onClick={() => pick('local')}
+                title={localAvailable ? 'The radio attached to the machine running Radiance. Looking at it does not disconnect a web receiver' : 'No local radio detected: open to see why'}>
+          {localOn && <span className="src-dot" />}LOCAL{localAvailable ? '' : ' ·  none'}
         </button>
-        <button style={tabBtn(choice === 'web')} onClick={() => setChoice('web')} title="A KiwiSDR on the internet">WEB</button>
+        <button style={tabBtn(shown === 'web')} onClick={() => pick('web')} title="A KiwiSDR on the internet">
+          {webOn && <span className="src-dot" />}WEB
+        </button>
       </div>
 
-      {choice === 'local' ? <LocalRadio /> : <>
+      {shown === 'local' ? <LocalRadio /> : <>
       <VfdScreen
         palette="amber"
         header={<span>{live ? (kiwiHost ?? '') : 'NO RECEIVER'}</span>}
@@ -201,6 +213,13 @@ export default function KiwiReceiver() {
           <span>{backend === 'kiwi' ? status.toUpperCase() : 'IDLE'}</span>
           <span>{live ? `SPAN ${fmtSpan(spanHz / 1000)}` : '—'}</span>
         </div>
+        {live && (limits.ipLimitMins || limits.inactivityMins) && (
+          <div className="vfd-text-secondary" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}
+               title="Set by the receiver's owner. The daily limit is per IP address; the idle limit disconnects you after that long without activity">
+            <span>{limits.ipLimitMins ? `DAILY LIMIT ${fmtMins(limits.ipLimitMins).toUpperCase()}` : ''}</span>
+            <span>{limits.inactivityMins ? `IDLE ${fmtMins(limits.inactivityMins).toUpperCase()}` : ''}</span>
+          </div>
+        )}
         {kiwiError && <div className="vfd-text-dim">{kiwiError}</div>}
       </VfdScreen>
 
