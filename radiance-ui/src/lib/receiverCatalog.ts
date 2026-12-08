@@ -2,16 +2,41 @@
 //   • favorites — hand-edited public/receivers.config.json, plus ones starred in the UI
 //   • catalog    — public/catalog/kiwisdr.json, a snapshot made by `npm run catalog`
 
+import { distanceBearing } from './callsign'
+
+export type ReceiverKind = 'kiwi' | 'openwebrx'
+export const kindOf = (r: Pick<ReceiverRef, 'kind'>): ReceiverKind => r.kind ?? 'kiwi'
+export const KIND_LABEL: Record<ReceiverKind, string> = { kiwi: 'KiwiSDR', openwebrx: 'OpenWebRX' }
+
 export interface ReceiverRef {
   name:    string
   host:    string
   port:    number
   secure:  boolean
+  /** KiwiSDR unless it says otherwise. */
+  kind?:   ReceiverKind
   place?:  string
   notes?:  string
   version?: string | null
   lat?:    number | null
   lon?:    number | null
+  /** Worked out by the server from the coordinates. */
+  continent?: string | null
+  country?:   string | null
+  cc?:        string | null
+  region?:    string | null
+}
+
+const SHORT_COUNTRY: Record<string, string> = {
+  'United States of America': 'United States', 'Russia': 'Russia', 'Czechia': 'Czechia',
+}
+export const countryOf = (r: Pick<ReceiverRef, 'country'>) => r.country ? SHORT_COUNTRY[r.country] ?? r.country : ''
+
+/** "Oregon, United States", or whatever we know. Empty when the receiver has no coordinates. */
+export function locationOf(r: ReceiverRef): string {
+  const c = countryOf(r)
+  if (r.region && c && r.region !== c) return `${r.region}, ${c}`
+  return c || r.region || ''
 }
 
 const FAVS_KEY = 'radiance.kiwi.favs'
@@ -74,6 +99,8 @@ export interface Health {
   sw?: string
   gps?: boolean
   err?: string
+  profiles?: { name: string; lo: number; hi: number }[]   // OpenWebRX: each band setup by the name its websocket uses
+  bands?: [number, number][]   // Hz ranges it can be tuned to: a Kiwi's one range, or an OpenWebRX's band setups
 }
 export interface HealthReport { checked: string; receivers: Record<string, Health> }
 
@@ -83,6 +110,10 @@ export async function fetchHealth(): Promise<HealthReport | null> {
     return res.ok ? await res.json() : null
   } catch { return null }
 }
+
+let healthPromise: Promise<HealthReport | null> | null = null
+/** Fetched once per page; for lookups that do not need it fresh (a receiver's band ranges). */
+export function getHealth(): Promise<HealthReport | null> { return healthPromise ??= fetchHealth() }
 
 export type Availability = 'ok' | 'full' | 'private' | 'down' | 'unknown'
 
@@ -94,27 +125,48 @@ export function availability(h?: Health): Availability {
   return 'ok'
 }
 
-export type CatalogSort = 'best' | 'free' | 'name'
+export type CatalogSort = 'best' | 'free' | 'near' | 'name' | 'place'
 
-export function sortCatalog(list: ReceiverRef[], health: Record<string, Health> | undefined, by: CatalogSort): ReceiverRef[] {
+/** Where the person browsing is, for sorting by distance. Null until they allow it. */
+export interface Origin { lat: number; lon: number }
+
+export const distanceFrom = (o: Origin | null, r: ReceiverRef): number | null =>
+  o && typeof r.lat === 'number' && typeof r.lon === 'number' ? distanceBearing(o.lat, o.lon, r.lat, r.lon).km : null
+
+export function freeSlots(h?: Health): number | null {
+  return h?.max !== undefined && h.users !== undefined ? h.max - h.users : null
+}
+
+export function sortCatalog(list: ReceiverRef[], health: Record<string, Health> | undefined, by: CatalogSort, origin: Origin | null = null): ReceiverRef[] {
   const h = (r: ReceiverRef) => health?.[refKey(r)]
-  const free = (r: ReceiverRef) => { const x = h(r); return x?.max !== undefined && x.users !== undefined ? x.max - x.users : -1 }
+  const free = (r: ReceiverRef) => freeSlots(h(r)) ?? -1
   const rank = (r: ReceiverRef) => ({ ok: 0, unknown: 1, private: 2, full: 3, down: 4 })[availability(h(r))]
   const cmp: Record<CatalogSort, (a: ReceiverRef, b: ReceiverRef) => number> = {
     best: (a, b) => (h(b)?.snr ?? -1) - (h(a)?.snr ?? -1),
     free: (a, b) => free(b) - free(a),
+    near: (a, b) => (distanceFrom(origin, a) ?? Infinity) - (distanceFrom(origin, b) ?? Infinity),
     name: (a, b) => a.name.localeCompare(b.name),
+    place: (a, b) => countryOf(a).localeCompare(countryOf(b)) || (a.region ?? '').localeCompare(b.region ?? '') || a.name.localeCompare(b.name),
   }
   return [...list].sort((a, b) => rank(a) - rank(b) || cmp[by](a, b))
 }
 
 /** Case-insensitive AND match of every word against name, place and host. */
-export function searchCatalog(list: ReceiverRef[], query: string, onlySecure: boolean): ReceiverRef[] {
+export function searchCatalog(list: ReceiverRef[], query: string): ReceiverRef[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return list
   return list.filter(r => {
-    if (onlySecure && !r.secure) return false
-    if (words.length === 0) return true
-    const hay = `${r.name} ${r.place ?? ''} ${r.host}`.toLowerCase()
+    const hay = `${r.name} ${r.place ?? ''} ${r.host} ${r.region ?? ''} ${r.country ?? ''} ${r.continent ?? ''}`.toLowerCase()
     return words.every(w => hay.includes(w))
   })
+}
+
+/** "135.6–138.4 MHz", or "117–131 MHz · 6 bands"; nothing for an ordinary 0–30 MHz Kiwi. */
+export function rangeLabel(h?: Health): string | null {
+  const b = h?.bands
+  if (!b?.length) return null
+  const lo = Math.min(...b.map(x => x[0])), hi = Math.max(...b.map(x => x[1]))
+  if (b.length === 1 && lo <= 100_000 && hi >= 29_000_000 && hi <= 33_000_000) return null
+  const mhz = (v: number) => String(+(v / 1e6).toFixed(v < 10e6 ? 2 : 1))
+  return `${mhz(lo)}–${mhz(hi)} MHz${b.length > 1 ? ` · ${b.length} bands` : ''}`
 }

@@ -2,7 +2,7 @@
 // waterfall, which snaps its hover cursor and clicks to it. Whichever panel owns the
 // step buttons calls setSharedStep(); the waterfall subscribes.
 
-export let sharedStepHz = 25_000
+export let sharedStepHz = 100
 const listeners = new Set<(hz: number) => void>()
 
 export function subscribeStep(fn: (hz: number) => void): () => void {

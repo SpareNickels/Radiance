@@ -18,6 +18,18 @@ I live in Brooklyn, NY and he lives in East Texas. There are many miles between,
 - **Settings** has text size, the look of the title plates, and Backup, which saves everything to a file.
 - **Ctrl+Z** undoes a tuning change, and **History** lists where you've been.
 
+## How it works
+
+Radiance is three things working together.
+
+- **Your browser** is the radio you hold. It draws the waterfall, plays the audio, cleans it up and decodes what it hears (FT8, Morse, RTTY, PSK31, pictures). Your settings, memories and favorites stay in the browser.
+- **The receiver** out on the internet owns the antenna. It does the real radio work: it tunes, turns the signal into sound, and sends a moving picture of the spectrum. Many people can share one receiver.
+- **The Radiance server** is a helper. It keeps the list of receivers up to date (where each one is, whether it's up, how busy), lets a secure page reach receivers that only offer a plain connection, and runs a radio plugged into the same machine.
+
+When you pick a receiver, your browser connects to it and tunes it. Sound and spectrum flow back and the app does the rest. KiwiSDR and OpenWebRX receivers speak different languages, but the app hides the difference.
+
+The diagrams are in the project's `docs/architecture.md`.
+
 ## What's new
 
 Every version is listed under *What's new*, newest first.

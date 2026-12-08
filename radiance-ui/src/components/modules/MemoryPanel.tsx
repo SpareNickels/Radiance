@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { useReceiverStore, selectActiveDemod } from '../../store/receiverStore'
 import { useMemories, memoriesFor, useRadioKey, type Memory } from '../../store/memoryStore'
 import { bandAt } from '../../lib/bands'
@@ -36,6 +37,7 @@ export default function MemoryPanel() {
   const viewHz    = useReceiverStore(s => s.state.view.viewCenterHz)
   const setView   = useReceiverStore(s => s.kiwiSetView)
   const radio     = useRadioKey()
+  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)   // OpenWebRX: no zoom to remember; recalling switches band instead
 
   const [scopeSel, setScopeSel] = useSetScope()
   // A radio-scope list only exists while connected to that radio.
@@ -53,7 +55,7 @@ export default function MemoryPanel() {
   async function recall(m: Memory) {
     if (!live) return
     await tuneTo({ hz: m.hz, mode: m.mode, lowHz: m.lowHz, highHz: m.highHz })
-    if (backend === 'kiwi' && m.zoom !== undefined) setView(m.zoom, m.viewHz ?? m.hz)
+    if (backend === 'kiwi' && !fixedSlice && m.zoom !== undefined) setView(m.zoom, m.viewHz ?? m.hz)
   }
 
   function save() {
@@ -63,7 +65,7 @@ export default function MemoryPanel() {
       label: label.trim() || (band ? `${band.name} ${fmtMHz(demod.frequencyHz)}` : `${fmtMHz(demod.frequencyHz)} MHz`),
       hz: demod.frequencyHz, mode: demod.mode, lowHz: demod.filterLowHz, highHz: demod.filterHighHz,
       note: note.trim() || undefined,
-      ...(scope === 'radio' && backend === 'kiwi' ? { zoom, viewHz } : {}),
+      ...(scope === 'radio' && backend === 'kiwi' && !fixedSlice ? { zoom, viewHz } : {}),
     }
     store.add(key, m, scope === 'radio' ? kiwiHost ?? undefined : undefined)
     setLabel(''); setNote('')

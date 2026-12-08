@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLayoutStore } from './store/layoutStore'
-import { useReceiverStore, selectStatus } from './store/receiverStore'
+import { useReceiverStore } from './store/receiverStore'
 import RackFrame from './components/rack/RackFrame'
 import { useViewport } from './lib/useIsMobile'
 import TabBar from './components/rack/TabBar'
@@ -20,7 +20,6 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   // Phone, tablet and desktop each keep their own layout; follow the viewport.
   useEffect(() => { setViewport(viewport) }, [viewport, setViewport])
-  const status = useReceiverStore(selectStatus)
   // Only name a radio we have confirmed: the connected web receiver, or the local device that is in use.
   const kiwiHost   = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving' ? s.kiwiHost : null)
   const kiwiName   = useKiwiDetails(s => s.details.name)
@@ -49,19 +48,6 @@ export default function App() {
             {radioName}
           </span>
         )}
-
-        {/* Connection indicator */}
-        {/* The word drops away first when the bar is crowded; the LED stays */}
-        <div className="conn-status" title={status}>
-          <div className={`faceplate-led ${
-            status === 'Receiving'    ? '' :
-            status === 'Connected'    ? 'warn' :
-            status === 'Reconnecting' ? 'warn' : 'off'
-          }`} />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', letterSpacing: 1 }}>
-            {status.toUpperCase()}
-          </span>
-        </div>
 
         <div className="flex items-center gap-2 ml-auto" style={{ flexShrink: 0 }}>
           {isLocked ? (

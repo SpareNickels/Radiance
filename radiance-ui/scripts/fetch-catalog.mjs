@@ -8,7 +8,7 @@
 // The directory embeds its data as `var receivers = [...]` in the map page; if that
 // changes shape this script fails loudly instead of writing a broken file.
 
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -27,7 +27,7 @@ const entries = []
 for (const site of sites) {
   const [lon, lat] = site.location?.coordinates ?? []
   for (const r of site.receivers ?? []) {
-    if (r.type !== 'KiwiSDR') continue
+    if (r.type !== 'KiwiSDR' && r.type !== 'OpenWebRX') continue
     let u
     try { u = new URL(r.url) } catch { continue }
     const secure = u.protocol === 'https:'
@@ -40,6 +40,7 @@ for (const site of sites) {
       version:  r.version ?? null,
       lat:      typeof lat === 'number' ? +lat.toFixed(3) : null,
       lon:      typeof lon === 'number' ? +lon.toFixed(3) : null,
+      ...(r.type === 'OpenWebRX' ? { kind: 'openwebrx' } : {}),     // no kind means a KiwiSDR
     })
   }
 }
@@ -47,6 +48,13 @@ for (const site of sites) {
 // Strip HTML the directory allows in labels, collapse whitespace.
 function clean(s) {
   return String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+// Receivers that kiwisdr.com lists but receiverbook does not (public/catalog/extra.json, hand-maintained).
+const EXTRA = join(dirname(OUT), "extra.json")
+if (existsSync(EXTRA)) {
+  const have = new Set(entries.map(e => `${e.host}:${e.port}`))
+  for (const e of JSON.parse(readFileSync(EXTRA, "utf8")).receivers ?? []) if (!have.has(`${e.host}:${e.port}`)) entries.push(e)
 }
 
 mkdirSync(dirname(OUT), { recursive: true })

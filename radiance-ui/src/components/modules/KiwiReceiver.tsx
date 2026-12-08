@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useReceiverStore, selectStatus } from '../../store/receiverStore'
 import {
-  availability, fetchCatalog, fetchConfigFavorites, fetchHealth, fetchRelayEnabled, loadSavedFavorites, refKey, saveFavorites,
-  searchCatalog, sortCatalog,
-  type Catalog, type CatalogSort, type Health, type HealthReport, type ReceiverRef,
+  availability, fetchCatalog, getCatalog, locationOf, KIND_LABEL, type ReceiverKind, kindOf, fetchConfigFavorites, fetchHealth, fetchRelayEnabled, loadSavedFavorites, refKey, saveFavorites,
+  type Catalog, type Health, type HealthReport, type ReceiverRef,
 } from '../../lib/receiverCatalog'
 import KiwiDetailsPanel from './KiwiDetailsPanel'
 import RackModule from '../rack/RackModule'
@@ -15,9 +14,10 @@ import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { fmtMins } from '../../lib/duration'
 import LocalRadio from './LocalRadio'
 import { useModuleSetting } from '../../store/settingsStore'
+import CatalogBrowser from '../rack/CatalogBrowser'
+import { Switch, Segmented } from '../ui/Controls'
 
 const LS_RECENT = 'radiance.kiwi.recent'
-const MAX_ROWS = 60
 
 type Tab = 'favorites' | 'catalog' | 'manual'
 
@@ -55,6 +55,8 @@ export default function KiwiReceiver() {
   const backend     = useReceiverStore(s => s.backend)
   const kiwiHost    = useReceiverStore(s => s.kiwiHost)
   const kiwiError   = useReceiverStore(s => s.kiwiError)
+  const limits      = useKiwiDetails(s => s.details)
+  const target      = useKiwiDetails(s => s.target)
   const spanHz      = useReceiverStore(s => s.state.hardware.sampleRateHz)
   const connect     = useReceiverStore(s => s.kiwiConnect)
   const disconnect  = useReceiverStore(s => s.kiwiDisconnect)
@@ -66,21 +68,22 @@ export default function KiwiReceiver() {
   const [port, setPort]         = useState(8073)
   const [secure, setSecure]     = useState(httpsPage)
   const [password, setPassword] = useState('')
+  const [manualKind, setManualKind] = useState<ReceiverKind | null>(null)   // null: follow the catalog, else KiwiSDR
   const [recent, setRecent]     = useState<ReceiverRef[]>(loadRecent)
   const [saved, setSaved]       = useState<ReceiverRef[]>(loadSavedFavorites)
   const [configFavs, setConfigFavs] = useState<ReceiverRef[]>([])
   const [catalog, setCatalog]   = useState<Catalog | null | 'missing'>(null)
   const [health, setHealth]     = useState<HealthReport | null>(null)
-  const [showAll, setShowAll]   = useState(false)
-  const [sortBy, setSortBy]     = useState<CatalogSort>('best')
-  const [query, setQuery]       = useState('')
+  const [browsing, setBrowsing] = useState(false)
   const [relayOk, setRelayOk] = useState(false)
   // ?relay=1 forces the relay for plain receivers (to test it from an http:// page).
   const forceRelay = typeof location !== 'undefined' && new URLSearchParams(location.search).has('relay')
-  const [onlySecure, setOnlySecure] = useState(httpsPage)
 
+  // Saved and recent receivers only remember a name and address; the catalog knows where they are.
+  const [known, setKnown] = useState<Map<string, ReceiverRef>>(new Map())
+  useEffect(() => { void getCatalog().then(c => c && setKnown(new Map(c.receivers.map(r => [refKey(r), r])))) }, [])
   useEffect(() => { void fetchConfigFavorites().then(setConfigFavs) }, [])
-  useEffect(() => { void fetchRelayEnabled().then(ok => { setRelayOk(ok); if (ok) setOnlySecure(false) }) }, [])
+  useEffect(() => { void fetchRelayEnabled().then(setRelayOk) }, [])
   useEffect(() => {
     if (tab === 'catalog' && catalog === null) void fetchCatalog().then(c => setCatalog(c ?? 'missing'))
   }, [tab, catalog])
@@ -92,8 +95,8 @@ export default function KiwiReceiver() {
     const h = r.host.trim().replace(/^(wss?|https?):\/\//, '').replace(/\/.*$/, '')
     if (!h) return
     const relay = !r.secure && relayOk && (httpsPage || forceRelay)
-    connect({ host: h, port: r.port, secure: r.secure, relay, password: password || undefined, ident: 'Radiance' })
-    const next = [{ name: r.name || h, host: h, port: r.port, secure: r.secure },
+    connect({ host: h, port: r.port, secure: r.secure, kind: kindOf(r), relay, password: password || undefined, ident: 'Radiance' })
+    const next = [{ name: r.name || h, host: h, port: r.port, secure: r.secure, kind: r.kind },
       ...recent.filter(x => refKey(x) !== `${h}:${r.port}`)].slice(0, 6)
     setRecent(next)
     localStorage.setItem(LS_RECENT, JSON.stringify(next))
@@ -103,36 +106,36 @@ export default function KiwiReceiver() {
   function toggleSaved(r: ReceiverRef) {
     const next = isSaved(r)
       ? saved.filter(s => refKey(s) !== refKey(r))
-      : [...saved, { name: r.name, host: r.host, port: r.port, secure: r.secure, place: r.place }]
+      : [...saved, { name: r.name, host: r.host, port: r.port, secure: r.secure, kind: r.kind, place: r.place }]
     setSaved(next)
     saveFavorites(next)
   }
 
-  const hmap = health?.receivers
-  const matches = useMemo(() => {
-    if (!catalog || catalog === 'missing') return []
-    let list = searchCatalog(catalog.receivers, query, onlySecure)
-    // Without a health report everything is shown; with one, hide what is known not to work.
-    if (hmap && !showAll) list = list.filter(r => { const a = availability(hmap[refKey(r)]); return a === 'ok' || a === 'unknown' })
-    return sortCatalog(list, hmap, sortBy)
-  }, [catalog, query, onlySecure, hmap, showAll, sortBy])
-  const hiddenCount = useMemo(() => {
-    if (!catalog || catalog === 'missing' || !hmap || showAll) return 0
-    return searchCatalog(catalog.receivers, query, onlySecure).length - matches.length
-  }, [catalog, hmap, showAll, query, onlySecure, matches.length])
+  // The receiver we are connected to, as a saveable entry: the catalog's record if it has one, else what we connected with.
+  const currentKey = target ? `${target.host}:${target.port}` : ''
+  const current: ReceiverRef | null = live && target
+    ? known.get(currentKey) ?? recent.find(r => refKey(r) === currentKey)
+      ?? { name: limits.name || target.host, host: target.host, port: target.port, secure: target.secure }
+    : null
 
+  // Typed addresses the catalog already knows keep their type; anything else is a KiwiSDR unless you say otherwise.
+  const typedKind: ReceiverKind = manualKind ?? (known.get(`${host.trim()}:${port}`) ? kindOf(known.get(`${host.trim()}:${port}`)!) : 'kiwi')
+  const connectTyped = () => go({ name: host, host, port, secure, kind: typedKind })
+
+  const hmap = health?.receivers
   const blocked = (r: ReceiverRef) => httpsPage && !r.secure && !relayOk
   const mixed = httpsPage && !secure && !relayOk
 
   // Recent entries fill in the Manual tab (host, port, TLS) instead of connecting straight away.
   function fillManual(r: ReceiverRef) {
-    setHost(r.host); setPort(r.port); setSecure(r.secure); setTab('manual')
+    setHost(r.host); setPort(r.port); setSecure(r.secure); setManualKind(kindOf(r)); setTab('manual')
   }
 
   function Row({ r, star = true, fill = false }: { r: ReceiverRef; star?: boolean; fill?: boolean }) {
     const h: Health | undefined = hmap?.[refKey(r)]
     const avail = availability(h)
     const dim = blocked(r) || avail === 'down'
+    const loc = locationOf(known.get(refKey(r)) ?? r)
     return (
       <div style={{
         display: 'flex', alignItems: 'center', gap: 6, padding: '4px 4px', borderBottom: '1px solid #11181d',
@@ -142,13 +145,20 @@ export default function KiwiReceiver() {
              title={fill ? `Fill the Manual tab with ${refKey(r)}`
                : dim ? 'Plain ws:// receiver — blocked on an HTTPS page' : r.notes ?? (!r.secure && httpsPage ? `Connect to ${refKey(r)} via relay` : `Connect to ${refKey(r)}`)}
              onClick={() => { if (fill) fillManual(r); else if (!dim) go(r) }}>
+          {loc && (
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(11), color: 'var(--accent)',
+                          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {r.secure ? '🔒 ' : (httpsPage && relayOk ? '⇄ ' : '')}{loc}
+            </div>
+          )}
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-primary)',
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {r.secure ? '🔒 ' : (httpsPage && relayOk ? '⇄ ' : '')}{r.name || r.host}
+            {loc ? <span style={{ fontSize: fs(8), letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--text-dim)', marginRight: 6 }}>Name</span>
+                 : (r.secure ? '🔒 ' : (httpsPage && relayOk ? '⇄ ' : ''))}{r.name || r.host}
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)',
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {refKey(r)}{r.place ? ` · ${r.place}` : ''}
+            {refKey(r)}{!loc && r.place ? ` · ${r.place}` : ''}
           </div>
           {h && avail !== 'unknown' && (
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -181,7 +191,6 @@ export default function KiwiReceiver() {
   const pick = (c: SourceChoice) => { setLooking(c); setChoice(c) }
   const webOn = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
   const localOn = !webOn && status === 'Receiving'
-  const limits = useKiwiDetails(s => s.details)
   const [showDetails] = useModuleSetting('KiwiReceiver', 'details', true)
 
   return (
@@ -227,6 +236,13 @@ export default function KiwiReceiver() {
         <>
           <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button style={btn} onClick={disconnect}>■ Disconnect</button>
+            {current && (
+              <button style={{ ...btn, color: isSaved(current) ? 'var(--warn)' : 'var(--text-secondary)' }}
+                      title={isSaved(current) ? 'Remove this receiver from your favorites' : 'Add this receiver to your favorites'}
+                      aria-pressed={isSaved(current)} onClick={() => toggleSaved(current)}>
+                {isSaved(current) ? '★ Favorite' : '☆ Favorite'}
+              </button>
+            )}
           </div>
           {size === 'full' && showDetails && <KiwiDetailsPanel />}
         </>
@@ -257,7 +273,7 @@ export default function KiwiReceiver() {
           )}
 
           {tab === 'catalog' && (
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 8 }}>
               {catalog === null && <div style={{ ...sectionLabel }}>Loading catalog…</div>}
               {catalog === 'missing' && (
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)', padding: '4px 2px' }}>
@@ -266,37 +282,14 @@ export default function KiwiReceiver() {
               )}
               {catalog && catalog !== 'missing' && (
                 <>
-                  <input style={{ ...field, width: '100%', boxSizing: 'border-box' }} value={query}
-                         placeholder="search: city, country, name…" onChange={e => setQuery(e.target.value)} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 0' }}>
-                    <label style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', display: 'flex', gap: 4, alignItems: 'center' }}>
-                      <input type="checkbox" checked={onlySecure} onChange={e => setOnlySecure(e.target.checked)} />
-                      TLS only
-                    </label>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)' }}>
-                      {matches.length > MAX_ROWS ? `first ${MAX_ROWS} of ${matches.length}` : `${matches.length} match${matches.length === 1 ? '' : 'es'}`}
-                      {' · '}snapshot {catalog.fetched.slice(0, 10)}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '0 0 4px', flexWrap: 'wrap' }}>
-                    <label style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', display: 'flex', gap: 4, alignItems: 'center' }}
-                           title={health ? `Status checked ${health.checked.slice(0, 16).replace('T', ' ')} UTC` : 'No health report: run npm run catalog:check'}>
-                      <input type="checkbox" checked={showAll} disabled={!health} onChange={e => setShowAll(e.target.checked)} />
-                      Show unavailable{hiddenCount ? ` (${hiddenCount} hidden)` : ''}
-                    </label>
-                    <select value={sortBy} onChange={e => setSortBy(e.target.value as CatalogSort)} style={{ ...field, marginLeft: 'auto', padding: '2px 4px' }}
-                            title="Order of receivers that are available">
-                      <option value="best">Best signal</option>
-                      <option value="free">Most free slots</option>
-                      <option value="name">Name</option>
-                    </select>
-                  </div>
-                  <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border)', background: '#070a0c' }}>
-                    {matches.slice(0, MAX_ROWS).map(r => <Row key={refKey(r)} r={r} />)}
-                    {matches.length === 0 && (
-                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', padding: 8 }}>No receivers match.</div>
-                    )}
-                  </div>
+                  <button className="rc-open" onClick={() => setBrowsing(true)}>
+                    <span>Browse {catalog.receivers.length} receivers</span>
+                    <span className="rc-open-sub">Search by place, see who has room, sort by signal or distance</span>
+                  </button>
+                  {browsing && (
+                    <CatalogBrowser catalog={catalog} health={health} blocked={blocked}
+                                    isSaved={isSaved} onToggleSaved={toggleSaved} onConnect={go} onClose={() => setBrowsing(false)} />
+                  )}
                 </>
               )}
             </div>
@@ -304,19 +297,23 @@ export default function KiwiReceiver() {
 
           {tab === 'manual' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 64px', gap: 4, marginTop: 8 }}>
-              <input style={field} placeholder="kiwi.example.org" value={host}
-                     onChange={e => setHost(e.target.value)}
-                     onKeyDown={e => e.key === 'Enter' && go({ name: host, host, port, secure })} />
-              <input style={field} type="number" value={port} onChange={e => setPort(+e.target.value || 8073)} />
+              <input style={field} placeholder="receiver.example.org" value={host}
+                     onChange={e => { setHost(e.target.value); setManualKind(null) }}
+                     onKeyDown={e => e.key === 'Enter' && connectTyped()} />
+              <input style={field} type="number" value={port} onChange={e => { setPort(+e.target.value || 8073); setManualKind(null) }} />
+              <div style={{ gridColumn: '1 / 3' }}>
+                <Segmented<ReceiverKind> value={typedKind} onChange={setManualKind} hint="The kind of web receiver at this address. Receivers from the catalog are recognized automatically"
+                                         options={[['kiwi', KIND_LABEL.kiwi], ['openwebrx', KIND_LABEL.openwebrx]]} />
+              </div>
               <input style={{ ...field, gridColumn: '1 / 2' }} type="password" placeholder="password (if any)"
                      value={password} onChange={e => setPassword(e.target.value)} />
-              <label style={{ ...btn, border: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <input type="checkbox" checked={secure} onChange={e => setSecure(e.target.checked)} /> wss
+              <label style={{ ...btn, border: 'none', display: 'flex', alignItems: 'center', gap: 8 }} title="Use an encrypted connection (wss)">
+                <Switch checked={secure} onChange={setSecure} label="Secure connection" /> Secure
               </label>
-              <button style={btn} onClick={() => go({ name: host, host, port, secure })}>▶ Connect</button>
+              <button style={btn} onClick={() => connectTyped()}>▶ Connect</button>
               {mixed && (
                 <div style={{ gridColumn: '1 / 3', fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)' }}>
-                  This page is HTTPS, so browsers block plain ws:// receivers. Tick “wss” for receivers that offer TLS.
+                  This page is HTTPS, so browsers block plain ws:// receivers. Turn on “Secure” for receivers that offer an encrypted connection.
                 </div>
               )}
             </div>

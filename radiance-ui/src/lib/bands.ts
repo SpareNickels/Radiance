@@ -40,7 +40,7 @@ export function bandAt(kHz: number): Band | undefined {
   return BANDS.find(b => kHz >= b.lo && kHz <= b.hi)
 }
 
-export type PresetMode = 'AM' | 'USB' | 'LSB' | 'CW' | 'NFM'
+export type PresetMode = 'AM' | 'USB' | 'LSB' | 'CW' | 'NFM' | 'WFM'
 
 export interface Preset {
   label: string
@@ -69,6 +69,15 @@ export const PRESET_GROUPS: { title: string; presets: Preset[] }[] = [
     { label: '12',  kHz: 24940, mode: 'USB', zoom: 8 },
     { label: '10',  kHz: 28400, mode: 'USB', zoom: 4 },
   ]},
+  { title: 'VHF / UHF', presets: [
+    { label: 'Air',  kHz: 121500, mode: 'AM',  zoom: 0 },
+    { label: '2m',   kHz: 146520, mode: 'NFM', zoom: 0 },
+    { label: 'Marine', kHz: 156800, mode: 'NFM', zoom: 0 },
+    { label: '70cm', kHz: 446000, mode: 'NFM', zoom: 0 },
+  ]},
+  { title: 'CB', presets: [
+    { label: 'CB 19', kHz: 27185, mode: 'AM', zoom: 0 },
+  ]},
   { title: 'Time', presets: [
     { label: 'WWV 5',  kHz: 5000,  mode: 'AM', zoom: 8 },
     { label: 'WWV 10', kHz: 10000, mode: 'AM', zoom: 8 },
@@ -84,6 +93,7 @@ export const PASSBANDS: Record<PresetMode, [number, number]> = {
   LSB: [-2700, -300],
   CW:  [300, 700],
   NFM: [-6000, 6000],
+  WFM: [-75000, 75000],
 }
 
 /** Passband edges for a given total width, per mode. */
@@ -103,8 +113,23 @@ export function edgesForWidth(mode: PresetMode, width: number, nyq = DEFAULT_NYQ
 }
 
 /** Selectable total filter width (Hz) per mode, up to what the audio stream can carry. */
+// Receivers that filter before demodulating (OpenWebRX) are not limited by the audio rate, so they use these
+// ranges and pass WIDE_NYQUIST as the half-rate to the edge calculation.
+export const WIDE_NYQUIST = 1_000_000
+
 export function widthRange(mode: PresetMode, nyq = DEFAULT_NYQUIST): [number, number] {
+  if (nyq >= WIDE_NYQUIST) {
+    switch (mode) {
+      case 'AM':  return [1000, 20_000]
+      case 'NFM': return [2000, 50_000]
+      case 'WFM': return [100_000, 300_000]
+      case 'USB':
+      case 'LSB': return [300, 6000]
+      case 'CW':  return [20, 3000]
+    }
+  }
   switch (mode) {
+    case 'WFM': return [100_000, 300_000]
     case 'AM':  return [1000, 2 * nyq]
     case 'NFM': return [2000, 2 * nyq]
     case 'USB':
@@ -114,7 +139,8 @@ export function widthRange(mode: PresetMode, nyq = DEFAULT_NYQUIST): [number, nu
 }
 
 const WIDTH_STEPS = [20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200,
-  1500, 1800, 2000, 2400, 2700, 3000, 4000, 5000, 6000, 8000, 10000, 12000]
+  1500, 1800, 2000, 2400, 2700, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000, 25000, 30000, 50000,
+  100000, 150000, 200000, 250000, 300000]
 
 /** Next narrower/wider width on a 1-2-5-ish ladder: fine at CW widths, coarse at AM widths. */
 export function stepWidth(current: number, dir: 1 | -1, min: number, max: number): number {
@@ -137,5 +163,5 @@ export function parseFrequency(text: string): number | null {
 
 /** Fold the radio's mode list onto the five modes the filter presets know about. */
 export function toPresetMode(m: DemodMode): PresetMode {
-  return (m === 'AM' || m === 'USB' || m === 'LSB' || m === 'CW' || m === 'NFM') ? m : (m === 'FM' || m === 'WFM') ? 'NFM' : 'AM'
+  return (m === 'AM' || m === 'USB' || m === 'LSB' || m === 'CW' || m === 'NFM' || m === 'WFM') ? m : m === 'FM' ? 'NFM' : 'AM'
 }

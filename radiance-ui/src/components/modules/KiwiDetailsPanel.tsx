@@ -26,11 +26,13 @@ export default function KiwiDetailsPanel() {
   const zoom = useReceiverStore(s => s.kiwiZoom)
   const spanHz = useReceiverStore(s => s.state.hardware.sampleRateHz)
 
+  const owrx = d.zoomMax === 0          // OpenWebRX: no Kiwi-style /status page or fixed spec
   useEffect(() => {
+    if (owrx) return
     void refresh()
     const id = setInterval(() => void refresh(), 20_000)
     return () => clearInterval(id)
-  }, [refresh])
+  }, [refresh, owrx])
 
   const place = [d.location, d.grid, d.aslM ? `${d.aslM} m asl` : undefined].filter(Boolean).join(' · ')
   const users = st?.users !== undefined ? `${st.users}${st.usersMax !== undefined ? ` / ${st.usersMax}` : ''} listening` : undefined
@@ -67,7 +69,9 @@ export default function KiwiDetailsPanel() {
           )}
         </div>
       )}
-      <RadioSpecs spec={KIWI_SPEC} live={{ Zoom: `${zoom} of 14 · showing ${spanHz >= 1e6 ? `${(spanHz / 1e6).toFixed(2)} MHz` : `${(spanHz / 1e3).toFixed(0)} kHz`}` }} />
+      {owrx
+        ? <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-dim)', marginTop: 6 }}>An OpenWebRX receiver shows one slice of spectrum at a time ({spanHz >= 1e6 ? `${(spanHz / 1e6).toFixed(2)} MHz` : `${(spanHz / 1e3).toFixed(0)} kHz`} wide here) and demodulates it itself. Zoom crops what it sends.</div>
+        : <RadioSpecs spec={KIWI_SPEC} live={{ Zoom: `${zoom} of 14 · showing ${spanHz >= 1e6 ? `${(spanHz / 1e6).toFixed(2)} MHz` : `${(spanHz / 1e3).toFixed(0)} kHz`}` }} />}
     </div>
   )
 }

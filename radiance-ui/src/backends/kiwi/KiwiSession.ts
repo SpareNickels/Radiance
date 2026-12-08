@@ -1,7 +1,8 @@
 // Direct browser client for a KiwiSDR receiver.
 //
 // Protocol notes (from jks-prv/kiwiclient, kiwi/client.py):
-//   - Two WebSockets per listener: /<ts>/SND (audio) and /<ts>/W/F (waterfall).
+//   - Two WebSockets per listener: /kiwi/<ts>/SND (audio) and /kiwi/<ts>/W/F (waterfall).
+//     The /kiwi/ prefix matters: many receivers accept the bare /<ts>/SND form and then never answer.
 //     Both use the same <ts> so the receiver counts them as one user.
 //   - Client → server: text "SET key=value ..." commands.
 //   - Server → client: binary frames tagged "MSG" | "SND" | "W/F" (first 3 bytes).
@@ -34,6 +35,8 @@ export interface KiwiInfo {
   sampleRate: number     // audio sample rate advertised by the receiver (≈12000)
   wfCal:      number
   zoomMax:    number
+  /** Where the receiver's band starts (kHz). 0 for a Kiwi; an OpenWebRX receiver is set to some slice of spectrum. */
+  bandStartKHz?: number
 }
 
 export interface KiwiTune {
@@ -48,6 +51,13 @@ export interface KiwiDetails {
   name?: string; device?: string; location?: string; grid?: string; aslM?: string
   antenna?: string; gps?: string; owner?: string; adminEmail?: string
   audioRateHz?: number
+  /** 0 = the receiver has no zoom of its own (OpenWebRX): the page crops instead. Unset = a Kiwi. */
+  zoomMax?: number
+  /** The frequencies this receiver can be tuned to right now (Hz): a Kiwi's whole range, or the slice an OpenWebRX is set to. */
+  rangeHz?: [number, number]
+  /** OpenWebRX only: the band setups (profiles) the owner offers, and which one is active. */
+  profiles?: { id: string; name: string }[]
+  profileId?: string
   version?: string; rxChans?: number; noPwdChans?: number; myChan?: number; inactivityMins?: number; ipLimitMins?: number
 }
 
@@ -55,6 +65,8 @@ export interface KiwiConnectOptions {
   host:      string
   port:      number
   secure:    boolean
+  /** What kind of receiver this is. Defaults to a KiwiSDR. */
+  kind?:     'kiwi' | 'openwebrx'
   /** Go through this server's /relay/kiwi endpoint (for plain ws:// receivers on an HTTPS page). */
   relay?:    boolean
   password?: string
@@ -91,6 +103,15 @@ export class KiwiSession {
   private opts: KiwiConnectOptions
   private cb: KiwiCallbacks
 
+  // How far the conversation with the receiver has got, so a stall can say where it stopped.
+  private socketsOpen = { snd: false, wf: false }
+  private gotMsg = false
+  private gotAudio = false
+  private gotWf = false
+  private lastData = 0
+  private watchdog: ReturnType<typeof setInterval> | null = null
+  private startedAt = 0
+
   constructor(opts: KiwiConnectOptions, cb: KiwiCallbacks) {
     this.opts = opts
     this.cb = cb
@@ -106,31 +127,61 @@ export class KiwiSession {
     this.zoom = zoom
     this.cfKHz = cfKHz
     this.closed = false
+    this.socketsOpen = { snd: false, wf: false }
+    this.gotMsg = this.gotAudio = this.gotWf = false
+    this.lastData = 0
+    this.startedAt = Date.now()
     this.cb.onStatus('connecting')
+    this.watchdog = setInterval(() => this.checkProgress(), 1000)
 
     const ts = Math.floor(Date.now() / 1000) + Math.floor(Math.random() * 1000)
     const base = this.opts.relay
       ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay/kiwi/${this.opts.host}:${this.opts.port}/${ts}`
-      : `${this.opts.secure ? 'wss' : 'ws'}://${this.opts.host}:${this.opts.port}/${ts}`
+      : `${this.opts.secure ? 'wss' : 'ws'}://${this.opts.host}:${this.opts.port}/kiwi/${ts}`
 
-    try {
-      this.snd = this.open(`${base}/SND`, 'snd')
-      this.wf  = this.open(`${base}/W/F`, 'wf')
-    } catch (e) {
-      this.fail(e instanceof Error ? e.message : String(e))
-      return
-    }
+    // EXPERIMENT: see visitStatic(). Direct connections visit the receiver's web files first; the relay does it server-side.
+    void (this.opts.relay ? Promise.resolve() : this.visitStatic()).then(() => {
+      if (this.closed) return
+      try {
+        this.snd = this.open(`${base}/SND`, 'snd')
+        this.wf  = this.open(`${base}/W/F`, 'wf')
+      } catch (e) {
+        this.fail(e instanceof Error ? e.message : String(e))
+        return
+      }
 
-    this.keepalive = setInterval(() => {
-      this.send(this.snd, 'SET keepalive')
-      this.send(this.wf,  'SET keepalive')
-    }, 1000)
+      this.keepalive = setInterval(() => {
+        this.send(this.snd, 'SET keepalive')
+        this.send(this.wf,  'SET keepalive')
+      }, 1000)
+
+      // The receiver judges us ~10 s after connecting and clears its download count each time, so visit again just before.
+      if (!this.opts.relay) setTimeout(() => { if (!this.closed) void this.visitStatic() }, 7000)
+    })
+  }
+
+  /**
+   * EXPERIMENT. Many KiwiSDRs count how many of their own web files a listener's IP has downloaded; ~10 s after
+   * connecting, a client with fewer than 3 is treated as an outside app and kicked (`too_busy=0`) when the
+   * receiver allows 0 outside apps. Fetch a few small, meaningful pages first (status, version, config, home), as a normal browser tab would.
+   * no-cors: we can't read the replies, we only need the receiver to serve them.
+   * Switch off from the console with: localStorage.setItem('radiance.noVisit', '1')
+   */
+  private async visitStatic() {
+    if (localStorage.getItem('radiance.noVisit') === '1') return
+    const origin = `${this.opts.secure ? 'https' : 'http'}://${this.opts.host}:${this.opts.port}`
+    const paths = ['/status', '/VER', '/snr', '/']   // status = name/location/antenna/users; VER = firmware; snr = noise-level report
+    const t0 = Date.now()
+    const results = await Promise.allSettled(paths.map(p =>
+      fetch(origin + p, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4000) })))
+    console.info(`[kiwi] visited ${results.filter(r => r.status === 'fulfilled').length}/${paths.length} web files in ${Date.now() - t0} ms`)
   }
 
   disconnect() {
     this.closed = true
     if (this.keepalive) clearInterval(this.keepalive)
     this.keepalive = null
+    this.stopWatchdog()
     this.snd?.close()
     this.wf?.close()
     this.snd = this.wf = null
@@ -169,15 +220,19 @@ export class KiwiSession {
     ws.onopen = () => {
       // kiwiclient sends "SET auth t=kiwi p=<password>" first, empty password allowed.
       this.send(ws, `SET auth t=kiwi p=${this.opts.password ?? ''}`)
-      this.cb.onStatus('open')
+      this.socketsOpen[kind] = true
+      console.info(`[kiwi] ${kind} socket open after ${Date.now() - this.startedAt} ms`)
     }
     ws.onmessage = ev => {
-      if (typeof ev.data === 'string') return
+      if (typeof ev.data === 'string') { console.info(`[kiwi] ${kind} text frame:`, ev.data.slice(0, 200)); return }
       this.onFrame(new Uint8Array(ev.data as ArrayBuffer), kind)
     }
     ws.onerror = () => this.fail(`WebSocket error (${kind}) — ${this.opts.relay ? 'relay refused (host not in the catalog/allowlist?) or receiver unreachable' : 'receiver unreachable, busy, or blocked as mixed content'}`)
-    ws.onclose = () => {
-      if (!this.closed) this.fail(`Connection closed (${kind})`)
+    ws.onclose = ev => {
+      if (this.closed) return
+      this.fail(this.gotAudio || this.gotWf
+        ? `The receiver closed the connection (${kind})`
+        : `The receiver closed the connection before sending any audio or waterfall (${kind}, code ${ev.code}${ev.reason ? `: ${ev.reason}` : ''}). It may be restricted, full or restarting.`)
     }
     return ws
   }
@@ -186,9 +241,44 @@ export class KiwiSession {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(text)
   }
 
+  /** Called every second: turns silence into an error that says what was missing. */
+  private checkProgress() {
+    if (this.closed) return
+    const wait = (Date.now() - this.startedAt) / 1000
+    const where = `${this.opts.host}:${this.opts.port}`
+    const open = this.socketsOpen.snd || this.socketsOpen.wf
+    if (!open) {
+      if (wait > 15) this.fail(`No answer from ${where} after 15 seconds. The receiver may be offline, or its port may not be open to the internet.`)
+    } else if (!this.gotMsg) {
+      if (wait > 12) this.fail(`${where} accepted the connection but never replied. It may be overloaded or not a KiwiSDR.`)
+    } else if (!this.gotAudio && !this.gotWf) {
+      if (wait > 20) this.fail(`Connected to ${where}, but it sent no audio or waterfall data. It may be overloaded, restricted or very slow.`)
+    } else if (Date.now() - this.lastData > 20_000) {
+      this.fail(`${where} stopped sending data.`)
+    }
+  }
+
+  private stopWatchdog() {
+    if (this.watchdog) clearInterval(this.watchdog)
+    this.watchdog = null
+  }
+
+  /** Real audio or waterfall has arrived: only now is the receiver actually working. */
+  private noteData(kind: 'audio' | 'wf') {
+    this.lastData = Date.now()
+    const first = !this.gotAudio && !this.gotWf
+    if (kind === 'audio') this.gotAudio = true; else this.gotWf = true
+    if (first) {
+      console.info(`[kiwi] first ${kind} data after ${this.lastData - this.startedAt} ms`)
+      this.cb.onStatus('open')
+    }
+  }
+
   private fail(message: string) {
     if (this.closed) return
     this.closed = true
+    this.stopWatchdog()
+    console.warn('[kiwi] failed:', message)
     if (this.keepalive) clearInterval(this.keepalive)
     this.snd?.close()
     this.wf?.close()
@@ -207,6 +297,8 @@ export class KiwiSession {
 
   private onMsg(u8: Uint8Array, kind: 'snd' | 'wf') {
     const text = decoder.decode(u8.subarray(4))
+    this.gotMsg = true
+    console.debug(`[kiwi] ${kind} MSG`, text.length > 300 ? text.slice(0, 300) + '…' : text)
     const kv: Record<string, string> = {}
     for (const part of text.split(' ')) {
       if (!part) continue
@@ -214,7 +306,14 @@ export class KiwiSession {
       kv[i < 0 ? part : part.slice(0, i)] = i < 0 ? '' : part.slice(i + 1)
     }
 
-    if ('too_busy' in kv) return this.fail('Receiver is full (all channels busy)')
+    if ('too_busy' in kv) {
+      // A genuinely full receiver reports its listener count (e.g. too_busy=8). too_busy=0 comes from the
+      // receiver's "outside apps" limit: ~10 s after connecting it decides we are not its own web page
+      // and, with 0 slots allowed for apps, kicks us. See rx/support_stats.cpp in the KiwiSDR source.
+      return this.fail(kv.too_busy === '0'
+        ? `${this.opts.host}:${this.opts.port} turned this connection away. It only accepts listeners from its own web page, not outside apps.`
+        : 'Receiver is full (all channels busy)')
+    }
     if ('down' in kv)     return this.fail('Receiver is down')
     // badp=0 means authentication succeeded; non-zero codes are failures.
     if (kv.badp !== undefined && kv.badp !== '0')
@@ -313,6 +412,7 @@ export class KiwiSession {
       if (missed > 0 && missed < 1000) gap = missed
     }
     this.lastSndSeq = seq
+    this.noteData('audio')
     this.cb.onSmeter(0.1 * smeter - 127)
 
     if (flags & 0x08) return          // stereo/IQ modes not supported yet
@@ -333,6 +433,7 @@ export class KiwiSession {
     const seq = dv.getUint32(12, true)
     // x_bin is the index of the first bin on a 2^14 × 1024 grid spanning the whole band.
     const startKHz = xBin / (WF_BINS * (1 << KIWI_MAX_ZOOM)) * this.info.maxFreqKHz
+    this.noteData('wf')
     const n = Math.min(WF_BINS, u8.length - 16)
     const row = new Float32Array(n)
     const cal = this.info.wfCal

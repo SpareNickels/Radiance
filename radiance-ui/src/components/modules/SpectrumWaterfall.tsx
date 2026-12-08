@@ -10,6 +10,7 @@ import { type WaterfallLine } from '../../types/radio'
 import { subscribeStep, sharedStepHz } from '../../lib/sharedStep'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
 import BandStrip from './BandStrip'
+import OwrxBands from './OwrxBands'
 import * as Waterfall from '../../lib/waterfall'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import type { PaletteName, WaterfallCallbacks, SpectrumStyle } from '../../lib/waterfall'
@@ -20,7 +21,10 @@ import { useSettings, useModuleSetting } from '../../store/settingsStore'
 import { FX_ID } from '../../lib/audioFxBinding'
 import { KIWI_MAX_ZOOM } from '../../backends/kiwi/KiwiSession'
 import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
-import { DEFAULT_NYQUIST, widthRange, stepWidth, edgesForWidth, toPresetMode } from '../../lib/bands'
+
+/** Deepest zoom the connected receiver can do itself (0 for OpenWebRX, which shows its whole band). */
+const remoteZoomMax = () => useKiwiDetails.getState().details.zoomMax ?? KIWI_MAX_ZOOM
+import { DEFAULT_NYQUIST, WIDE_NYQUIST, widthRange, stepWidth, edgesForWidth, toPresetMode } from '../../lib/bands'
 import type { DemodMode } from '../../types/radio'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -39,7 +43,7 @@ const SZ = { small: 'wf-sz-s', medium: 'wf-sz-m', large: 'wf-sz-l' } as const
 const OPTIONS: ModuleOption[] = [
   { key: 'waterfallSize', label: 'Waterfall', type: 'choice', default: 'medium', choices: SIZES },
   { key: 'spectrumSize', label: 'Spectrum', type: 'choice', default: 'medium', choices: SIZES },
-  { key: 'traceStyle', label: 'Trace', type: 'choice', default: 'bars',
+  { key: 'traceStyle', label: 'Spectrum style', type: 'choice', default: 'bars',
     choices: [['line', 'Line'], ['filled', 'Filled'], ['bars', 'Bars']] },
   { key: 'peakHold', label: 'Peak hold', type: 'toggle', default: false },
   { key: 'palette', label: 'Waterfall colors', type: 'choice', default: 'sdrclassic',
@@ -126,8 +130,9 @@ export default function SpectrumWaterfall() {
   const rangeRef     = useRef({ min: -120, max: -20 })
 
   // Zoom — driven by waterfall callbacks, mirrored back to store + used for ruler
-  const [zoomStart, setZoomStartLocal] = useState(0)
-  const [zoomEnd,   setZoomEndLocal]   = useState(1)
+  // A remount (switching tabs) keeps the crop the store remembers.
+  const [zoomStart, setZoomStartLocal] = useState(() => useReceiverStore.getState().state.view.zoomStart ?? 0)
+  const [zoomEnd,   setZoomEndLocal]   = useState(() => useReceiverStore.getState().state.view.zoomEnd ?? 1)
   const localViewRef = useRef<[number, number]>([0, 1])
   localViewRef.current = [zoomStart, zoomEnd]
 
@@ -224,13 +229,13 @@ export default function SpectrumWaterfall() {
           // Past the receiver's deepest zoom (or while cropped), zoom locally instead.
           const [zs, ze] = localViewRef.current
           const cropped = zs > 0.001 || ze < 0.999
-          if ((zoomIn && st.kiwiZoom >= KIWI_MAX_ZOOM) || (!zoomIn && cropped)) return false
+          if ((zoomIn && st.kiwiZoom >= remoteZoomMax()) || (!zoomIn && cropped)) return false
           st.kiwiZoomAt(zoomIn, pivotHz, pivotFrac)
           return true
         },
         OnPanHz: deltaHz => {
           const st = useReceiverStore.getState()
-          if (st.backend !== 'kiwi') return false
+          if (st.backend !== 'kiwi' || remoteZoomMax() === 0) return false   // no server-side window: pan the crop here
           const [zs, ze] = localViewRef.current
           if (zs > 0.001 || ze < 0.999) return false   // panning inside a local crop
           st.kiwiPanBy(deltaHz)
@@ -240,6 +245,10 @@ export default function SpectrumWaterfall() {
     )
 
     initialized.current = true
+    {
+      const [zs, ze] = localViewRef.current
+      if (zs > 0.001 || ze < 0.999) Waterfall.updateState(specId.current, { zoomStart: zs, zoomEnd: ze })
+    }
     Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold)
     Waterfall.setStaleRows(specId.current, staleRows)
     Waterfall.setNotch(specId.current, notchHz)
@@ -340,10 +349,19 @@ export default function SpectrumWaterfall() {
     const st = useReceiverStore.getState()
     const [zs, ze] = localViewRef.current
     const cropped = zs > 0.001 || ze < 0.999
-    if ((dir > 0 && st.kiwiZoom >= KIWI_MAX_ZOOM) || (dir < 0 && cropped)) {
+    if ((dir > 0 && st.kiwiZoom >= remoteZoomMax()) || (dir < 0 && cropped)) {
       const span = ze - zs
       const ns = Math.min(1, Math.max(0.004, span * (dir > 0 ? 0.5 : 2)))
-      const c = (zs + ze) / 2
+      // Zooming in closes in on the tuned frequency (when it is in view); zooming out keeps the middle.
+      let c = (zs + ze) / 2
+      if (dir > 0) {
+        const { demods, hardware: hw } = st.state
+        const d = demods.find(x => x.id === st.state.view.activeDemodId) ?? demods[0]
+        if (d && hw.sampleRateHz > 0) {
+          const f = (d.frequencyHz - (hw.hwCenterHz - hw.sampleRateHz / 2)) / hw.sampleRateHz
+          if (f > zs && f < ze) c = f
+        }
+      }
       let a = c - ns / 2, b = c + ns / 2
       if (a < 0) { b -= a; a = 0 }
       if (b > 1) { a -= b - 1; b = 1 }
@@ -354,14 +372,20 @@ export default function SpectrumWaterfall() {
   }, [setZoom])
 
   // A new receiver zoom level replaces any local crop.
-  useEffect(() => { resetZoom() }, [kiwiZoom]) // eslint-disable-line react-hooks/exhaustive-deps
+  const seenZoom = useRef(kiwiZoom)
+  useEffect(() => {
+    if (seenZoom.current === kiwiZoom) return   // first run after a remount: keep the restored crop
+    seenZoom.current = kiwiZoom
+    resetZoom()
+  }, [kiwiZoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Filter width, from the active demod. Steps along a ladder that is fine at CW widths.
   const demod = backend === 'kiwi' ? activeDemod ?? demods[0] : activeDemod
   const pMode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
   const audioRate = useKiwiDetails(s => s.details.audioRateHz)
-  const nyq = audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const noServerZoom = useKiwiDetails(s => s.details.zoomMax === 0)
+  const nyq = noServerZoom ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
   const [wMin, wMax] = widthRange(pMode, nyq)
   const changeWidth = (dir: 1 | -1) => {
     if (!demod) return
@@ -373,6 +397,7 @@ export default function SpectrumWaterfall() {
 
   const zoomed    = zoomStart > 0.001 || zoomEnd < 0.999
   const zoomedSpan = hardware.sampleRateHz * (zoomEnd - zoomStart)
+  const virtualZoom = Math.max(0, Math.round(Math.log2(1 / Math.max(zoomEnd - zoomStart, 1e-3))))
 
   const btnBase: React.CSSProperties = {
     fontFamily: 'var(--font-mono)', fontSize: fs(8), padding: '2px 5px',
@@ -405,7 +430,8 @@ export default function SpectrumWaterfall() {
         </>
       }
     >
-      {backend === 'kiwi' && !cond && <BandStrip />}
+      {backend === 'kiwi' && !cond && !noServerZoom && <BandStrip />}
+      {backend === 'kiwi' && !cond && noServerZoom && <OwrxBands />}
 
       {/* Spectrum canvas */}
       <div className={`wf-spec ${SZ[specSize === 'off' ? 'medium' : specSize]}${backend !== 'kiwi' ? ' wf-spec--rf' : ''}`}
@@ -448,7 +474,7 @@ export default function SpectrumWaterfall() {
         {backend === 'kiwi' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
-              Zoom {kiwiZoom}
+              Zoom {kiwiZoom + virtualZoom}{virtualZoom > 0 && <span title='Magnified locally, not by the receiver' style={{ opacity: 0.6 }}>{kiwiZoom > 0 ? ` (${virtualZoom} virtual)` : ''}</span>}
             </span>
             <button className="wf-step" onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">−</button>
             <button className="wf-step" onClick={() => zoomStep(+1)} title="Zoom in. Past the receiver's deepest zoom this magnifies what it sent" aria-label="Zoom in">+</button>

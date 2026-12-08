@@ -234,7 +234,11 @@ html, body, #root {
   display: flex;
   align-items: center;
   gap: 5px;
+  /* The title is never squeezed or clipped: the readouts beside it give way first */
+  flex-shrink: 0;
 }
+/* A lone "off" light with no readout next to it says nothing, so it is left out */
+.faceplate-meta > .faceplate-led.off:only-child { display: none; }
 
 .np-text {
   font-family: var(--font-mono);
@@ -602,13 +606,6 @@ html, body, #root {
 
 .faceplate-meta > * { white-space: nowrap; }
 
-/* Top bar connection status: shrinks before anything else, clipping the word but keeping the LED */
-.conn-status {
-  display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 0 8px;
-  margin-left: 8px; min-width: 8px; height: 1.5em; line-height: 1.5em; overflow: hidden;
-  flex: 0 100 auto;
-}
-.conn-status > * { white-space: nowrap; }
 
 /* Zoom and bandwidth steppers: big enough to hit */
 .wf-step {
@@ -931,3 +928,98 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 
 /* A small light on the Local / Web switch for the side that is in use */
 .src-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--accent); box-shadow: 0 0 4px var(--accent); }
+
+/* ── Smooth fold / unfold ─────────────────────────────────────────────────── */
+/* The sliding itself is played from RackModule; this just gives the folded state. The contents stay
+   mounted, so displays keep running. The body is hidden from tabbing and clicks once the fold ends. */
+.module-body, .display-body { overflow-y: clip; }
+.rack-module.collapsed > .module-body,
+.rack-module.collapsed > .display-body {
+  height: 0; padding-top: 0; padding-bottom: 0; visibility: hidden; transition: visibility 0s 0.22s;
+}
+
+/* The switch keeps its own shape on phones: the "make buttons at least 34px tall" rule above would turn it
+   into a square. Its touch area is widened with an invisible margin instead. */
+.module-body .ctl-switch, .display-body .ctl-switch, .module-menu .ctl-switch, .settings-panel .ctl-switch {
+  min-height: 0; min-width: 0; width: 38px; height: 22px; padding: 0;
+}
+.ctl-switch::before { content: ''; position: absolute; inset: -9px -6px; }
+
+/* ── Receiver catalog browser ─────────────────────────────────────────────── */
+.rc-panel { width: min(580px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.rc-search {
+  width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 8px 12px; border-radius: 3px; outline: none;
+  background: #0a0d0f; border: 1px solid var(--border-bright); color: var(--text-primary);
+  font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(12px * var(--ts)));
+}
+.rc-search:focus { border-color: var(--accent); }
+.rc-searchrow { display: flex; gap: 6px; align-items: stretch; margin: 4px 0 8px; }
+.rc-searchrow .rc-search { flex: 1; min-width: 0; margin: 0; }
+.rc-filterbtn {
+  position: relative; flex: 0 0 auto; width: 40px; cursor: pointer; border-radius: 3px; color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center; background: #0a0d0f; border: 1px solid var(--border-bright);
+}
+.rc-filterbtn:hover { color: var(--text-primary); }
+.rc-filterbtn.open { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
+/* The filters slide shut like a folded module; they stay mounted so choices are kept. */
+.rc-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.22s ease, opacity 0.22s ease; }
+.rc-fold-in { min-height: 0; overflow: hidden; }
+.rc-fold.closed { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.22s ease, opacity 0.22s ease, visibility 0s 0.22s; }
+@media (prefers-reduced-motion: reduce) { .rc-fold, .rc-fold.closed { transition: none; } }
+.rc-filterdot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.rc-count { margin: 8px 0 6px; color: var(--text-dim); font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.rc-note { margin: 6px 0; color: var(--text-dim); line-height: 1.4; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.rc-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.rc-empty { padding: 16px 4px; color: var(--text-dim); }
+.rc-more { align-self: center; margin: 6px 0; }
+
+.rc-card {
+  display: flex; align-items: stretch; flex: 0 0 auto; border-radius: 3px;
+  background: linear-gradient(180deg, #0f1920 0%, #0b1217 100%); border: 1px solid var(--border);
+}
+.rc-card:hover { border-color: var(--border-bright); }
+.rc-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; text-align: left; cursor: pointer;
+  background: none; border: 0; color: inherit; font-family: var(--font-mono);
+}
+.rc-main:disabled { cursor: default; opacity: 0.45; }
+.rc-loc {
+  display: flex; align-items: center; color: var(--accent); line-height: 1.3; letter-spacing: 0.3px;
+  font-size: max(var(--fs-floor), calc(13px * var(--ts)));
+}
+.rc-name { padding-left: 16px; color: var(--text-primary); line-height: 1.3; font-size: max(var(--fs-floor), calc(10px * var(--ts)));
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rc-tag { margin-right: 6px; color: var(--text-dim); letter-spacing: 1.2px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(8px * var(--ts))); }
+.rc-where-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 6px; }
+.rc-where-pick label { display: flex; flex-direction: column; min-width: 0; }
+.rc-select {
+  width: 100%; box-sizing: border-box; padding: 7px 8px; border-radius: 3px; background: #0a0d0f; color: var(--text-primary);
+  border: 1px solid var(--border-bright); font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(11px * var(--ts)));
+}
+.rc-select:disabled { opacity: 0.45; }
+.rc-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 5px var(--accent); }
+.rc-unknown .rc-dot { background: var(--text-dim); box-shadow: none; }
+.rc-warn .rc-dot { background: var(--warn); box-shadow: 0 0 5px var(--warn); }
+.rc-off .rc-dot { background: #1a2a34; box-shadow: none; }
+.rc-where, .rc-stats { padding-left: 16px; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.rc-where { color: var(--text-secondary); }
+.rc-stats { color: var(--text-dim); }
+.rc-ok .rc-stats { color: var(--accent-dim); }
+.rc-warn .rc-stats { color: var(--warn); }
+.rc-star {
+  flex: 0 0 48px; cursor: pointer; background: none; border: 0; border-left: 1px solid var(--border); color: var(--text-dim);
+  font-size: max(var(--fs-floor), calc(16px * var(--ts)));
+}
+.rc-star:hover { color: var(--text-primary); }
+.rc-star.on { color: var(--warn); }
+
+/* The button in the Radio module that opens the browser */
+.rc-open {
+  width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 12px; text-align: left; cursor: pointer; border-radius: 3px;
+  font-family: var(--font-mono); color: var(--accent); font-size: max(var(--fs-floor), calc(12px * var(--ts)));
+  background: linear-gradient(180deg, #14242d 0%, #0d1a22 100%); border: 1px solid var(--border-bright);
+}
+.rc-open:hover { border-color: var(--accent); }
+.rc-open-sub { color: var(--text-dim); font-size: max(var(--fs-floor), calc(9px * var(--ts))); line-height: 1.4; }
+.rc-sortlabel { margin: 2px 0 4px; color: var(--text-dim); letter-spacing: 1.5px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.rc-panel .ctl-seg { flex: none; width: 100%; box-sizing: border-box; }

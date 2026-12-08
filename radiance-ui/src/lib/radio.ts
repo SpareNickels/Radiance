@@ -8,6 +8,7 @@ import { useReceiverStore } from '../store/receiverStore'
 import { KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController'
 import { PASSBANDS, type PresetMode } from './bands'
 import type { DemodMode } from '../types/radio'
+import { ensureBandFor } from './bandSwitch'
 
 export interface TuneRequest {
   hz:       number
@@ -20,6 +21,8 @@ export interface TuneRequest {
 
 /** Retune the active demodulator (the Kiwi's single channel, or the selected hub demod). */
 export async function tuneTo(req: TuneRequest): Promise<void> {
+  // An OpenWebRX shows one band at a time: a frequency in another band switches to it first.
+  if (useReceiverStore.getState().backend === 'kiwi' && !(await ensureBandFor(req.hz))) return
   const s = useReceiverStore.getState()
   const demod = s.state.demods.find(d => d.id === (s.backend === 'kiwi' ? KIWI_DEMOD_ID : s.state.view.activeDemodId))
   const mode = req.mode ?? demod?.mode

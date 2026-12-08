@@ -652,7 +652,7 @@ export function init(
       if (specStyle === 'filled') {                            // dark palette ends would vanish: lift toward the trace color
         r = r * 0.6; g = g * 0.6 + 70; b = b * 0.6 + 100
         a = 0.28 + 0.5 * norm
-      } else if (specStyle === 'bars') a = 0.9
+      } else if (specStyle === 'bars') a = 1
       grad.addColorStop(k / STOPS, `rgba(${r | 0},${g | 0},${b | 0},${a.toFixed(3)})`)
     }
 
@@ -661,7 +661,8 @@ export function init(
       // bars along instead of re-bucketing the data under fixed columns.
       const binsIn = dispBins.length
       const pxPerBin = Math.abs(binToX(1, pw, binsIn) - binToX(0, pw, binsIn))
-      const G = Math.max(1, Math.round(Math.max(2, 1.5 * d) / Math.max(pxPerBin, 1e-6)))
+      // Each bar is pitch wide with a 1px gap; a wider pitch means less of the row is gap, so the color reads stronger.
+      const G = Math.max(1, Math.round(Math.max(3, 2.5 * d) / Math.max(pxPerBin, 1e-6)))
       const gap = Math.max(1, Math.round(d))
       // Groups that touch the view.
       const posA = xToBin(0, pw, binsIn), posB = xToBin(pw, pw, binsIn)

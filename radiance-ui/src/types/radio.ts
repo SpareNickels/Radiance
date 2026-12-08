@@ -273,7 +273,7 @@ export interface ModuleDefinition {
 export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'KiwiReceiver',       displayName: 'Radio',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
   { id: 'RadioControl',       displayName: 'Radio Control',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
-  { id: 'KiwiTuner',          displayName: 'Tuner',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune', 'serverZoom'] },
+  { id: 'KiwiTuner',          displayName: 'Tuner',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
   { id: 'TuneHistory',        displayName: 'History',            role: 'Controls',  affects: ['tuning'],           requires: [] },
   { id: 'VfoPanel',           displayName: 'VFO — A',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
   { id: 'DemodPanel',         displayName: 'Demod',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
@@ -281,7 +281,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'SpectrumWaterfall',  displayName: 'Waterfall', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
   { id: 'MiniWaterfall',      displayName: 'Mini waterfall',     role: 'Displays',  affects: ['tuning'],           requires: [] },
   { id: 'Waveform',           displayName: 'Waveform',           role: 'Displays',  affects: [],                   requires: [] },
-  { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: ['remoteAgc'] },
+  { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'DecodersPanel',      displayName: 'Decoders',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
   { id: 'PropagationPanel',   displayName: 'Propagation',        role: 'Reference', affects: [],                   requires: [] },
   { id: 'CallsignPanel',      displayName: 'Callsign',           role: 'Reference', affects: [],                   requires: [] },

@@ -7,6 +7,7 @@
 
 import { useReceiverStore } from '../store/receiverStore'
 import { useSettings } from '../store/settingsStore'
+import { useKiwiDetails } from './kiwi/kiwiDetails'
 
 export type Capability =
   | 'tune'            // retune the demodulator frequency / mode / passband
@@ -69,6 +70,14 @@ export function useSource(): SourceKind {
   return useSourceChoice().choice === 'local' ? 'hub' : 'kiwi'
 }
 
+// An OpenWebRX receiver is a web source that shows one fixed slice at a time and does its own gain
+// control: no server-side zoom/pan, no remote AGC.
+const NO_SLICE_CONTROL = new Set<Capability>(['serverZoom', 'remoteAgc'])
+const OWRX_CAPABILITIES: ReadonlySet<Capability> =
+  new Set([...SOURCE_CAPABILITIES.kiwi].filter(c => !NO_SLICE_CONTROL.has(c)))
+
 export function useCapabilities(): ReadonlySet<Capability> {
-  return SOURCE_CAPABILITIES[useSource()]
+  const source = useSource()
+  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
+  return source === 'kiwi' && fixedSlice ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES[source]
 }

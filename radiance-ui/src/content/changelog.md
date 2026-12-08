@@ -1,3 +1,41 @@
+## v0.5.0 · December 8, 2026
+
+Adds **OpenWebRX** receivers alongside KiwiSDR, and a catalog that tells you where each receiver is.
+
+### OpenWebRX receivers
+- Connect to OpenWebRX and OpenWebRX+ receivers, which cover VHF, UHF and more as well as HF. They're in the same catalog, with a Type filter and an "OpenWebRX" tag.
+- A **band strip** under the waterfall switches between the bands a receiver offers, without leaving the display.
+- Typing, stepping or recalling a frequency in another band switches to it for you. Presets and memories work across bands too.
+- **WFM** mode for FM broadcast, and wider filters for AM, narrow FM and wide FM.
+- The Manual tab lets you choose KiwiSDR or OpenWebRX for an address. Anything from the catalog is recognized automatically.
+- The tuner only offers presets the receiver can reach, and the AGC controls hide where a receiver doesn't allow them.
+- The Signal module shows plain dB, since these receivers don't report dBm or S-units.
+- Receiver details are filled in from what the receiver says about itself.
+
+### Catalog
+- Every receiver now shows where it is: region and country as the headline, with the owner's name labeled underneath. Favorites and Recent do the same.
+- Filter by country and region, and sort by place.
+- Filters tuck away behind a funnel button with a smooth slide, and the list is easier to use on a phone.
+- The list refreshes itself daily, and each receiver's status every 20 minutes. It also includes receivers that only kiwisdr.com lists.
+- Each receiver's tuning range is saved, so the catalog can show what it covers.
+- The Radio module has a **☆ Favorite** button to add or remove the receiver you're connected to.
+
+### Tuning
+- New **Seek** buttons jump to the next signal above or below the tuned frequency.
+- The default step is now 100 Hz.
+- The waterfall's zoom buttons close in on the tuned frequency, show virtual zoom levels when the receiver can't zoom, and keep working after you switch tabs.
+- Audio no longer glitches when you change band.
+
+### Waterfall and audio
+- The spectrum's bars are brighter, and the option is now called "Spectrum style".
+- The waveform can show 2, 4 or 8 seconds, and remembers your choice.
+
+### Look and feel
+- Modules slide open and shut instead of snapping.
+- Module titles never clip, and lone off status dots are hidden.
+- Toggle switches keep their pill shape on phones.
+- The top bar no longer shows connection status.
+
 ## v0.4.0 · December 7, 2026
 
 ### Phones and tablets

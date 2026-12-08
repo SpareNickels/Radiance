@@ -3,7 +3,7 @@ import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import {
-  DEFAULT_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
+  DEFAULT_NYQUIST, WIDE_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
   type Preset, type PresetMode,
 } from '../../lib/bands'
 import RackModule from '../rack/RackModule'
@@ -15,6 +15,8 @@ import { tuneTo } from '../../lib/radio'
 import { bandStackFor } from '../../store/tuneHistory'
 import { fs } from '../../lib/fs'
 import { Slider, Segmented } from '../ui/Controls'
+import { profileRanges, type ProfileRange } from '../../lib/bandSwitch'
+import { SignalSeek } from '../../lib/signalSeek'
 
 const KIWI_ID = 'kiwi'
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
@@ -55,7 +57,7 @@ export default function KiwiTuner() {
   const { playing, start, stop } = useDemodAudio(KIWI_ID, volume, muted)
 
   // The waterfall snaps clicks and its hover cursor to this same step.
-  const [stepHz, setStepHzLocal] = useState(() => STEPS.some(s => s.hz === sharedStepHz) ? sharedStepHz : 5_000)
+  const [stepHz, setStepHzLocal] = useState(() => STEPS.some(s => s.hz === sharedStepHz) ? sharedStepHz : 100)
   const setStepHz = (hz: number) => { setStepHzLocal(hz); setSharedStep(hz) }
   useEffect(() => { setSharedStep(stepHz) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState(false)
@@ -68,14 +70,49 @@ export default function KiwiTuner() {
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
   const band  = live ? bandAt(hz / 1000) : undefined
   const audioRate = useKiwiDetails(s => s.details.audioRateHz)
-  const nyq = audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  // What this receiver can tune to right now: a Kiwi's whole range, or the slice an OpenWebRX is set to.
+  const rangeHz = useKiwiDetails(s => s.details.rangeHz)
+  // An OpenWebRX can also reach the other bands it offers (by switching to them), so those count as in range.
+  const host = useReceiverStore(s => s.kiwiHost), port = useReceiverStore(s => s.kiwiPort)
+  const profiles = useKiwiDetails(s => s.details.profiles)
+  const [others, setOthers] = useState<ProfileRange[]>([])
+  useEffect(() => { let live = true; void profileRanges().then(r => { if (live) setOthers(r) }); return () => { live = false } }, [host, port, profiles])
+  const here: [number, number] = rangeHz ?? [1_000, 30_000_000]
+  const range: [number, number] = others.length
+    ? [Math.min(here[0], ...others.map(p => p.lo)), Math.max(here[1], ...others.map(p => p.hi))]
+    : here
+  const owrx = useKiwiDetails(s => s.details.zoomMax === 0)
+  const nyq = owrx ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
   const [wMin, wMax] = widthRange(mode, nyq)
 
   function tune(newHz: number, newMode: PresetMode = mode, lo?: number, hi?: number) {
     if (!live) return
-    const clamped = Math.max(1_000, Math.min(30_000_000, newHz))
+    // Between the bands an OpenWebRX offers there is nothing to tune: go to the nearest edge of one.
+    const bands: [number, number][] = others.length ? [here, ...others.map(o => [o.lo, o.hi] as [number, number])] : [here]
+    const clampTo = (r: [number, number]) => Math.max(r[0], Math.min(r[1], newHz))
+    const clamped = bands.map(clampTo).sort((x, y) => Math.abs(x - newHz) - Math.abs(y - newHz))[0]
     const [dl, dh] = PASSBANDS[newMode]
     void tuneTo({ hz: clamped, mode: newMode as DemodMode, lowHz: lo ?? dl, highHz: hi ?? dh })
+  }
+
+  // Seek: jump to the nearest signal in the spectrum we are receiving.
+  const subscribeWaterfall = useReceiverStore(s => s.subscribeWaterfall)
+  const seeker = useRef(new SignalSeek())
+  const [seekMsg, setSeekMsg] = useState('')
+  useEffect(() => subscribeWaterfall(line => {
+    if (line.loHz === undefined || line.hiHz === undefined) return
+    seeker.current.push({ bins: line.dbmBins, loHz: line.loHz, hiHz: line.hiHz })
+  }), [subscribeWaterfall])
+  function seek(dir: 1 | -1) {
+    const sk = seeker.current
+    const found = sk.ready ? sk.next(hz, dir, Math.max(stepHz, 500)) : null
+    if (found === null) {
+      setSeekMsg(sk.ready ? 'No signal in view' : 'Listening for signals…')
+      setTimeout(() => setSeekMsg(''), 2500)
+      return
+    }
+    setSeekMsg('')
+    tune(Math.round(found / stepHz) * stepHz)
   }
 
   // Same grid the waterfall snaps clicks to, so Up/Down and a click agree.
@@ -92,6 +129,9 @@ export default function KiwiTuner() {
     const [lo, hi] = edgesForWidth(mode, w, nyq)
     void tuneTo({ hz, mode: mode as DemodMode, lowHz: lo, highHz: hi })
   }
+
+  // Only offer presets this receiver can actually reach (an OpenWebRX covers one slice; switch slice with the band strip).
+  const inRange = (p: Preset) => { const hz = p.kHz * 1000; return others.length ? others.some(o => hz >= o.lo && hz <= o.hi) || (hz >= here[0] && hz <= here[1]) : hz >= range[0] && hz <= range[1] }
 
   function usePreset(p: Preset) {
     if (!live) return
@@ -223,12 +263,17 @@ export default function KiwiTuner() {
           )}
           <button style={{ ...bigBtn, opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => step(1)}>Up ▶</button>
         </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
+          <button style={{ ...bigBtn, padding: '6px 0', opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => seek(-1)} title="Jump to the next signal below this frequency">◀◀ Seek</button>
+          <button style={{ ...bigBtn, padding: '6px 0', opacity: live ? 1 : 0.4 }} disabled={!live} onClick={() => seek(1)} title="Jump to the next signal above this frequency">Seek ▶▶</button>
+        </div>
+        {seekMsg && <div style={{ ...label8, marginTop: 4, marginBottom: 0, textAlign: 'center' }}>{seekMsg}</div>}
       </div>
 
       {/* Mode + width */}
       {!cond && <div style={{ marginBottom: 8 }}>
         <div style={label8}>Mode</div>
-        <Segmented value={live ? mode : null} disabled={!live} options={MODES.map(m => [m, m] as [PresetMode, string])} onChange={changeMode} />
+        <Segmented value={live ? mode : null} disabled={!live} options={(owrx && range[0] < 108e6 && range[1] > 76e6 ? [...MODES, 'WFM' as PresetMode] : MODES).map(m => [m, m] as [PresetMode, string])} onChange={changeMode} />
         <div style={{ height: 6 }} />
         <Slider stacked label="Bandwidth" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : wMin < 100 ? 10 : 50}
                 value={Math.max(wMin, Math.min(wMax, width || wMin))} format={v => live ? `${v} Hz` : ''}
@@ -236,11 +281,11 @@ export default function KiwiTuner() {
       </div>}
 
       {/* Band presets */}
-      {!cond && PRESET_GROUPS.map(g => (
+      {!cond && PRESET_GROUPS.map(g => ({ g, ok: g.presets.filter(p => inRange(p)) })).filter(x => x.ok.length > 0).map(({ g }) => (
         <div key={g.title} style={{ marginBottom: 6 }}>
           <div style={label8}>{g.title}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))', gap: 3 }}>
-            {g.presets.map(p => (
+            {g.presets.filter(inRange).map(p => (
               <button key={p.label} style={{ ...presetBtn, opacity: live ? 1 : 0.4 }} disabled={!live}
                       onClick={() => usePreset(p)} title={`${p.kHz} kHz ${p.mode}`}>{p.label}</button>
             ))}

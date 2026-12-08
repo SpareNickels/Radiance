@@ -95,6 +95,8 @@ which looks blocky next to fresh rows. "Rows from before a zoom" (⚙ menu) keep
 6. If the radio has a directory like receiverbook, add a snapshot script under `scripts/` in the style of
    `fetch-catalog.mjs` / `check-catalog.mjs`.
 
+See [architecture.md](architecture.md) for how the browser, server and receivers fit together.
+
 Known Kiwi facts worth remembering: audio is 12 kHz (some firmware 20.25 kHz), so passbands are limited to
 ±rate/2 (`widthRange` in `lib/bands.ts` takes the Nyquist from the receiver); the waterfall arrives as 1024 bins
 at roughly 10 rows/s; an anonymous connect that is refused (`badp=1`) means the password-free channels are full
@@ -139,12 +141,25 @@ exist while connected to that radio. The old fixed 20-slot list migrates into gl
 
 ## Receiver catalog
 
+- Radiance.Server keeps it fresh itself (`Services/CatalogService.cs`): the list from receiverbook every 24 h
+  (`Catalog:ListHours`), each receiver's `/status` every 20 min (`Catalog:HealthMinutes`), written under
+  `catalog-data/` (`Catalog:DataDir`) and served at `/catalog/*.json` ahead of the copies in the UI build.
+  A failed run keeps the last good file; `Catalog:Enabled=false` turns it off. Hosts that resolve to private
+  addresses are never probed. The relay allowlist reads the refreshed list too. kiwisdr.com's own directory is
+  behind a human click-through gate, so it is not fetched; receivers seen only there (saved by hand from the
+  page) live in `public/catalog/extra.json` and are merged into every refresh.
+- The two npm scripts below stay as the manual way to refresh the baked-in fallback copies.
 - `npm run catalog` snapshots receiverbook's KiwiSDR list to `public/catalog/kiwisdr.json` (receiverbook sends
   no CORS headers, so the browser cannot read it directly).
 - `npm run catalog:check` fetches each receiver's public `/status` page once (no audio connection) and writes
   `public/catalog/health.json`: reachable, public/private, users, SNR, GPS lock. The Catalog tab hides dead,
   private and full receivers by default, shows load and SNR, and sorts by signal or free slots. Re-run it
   whenever the list feels stale; "full" goes out of date within hours.
+- Entries have a `kind`: none means a KiwiSDR, `openwebrx` means an OpenWebRX / OpenWebRX+ receiver (about 430 of them,
+  from the same receiverbook page). `backends/kiwi/OwrxSession.ts` speaks its protocol (one `/ws/` socket, JSON control,
+  IMA-ADPCM audio and waterfall) behind the same controller as a Kiwi. It shows the receiver's whole band with no
+  server-side zoom (zoom crops locally), tunes by moving an offset inside that band, and gets health from `/status.json`.
+  The relay reaches it at `/relay/owrx/{host:port}`.
 - Only plain `ws://` receivers (about 97% of the list) need the server relay when the page is served over HTTPS.
 
 ## Location

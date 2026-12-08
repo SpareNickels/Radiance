@@ -1,21 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { kiwiAudio } from '../../backends/kiwi/KiwiAudio'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
+import { useSettings } from '../../store/settingsStore'
 
 // Streaming audio waveform: new audio enters at the right edge and scrolls left,
 // drawn as per-column min/max envelopes (like a hardware scope in roll mode).
 // Taps the decoded audio directly, so it runs whether or not you are listening.
 
-const WINDOWS = [0.5, 1, 2, 4] as const   // seconds across the screen
+const WINDOWS = [2, 4, 8] as const   // seconds across the screen
 const GAINS   = [1, 2, 4, 8] as const
 
 export default function Waveform() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [windowSec, setWindowSec] = useState<number>(2)
-  const [gain, setGain] = useState<number>(2)
-  const cfg = useRef({ windowSec: 2, gain: 2 })
+  // Saved with the other module settings, so the choice survives a reload.
+  const mod = useSettings(s => s.modules.Waveform)
+  const setModule = useSettings(s => s.setModule)
+  const windowSec = (WINDOWS as readonly unknown[]).includes(mod?.windowSec) ? mod!.windowSec as number : 4
+  const gain = (GAINS as readonly unknown[]).includes(mod?.gain) ? mod!.gain as number : 2
+  const setWindowSec = (v: number) => setModule('Waveform', 'windowSec', v)
+  const setGain = (v: number) => setModule('Waveform', 'gain', v)
+  const cfg = useRef({ windowSec: 4, gain: 2 })
   useEffect(() => { cfg.current = { windowSec, gain } }, [windowSec, gain])
 
   useEffect(() => {

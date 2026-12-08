@@ -43,6 +43,8 @@ builder.Services.AddSignalR(o =>
 // RadioService is a singleton — it owns the hardware session and DSP pipeline
 // for the lifetime of the process.
 builder.Services.AddSingleton<RadioService>();
+builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogService>());
 builder.Services.AddSingleton<KiwiRelay>();
 
 // One origin: .NET owns the public port and proxies/serves the frontend itself, so no CORS.
@@ -62,6 +64,19 @@ var app = builder.Build();
 
 // ── Middleware ────────────────────────────────────────────────────────────────
 app.UseWebSockets();
+
+// The refreshed catalog files win over the copies baked into the UI build (those stay as the fallback).
+app.Use(async (ctx, next) =>
+{
+    if (HttpMethods.IsGet(ctx.Request.Method) && ctx.RequestServices.GetRequiredService<CatalogService>().FileFor(ctx.Request.Path) is { } file)
+    {
+        ctx.Response.Headers.CacheControl = "no-cache";
+        ctx.Response.ContentType = "application/json";
+        await ctx.Response.SendFileAsync(file);
+        return;
+    }
+    await next();
+});
 if (!isDev)
 {
     app.UseDefaultFiles();
@@ -140,6 +155,7 @@ app.MapGet("/ws/audio", async (HttpContext ctx, RadioService radio) =>
 // ── Kiwi ws→wss relay ─────────────────────────────────────────────────────────
 // Lets an HTTPS page reach plain-ws:// KiwiSDRs. Allowlisted hosts only (see KiwiRelay.cs).
 app.MapGet("/relay/info", (KiwiRelay r) => Results.Ok(new { enabled = r.Enabled }));
+app.Map("/relay/owrx/{target}", (HttpContext ctx, KiwiRelay r, string target) => r.HandleAsync(ctx, target, "0", "ws"));
 app.Map("/relay/kiwi/{target}/{ts}/{**rest}",
     (HttpContext ctx, KiwiRelay r, string target, string ts, string rest) => r.HandleAsync(ctx, target, ts, rest));
 
