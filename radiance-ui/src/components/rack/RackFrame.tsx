@@ -16,8 +16,10 @@ import Waveform from '../modules/Waveform'
 import KiwiTuner from '../modules/KiwiTuner'
 import KiwiSignal from '../modules/KiwiSignal'
 import DecodersPanel from '../modules/DecodersPanel'
+import SpeechPanel from '../modules/SpeechPanel'
 import PropagationPanel from '../modules/PropagationPanel'
 import CallsignPanel from '../modules/CallsignPanel'
+import ClockPanel from '../modules/ClockPanel'
 
 // Map moduleId → component
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
@@ -33,8 +35,10 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   KiwiTuner,
   KiwiSignal,
   DecodersPanel,
+  SpeechPanel,
   PropagationPanel,
   CallsignPanel,
+  ClockPanel,
 }
 
 const SCREWS = Array.from({ length: 16 })
@@ -45,6 +49,7 @@ const ELASTIC: Record<string, { grow: number; scrolls?: boolean }> = {
   SpectrumWaterfall: { grow: 4 },
   Waveform:          { grow: 1 },
   DecodersPanel:     { grow: 3, scrolls: true },
+  SpeechPanel:       { grow: 2, scrolls: true },
 }
 
 export default function RackFrame() {

@@ -14,9 +14,15 @@ export const PLATES: PlateStyle[] = ['flat', 'steel', 'aluminum', 'gunmetal', 'b
 export type BarColor = 'original' | 'slate' | 'graphite' | 'black' | 'navy' | 'teal' | 'steel'
 export const BAR_COLORS: BarColor[] = ['original', 'slate', 'graphite', 'black', 'navy', 'teal', 'steel']
 
+/** How prominent readouts are drawn: plain glowing text, or like a hardware display (seven-segment digits for
+ *  numbers, dot matrix for text). */
+export type ReadoutStyle = 'standard' | 'hardware'
+
 export interface GlobalSettings {
   plate: PlateStyle
   bar: BarColor
+  /** Default look of readouts. Each module can override it in its ⚙ menu. */
+  readout: ReadoutStyle
   /** Multiplier applied to every UI font size. */
   textScale: number
   /** No text is ever drawn smaller than this many CSS px. */
@@ -30,6 +36,7 @@ export interface GlobalSettings {
 export const GLOBAL_DEFAULTS: GlobalSettings = {
   plate: 'black',
   bar: 'slate',
+  readout: 'hardware',
   textScale: 1.15,
   minTextPx: 11,
   textBrightness: 0.35,
@@ -123,6 +130,13 @@ export function useModuleSetting<T>(moduleId: string, key: string, fallback: T):
   const v = useSettings(s => s.modules[moduleId]?.[key]) as T | undefined
   const setModule = useSettings(s => s.setModule)
   return [v === undefined ? fallback : v, (next: T) => setModule(moduleId, key, next)]
+}
+
+/** The readout style a module should use: its own choice if it made one, else the global default. */
+export function useReadoutStyle(moduleId: string, key = 'readout'): ReadoutStyle {
+  const own = useSettings(s => s.modules[moduleId]?.[key]) as string | undefined
+  const global = useSettings(s => s.global.readout)
+  return own === 'hardware' || own === 'vfd' ? 'hardware' : own === 'standard' ? 'standard' : global   // 'vfd' = older saved value
 }
 
 // ── Applying appearance ─────────────────────────────────────────────────────

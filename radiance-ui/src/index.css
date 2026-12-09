@@ -304,6 +304,19 @@ html, body, #root {
 
 @keyframes blink { 50% { opacity: 0; } }
 
+/* Terminal dress for a VFD screen: black glass, phosphor glow, scanlines, inverse-video hover. */
+.vfd-term { position: relative; background: #010804; color: var(--vfd-primary); font-family: var(--font-mono);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--vfd-primary) 45%, transparent); }
+.vfd-term::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px),
+              radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%); }
+.vfd-term .vfd-header { color: var(--vfd-secondary); }
+.vfd-term .vfd-row-hover:hover { background: color-mix(in srgb, var(--vfd-primary) 14%, transparent); }
+.vfd-term .vfd-row-active { background: color-mix(in srgb, var(--vfd-primary) 8%, transparent) !important; }
+.vfd-term .vfd-divider { border-bottom: none; }
+.vfd-term .vfd-text-dim { color: var(--vfd-secondary); }
+@media (prefers-reduced-motion: reduce) { .vfd-cursor { animation: none; } }
+
 /* ── Common controls ──────────────────────────────────────────────────────── */
 .ctrl-row {
   display: flex;

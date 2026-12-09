@@ -10,7 +10,8 @@ import RackModule from '../rack/RackModule'
 import { sharedStepHz, setSharedStep, stepOnGrid } from '../../lib/sharedStep'
 import type { DemodMode } from '../../types/radio'
 import { useModuleSize } from '../../lib/moduleSize'
-import { useModuleSetting } from '../../store/settingsStore'
+import { useModuleSetting, useReadoutStyle } from '../../store/settingsStore'
+import Readout, { READOUT_OPTION } from '../ui/Readout'
 import { tuneTo } from '../../lib/radio'
 import { bandStackFor } from '../../store/tuneHistory'
 import { fs } from '../../lib/fs'
@@ -155,6 +156,7 @@ export default function KiwiTuner() {
   const { size } = useModuleSize('KiwiTuner')
   const cond = size === 'condensed'
   const [keyboard] = useModuleSetting('KiwiTuner', 'keyboard', true)
+  const look = useReadoutStyle('KiwiTuner')
 
   // Keyboard: ←/→ tune by the step, ↑/↓ change bandwidth; Shift = 10× / 5× bigger jumps.
   // Active anywhere on the page except while typing in a text field.
@@ -195,7 +197,7 @@ export default function KiwiTuner() {
       moduleId="KiwiTuner"
       title="Tuner"
       condensed
-      options={[{ key: 'keyboard', label: 'Keyboard tuning', type: 'toggle', default: true }]}
+      options={[{ key: 'keyboard', label: 'Keyboard tuning', type: 'toggle', default: true }, READOUT_OPTION]}
       meta={<>
         <div className={`faceplate-led ${live ? '' : 'off'}`} />
         {size === 'minimized' && live && <span>{(hz / 1e6).toFixed(4)} MHz · {mode}</span>}
@@ -216,12 +218,10 @@ export default function KiwiTuner() {
             }}
           />
         ) : (
-          <div className="freq-readout" title="Click to type a frequency · scroll to step"
-               style={{ cursor: live ? 'text' : 'default', opacity: live ? 1 : 0.4 }}
-               onClick={() => { if (live) { setText((hz / 1e6).toFixed(4)); setEditing(true) } }}>
-            {live ? (hz / 1e6).toFixed(4) : '—.————'}
-            <span className="freq-unit">MHz</span>
-          </div>
+          <Readout look={look} px={26} unit="MHz" title="Click to type a frequency · scroll to step"
+                   text={live ? (hz / 1e6).toFixed(4) : '—.————'}
+                   style={{ cursor: live ? 'text' : 'default', opacity: live ? 1 : 0.4 }}
+                   onClick={() => { if (live) { setText((hz / 1e6).toFixed(4)); setEditing(true) } }} />
         )}
         <div className="freq-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <span>{live ? `${mode} · ${width} Hz` : 'NOT CONNECTED'}</span>

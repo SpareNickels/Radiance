@@ -283,8 +283,10 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'Waveform',           displayName: 'Waveform',           role: 'Displays',  affects: [],                   requires: [] },
   { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'DecodersPanel',      displayName: 'Decoders',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
+  { id: 'SpeechPanel',        displayName: 'Speech',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
   { id: 'PropagationPanel',   displayName: 'Propagation',        role: 'Reference', affects: [],                   requires: [] },
   { id: 'CallsignPanel',      displayName: 'Callsign',           role: 'Reference', affects: [],                   requires: [] },
+  { id: 'ClockPanel',         displayName: 'Clock',              role: 'Reference', affects: [],                   requires: [] },
 ];
 
 export function formatHz(hz: number): string {

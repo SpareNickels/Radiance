@@ -1,3 +1,25 @@
+## v0.6.0 · December 9, 2026
+
+Adds a **Speech** module that guesses the language being spoken, a **Clock**, hardware-style displays, and installing Radiance as an app.
+
+### Speech
+- A **Speech** module listens to the frequency you are tuned to, tells you when someone is talking, and guesses the language. It all runs in your browser, and nothing you hear is sent anywhere.
+- Pick a model size (Tiny, Base or Small). The download size is shown up front, with a warning when the browser says you are on mobile data. Models already downloaded are marked.
+- Needs a receiver whose audio the browser can hear. A faster, more accurate model is used when your browser supports WebGPU.
+
+### Hardware displays
+- Frequency, clock, callsign and propagation numbers can look like real hardware: glowing seven-segment digits for numbers and dot matrix for text. It is the default.
+- Choose **Hardware** or **Standard** under Settings, Readouts, or give a single module its own look from its ⚙ menu.
+- Propagation numbers can be colored by condition (green good, amber unsettled, red storm), or set to a fixed color.
+- The **Memory** list now looks like a terminal, with a blinking cursor and a prompt. Labels too long to fit scroll across the display a dot column at a time. Turn it off from the module's ⚙ menu.
+
+### Clock
+- A small **Clock** module shows UTC, your local time and the receiver's local time. In its ⚙ menu you choose which to show, the look (hardware, standard or subtle), size, seconds, 12 or 24 hour, and an optional date.
+- Receiver time uses the receiver's real timezone, and falls back to an estimate from its longitude if the lookup is not available.
+
+### App
+- Radiance can be installed to your home screen as an app, with its own icon. It still checks for the latest version every time it opens.
+
 ## v0.5.0 · December 8, 2026
 
 Adds **OpenWebRX** receivers alongside KiwiSDR, and a catalog that tells you where each receiver is.

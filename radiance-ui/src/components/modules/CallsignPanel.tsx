@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
-import { useModuleSetting } from '../../store/settingsStore'
+import { useModuleSetting, useReadoutStyle } from '../../store/settingsStore'
+import Readout, { READOUT_OPTION } from '../ui/Readout'
 import { useSettings } from '../../store/settingsStore'
 import { useCallsign, showCallsign } from '../../store/callsignStore'
 import {
@@ -36,6 +37,7 @@ export default function CallsignPanel() {
   const current = useCallsign(s => s.current)
   const history = (useSettings(s => s.modules.CallsignPanel?.history) as string[] | undefined) ?? []
   const [useUs] = useModuleSetting('CallsignPanel', 'usLookup', true)
+  const look = useReadoutStyle('CallsignPanel')
   const [text, setText] = useState('')
   const [, bump] = useState(0)
   const loc = useRadioLocation()
@@ -68,7 +70,7 @@ export default function CallsignPanel() {
 
   return (
     <RackModule moduleId="CallsignPanel" title="Callsign" condensed
-      options={[{ key: 'usLookup', label: 'US license lookup', type: 'toggle', default: true }]}
+      options={[{ key: 'usLookup', label: 'US license lookup', type: 'toggle', default: true }, READOUT_OPTION]}
       meta={current ? <span>{current}</span> : undefined}>
       <div style={{ display: 'flex', gap: 4 }}>
         <input className="ctrl-input" value={text} placeholder="Callsign, e.g. W1AW" maxLength={14} spellCheck={false}
@@ -93,7 +95,7 @@ export default function CallsignPanel() {
       {current && (
         <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-            <span className="freq-readout" style={{ fontSize: fs(22) }}>{current}</span>
+            <Readout look={look} px={22} text={current} />
             {info && <span style={{ ...mono, fontSize: fs(11), color: 'var(--text-primary)' }}>{info.country}</span>}
           </div>
           {!info && (

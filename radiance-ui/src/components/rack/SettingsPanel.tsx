@@ -72,6 +72,10 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
+        <div className="st-section">Readouts</div>
+        <Segmented label="Look" value={g.readout} options={[['hardware', 'Hardware'], ['standard', 'Standard']] as ['hardware' | 'standard', string][]} onChange={v => setGlobal('readout', v)} />
+        <div className="st-note">Hardware draws numbers as glowing seven-segment digits and text as dot matrix. A module can use its own look from its ⚙ menu.</div>
+
         <div className="st-section">Screen</div>
         <Toggle label="Keep screen on" checked={g.keepAwake} onChange={v => setGlobal('keepAwake', v)} />
 

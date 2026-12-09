@@ -6,7 +6,9 @@ import { fetchSpaceWeather, type SpaceWeather } from '../../lib/spaceWeather'
 import { sunInfo, localSolarTime, type SunInfo } from '../../lib/sun'
 import { MANUAL_LOC_MODULE, manualLocKey, parseLocationInput, useRadioLocation } from '../../lib/location'
 import { useRadioKey } from '../../store/memoryStore'
-import { useSettings } from '../../store/settingsStore'
+import { useSettings, useReadoutStyle, useModuleSetting } from '../../store/settingsStore'
+import Readout, { READOUT_OPTION, TINT_OPTION, tintColor } from '../ui/Readout'
+import type { ReadoutStyle } from '../../store/settingsStore'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
 const REFRESH_MS = 5 * 60_000
@@ -42,11 +44,14 @@ function bandHints(sun: SunInfo | null, sfi?: number): string[] {
 
 const hhmm = (d?: Date) => d ? `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}Z` : '—'
 
-function Tile({ label, value, sub, color, tip, onTip }: { label: string; value: string; sub?: string; color: string; tip: string; onTip: (t: string) => void }) {
+function Tile({ label, value, sub, color, tip, onTip, look, tint }: { label: string; value: string; sub?: string; color: string; tip: string; onTip: (t: string) => void; look: ReadoutStyle; tint: string }) {
+  const hw = look === 'hardware'
   return (
     <div title={tip} onClick={() => onTip(tip)} style={{ flex: 1, minWidth: 0, background: '#0a0d0f', border: '1px solid var(--border)', padding: '5px 7px', cursor: 'help' }}>
       <div style={{ ...mono, fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>{label}</div>
-      <div style={{ ...mono, fontSize: fs(15), color, lineHeight: 1.2 }}>{value}</div>
+      {hw
+        ? <div style={{ padding: '3px 0 2px' }}><Readout bare look={look} px={17} text={value} color={color === 'var(--text-dim)' ? color : tintColor(tint, color)} /></div>
+        : <div style={{ ...mono, fontSize: fs(15), color, lineHeight: 1.2 }}>{value}</div>}
       {sub && <div style={{ ...mono, fontSize: fs(9), color }}>{sub}</div>}
     </div>
   )
@@ -83,6 +88,8 @@ export default function PropagationPanel() {
   const loc = useRadioLocation()
   const radio = useRadioKey()
   const setModule = useSettings(s => s.setModule)
+  const look = useReadoutStyle('PropagationPanel')
+  const [tint] = useModuleSetting('PropagationPanel', 'tint', 'cyan')
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [bad, setBad] = useState(false)
@@ -115,16 +122,16 @@ export default function PropagationPanel() {
   const phaseIcon = sun?.phase === 'day' ? '☀' : sun?.phase === 'night' ? '☾' : '◐'
 
   return (
-    <RackModule moduleId="PropagationPanel" title="Propagation" condensed
+    <RackModule moduleId="PropagationPanel" title="Propagation" condensed options={[READOUT_OPTION, TINT_OPTION]}
       meta={<>
         {wx?.sfi !== undefined && <span>SFI {wx.sfi}</span>}
         {wx?.kp !== undefined && <span>K {wx.kp.toFixed(wx.kp % 1 ? 1 : 0)}</span>}
       </>}>
       {/* Space weather */}
       <div style={{ display: 'flex', gap: 6 }}>
-        <Tile label="Solar flux" value={wx?.sfi !== undefined ? String(wx.sfi) : '—'} sub={sfiShort(wx?.sfi)} color={sfiColor(wx?.sfi)} tip={TIP_SFI} onTip={showTip} />
-        <Tile label="Geomagnetic" value={wx?.kp !== undefined ? wx.kp.toFixed(1) : '—'} sub={kpShort(wx?.kp)} color={kpColor(wx?.kp)} tip={TIP_KP} onTip={showTip} />
-        <Tile label="Solar flare" value={wx?.xrayClass ?? '—'} sub={flareShort(wx?.xrayClass)} color={flareColor(wx?.xrayClass)} tip={TIP_FLARE} onTip={showTip} />
+        <Tile label="Solar flux" value={wx?.sfi !== undefined ? String(wx.sfi) : '—'} sub={sfiShort(wx?.sfi)} color={sfiColor(wx?.sfi)} tip={TIP_SFI} onTip={showTip} look={look} tint={tint} />
+        <Tile label="Geomagnetic" value={wx?.kp !== undefined ? wx.kp.toFixed(1) : '—'} sub={kpShort(wx?.kp)} color={kpColor(wx?.kp)} tip={TIP_KP} onTip={showTip} look={look} tint={tint} />
+        <Tile label="Solar flare" value={wx?.xrayClass ?? '—'} sub={flareShort(wx?.xrayClass)} color={flareColor(wx?.xrayClass)} tip={TIP_FLARE} onTip={showTip} look={look} tint={tint} />
       </div>
       {!cond && wx?.xraySeries && <Spark series={wx.xraySeries} />}
       {wx?.error && <div style={{ ...mono, fontSize: fs(9), color: 'var(--warn)', marginTop: 4 }}>{wx.error}</div>}

@@ -6,6 +6,8 @@ import { bandAt } from '../../lib/bands'
 import { tuneTo } from '../../lib/radio'
 import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
+import PixelText from '../ui/PixelText'
+import ScrollPixelText from '../ui/ScrollPixelText'
 import { fs } from '../../lib/fs'
 import { useModuleSetting } from '../../store/settingsStore'
 
@@ -46,6 +48,7 @@ export default function MemoryPanel() {
 
   const store  = useMemories()
   const items  = useMemo(() => memoriesFor(store, key), [store, key])
+  const [terminal] = useModuleSetting('MemoryPanel', 'terminal', true)
   const [label, setLabel] = useState('')
   const [note, setNote]   = useState('')
   const live = !!demod
@@ -77,6 +80,7 @@ export default function MemoryPanel() {
     <RackModule
       moduleId="MemoryPanel"
       title="Memory"
+      options={[{ key: 'terminal', label: 'Terminal look', type: 'toggle', default: true }]}
       titleStyle="brushedaluminum"
       meta={<span>{items.length} {scope === 'global' ? 'global' : 'this radio'}</span>}
     >
@@ -91,19 +95,28 @@ export default function MemoryPanel() {
 
       <VfdScreen
         palette="green"
+        terminal={terminal}
         maxHeight={240}
         header={
+          terminal ? (
+            <>
+              <span style={{ flex: 1 }}><PixelText text="LABEL" cell={1.5} /></span>
+              <PixelText text="MHZ  MODE" cell={1.5} />
+              <span style={{ width: 20 }} />
+            </>
+          ) : (
           <>
             <span style={{ flex: 1 }}>LABEL</span>
             <span style={{ width: 84, textAlign: 'right' }}>MHZ</span>
             <span style={{ width: 40, textAlign: 'right' }}>MODE</span>
             <span style={{ width: 20 }} />
-          </>
+          </>)
         }
       >
         {sorted.length === 0 && (
           <div className="vfd-text-dim" style={{ padding: '8px 6px' }}>
-            {scope === 'global' ? 'Nothing saved. Tune somewhere and press Save.' : 'No memories for this receiver yet.'}
+            {terminal ? <PixelText text={scope === 'global' ? '> NOTHING SAVED' : '> NO MEMORIES YET'} />
+              : scope === 'global' ? 'Nothing saved. Tune somewhere and press Save.' : 'No memories for this receiver yet.'}
           </div>
         )}
         {sorted.map(m => (
@@ -111,15 +124,24 @@ export default function MemoryPanel() {
                title={[m.note, live ? 'Click to tune' : 'Connect to a receiver to tune'].filter(Boolean).join(' — ')}
                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px', minHeight: 22, cursor: live ? 'pointer' : 'default', opacity: live ? 1 : 0.6 }}
                onClick={() => void recall(m)}>
-            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {m.label}{m.zoom !== undefined && <span style={{ opacity: 0.6 }}> ⌕{m.zoom}</span>}
-            </span>
-            <span style={{ width: 84, textAlign: 'right' }}>{fmtMHz(m.hz)}</span>
-            <span style={{ width: 40, textAlign: 'right' }}>{m.mode}</span>
+            {terminal ? (<>
+              <ScrollPixelText text={`${current(m) ? '>' : ' '} ${m.label}`} />
+              <PixelText text={`${fmtMHz(m.hz)} ${m.mode.padEnd(3)}`} />
+            </>) : (<>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {m.label}{m.zoom !== undefined && <span style={{ opacity: 0.6 }}> {'⌕'}{m.zoom}</span>}
+              </span>
+              <span style={{ width: 84, textAlign: 'right' }}>{fmtMHz(m.hz)}</span>
+              <span style={{ width: 40, textAlign: 'right' }}>{m.mode}</span>
+            </>)}
             <button style={{ width: 20, background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', opacity: 0.6, padding: 0 }}
                     title="Delete" onClick={e => { e.stopPropagation(); store.remove(key, m.id) }}>✕</button>
           </div>
         ))}
+        {terminal && <div className="vfd-text-secondary" style={{ padding: '4px 6px', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <PixelText text={`${scope === 'global' ? '~' : kiwiHost}$`} />
+          <span className="vfd-cursor" style={{ width: 8, height: 14, background: 'currentColor', boxShadow: '0 0 6px currentColor' }} />
+        </div>}
       </VfdScreen>
 
       <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>

@@ -12,6 +12,11 @@ initAudioFxBinding()
 initTuneHistory()
 initUpdateCheck()
 
+// Installable app: the service worker only keeps an offline copy of the page; it never serves stale code.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* insecure or unsupported: just a website */ }) })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

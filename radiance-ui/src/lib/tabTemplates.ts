@@ -17,7 +17,7 @@ export const TAB_TEMPLATES: Template[] = [
   { id: 'listen', label: 'Listen', hint: 'Radio, tuner, waterfall and signal',
     columns: [['KiwiReceiver', 'KiwiTuner', 'MemoryPanel', 'TuneHistory'], ['SpectrumWaterfall', 'KiwiSignal', 'Waveform']] },
   { id: 'digital', label: 'Digital', hint: 'Waterfall with the decoders beside it',
-    columns: [['KiwiTuner', 'KiwiSignal'], ['SpectrumWaterfall', 'DecodersPanel']], condensed: ['KiwiSignal'] },
+    columns: [['KiwiTuner', 'KiwiSignal', 'SpeechPanel'], ['SpectrumWaterfall', 'DecodersPanel']], condensed: ['KiwiSignal'] },
   { id: 'propagation', label: 'Propagation', hint: 'Conditions, callsign lookup and the radio',
     columns: [['PropagationPanel', 'CallsignPanel'], ['KiwiReceiver', 'KiwiTuner', 'MiniWaterfall']] },
   { id: 'blank', label: 'Blank', hint: 'Empty. Add modules in Layout',

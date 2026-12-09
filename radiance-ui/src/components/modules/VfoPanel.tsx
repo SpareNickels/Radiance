@@ -2,6 +2,8 @@ import { useState, type KeyboardEvent } from 'react'
 import { useReceiverStore, selectHardware, selectView } from '../../store/receiverStore'
 import { spanLowHz, spanHighHz } from '../../types/radio'
 import RackModule from '../rack/RackModule'
+import Readout, { READOUT_OPTION } from '../ui/Readout'
+import { useReadoutStyle } from '../../store/settingsStore'
 import { setSharedStep } from '../../lib/sharedStep'
 import { fs } from '../../lib/fs'
 
@@ -125,6 +127,8 @@ export default function VfoPanel() {
     opacity: stepping ? 0.4 : 1,
   }
 
+  const look = useReadoutStyle('VfoPanel')
+
   // Is the view cursor actually sitting at the hardware center?
   const viewAtCenter = Math.abs(viewHz - hardware.hwCenterHz) < 1
 
@@ -132,15 +136,13 @@ export default function VfoPanel() {
     <RackModule
       moduleId="VfoPanel"
       title="VFO — A"
+      options={[READOUT_OPTION]}
       meta={<div className="faceplate-led" title="PLL Lock" />}
     >
       {/* Frequency display */}
       <div style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid var(--border)' }}>
         {/* Primary readout: view cursor position */}
-        <div className="freq-readout">
-          {freqDisplay(viewHz)}
-          <span className="freq-unit">{freqUnit(viewHz)}</span>
-        </div>
+        <Readout look={look} px={26} text={freqDisplay(viewHz)} unit={freqUnit(viewHz)} />
         {/* Secondary: hardware LO and span boundaries */}
         <div className="freq-sub">
           LO {(hardware.hwCenterHz / 1e6).toFixed(4)} MHz
