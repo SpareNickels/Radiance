@@ -9,9 +9,9 @@ import { ImageModesBody } from './ImageModesPanel'
 import { chipBtn } from './modeStyles'
 import { fs } from '../../lib/fs'
 
-type Tab = 'FT8' | TextMode | ImageMode
+type Tab = 'FT8' | 'FT4' | TextMode | ImageMode
 const GROUPS: { title: string; tabs: { id: Tab; label: string }[] }[] = [
-  { title: 'Digital', tabs: [{ id: 'FT8', label: 'FT8' }] },
+  { title: 'Digital', tabs: [{ id: 'FT8', label: 'FT8' }, { id: 'FT4', label: 'FT4' }] },
   { title: 'Text', tabs: [{ id: 'CW', label: 'CW' }, { id: 'RTTY', label: 'RTTY' }, { id: 'PSK31', label: 'PSK31' }] },
   { title: 'Pictures', tabs: [{ id: 'SSTV', label: 'SSTV' }, { id: 'WEFAX', label: 'Wx fax' }] },
 ]
@@ -27,7 +27,10 @@ function applyTab(t: Tab, carryOn: boolean) {
   if (im.enabled) im.setEnabled(false)
   if (isText(t)) { tx.setMode(t); if (carryOn) tx.setEnabled(true) }
   else if (isImage(t)) { im.setMode(t); if (carryOn) im.setEnabled(true) }
-  else if (carryOn) ft8.setEnabled(true)
+  else {
+    ft8.setMode(t === 'FT4' ? 'ft4' : 'ft8')
+    if (carryOn) ft8.setEnabled(true)
+  }
   modesEngine.noteRetune()
 }
 
@@ -44,7 +47,11 @@ export default function DecodersPanel() {
   const anyOn = ft8On || textOn || imageOn
 
   // Make the stores agree with the remembered tab (without switching anything on).
-  useEffect(() => { if (isText(tab)) useTextStore.getState().setMode(tab); else if (isImage(tab)) useImageStore.getState().setMode(tab) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (isText(tab)) useTextStore.getState().setMode(tab)
+    else if (isImage(tab)) useImageStore.getState().setMode(tab)
+    else useFt8Store.getState().setMode(tab === 'FT4' ? 'ft4' : 'ft8')
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(t: Tab) {
     if (t === tab) return
@@ -68,7 +75,7 @@ export default function DecodersPanel() {
           </div>
         ))}
       </div>
-      {tab === 'FT8' ? <Ft8Body /> : isText(tab) ? <TextModesBody /> : <ImageModesBody />}
+      {tab === 'FT8' || tab === 'FT4' ? <Ft8Body mode={tab === 'FT4' ? 'ft4' : 'ft8'} /> : isText(tab) ? <TextModesBody /> : <ImageModesBody />}
     </RackModule>
   )
 }

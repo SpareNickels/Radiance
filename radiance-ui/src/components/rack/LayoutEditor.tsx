@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useLayoutStore, MAX_COLUMNS } from '../../store/layoutStore'
+import { useLayoutStore, MAX_COLUMNS, editDirty } from '../../store/layoutStore'
 import { MODULE_REGISTRY, MODULE_ROLES, EFFECT_LABEL } from '../../types/radio'
 import { fs } from '../../lib/fs'
 import { CAPABILITY_LABEL } from '../../backends/capabilities'
@@ -14,7 +14,7 @@ const sectionHead = {
  *  Moving a module happens on the module itself, by its drag handle. */
 export default function LayoutEditor() {
   const {
-    layout, saved, presets, viewport,
+    layout, presets, viewport, editBase,
     setColumns, setColumnFit, addModule, removeModule, reset,
     save, cancel, savePreset, applyPreset, deletePreset,
     tabs, activeTab, renameTab, deleteTab,
@@ -28,7 +28,7 @@ export default function LayoutEditor() {
   // React Compiler, which then kept showing the old Add / Remove state.
   const placedIds = new Set(layout.columns.flatMap(c => c.slots.map(sl => sl.moduleId)))
 
-  const dirty = JSON.stringify(layout) !== JSON.stringify(saved)
+  const dirty = editDirty({ tabs, activeTab, layout, editBase })
   const presetNames = Object.keys(presets).sort()
 
   return (
@@ -43,6 +43,7 @@ export default function LayoutEditor() {
           {viewport === 'phone'
             ? 'Modules are folded so they are easy to move. Drag one by its ⠿ handle.'
             : 'Drag a module by its ⠿ handle to move it, or ✕ to remove it. Tap below to add one.'}
+          {' '}Switch tabs, add or rename them as you like: Save keeps every change, Cancel drops them all.
         </div>
 
         {/* This tab */}

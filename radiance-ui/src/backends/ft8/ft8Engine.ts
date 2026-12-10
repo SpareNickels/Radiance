@@ -1,7 +1,7 @@
-// FT8 slot scheduler + decode results store.
+// FT8 / FT4 slot scheduler + decode results store.
 //
-// Taps the Kiwi audio (12 kHz mono), keeps ~45 s of it, and at the end of every
-// 15 s UTC slot (:00 :15 :30 :45) cuts that slot out and sends it to the worker.
+// Taps the Kiwi audio (12 kHz mono), keeps ~45 s of it, and at the end of every UTC slot
+// (FT8: 15 s, at :00 :15 :30 :45; FT4: 7.5 s) cuts that slot out and sends it to the worker.
 //
 // Timing: audio arrives in network bursts, so arrival time is a poor clock. We keep a
 // running minimum of (arrival time − stream position) which converges on the true
@@ -11,14 +11,14 @@
 import { create } from 'zustand'
 import { kiwiAudio } from '../kiwi/KiwiAudio'
 import type { RawDecode, WorkerRequest, WorkerResult } from './ft8.worker'
+import { PROTOCOLS, RATE as OUT_RATE, type Ft8Mode } from './snr'
 
-const SLOT_MS = 15_000
-const OUT_RATE = 12_000
-const SLOT_SAMPLES = 15 * OUT_RATE
 const KEEP_SEC = 48
+const slotMsOf = (m: Ft8Mode) => PROTOCOLS[m].slotSec * 1000
 
 export interface Ft8Decode {
   id:          string
+  mode:        Ft8Mode
   slotStartMs: number      // UTC ms of the slot start
   dialHz:      number      // receiver dial frequency during the slot
   freqHz:      number      // dial + audio tone offset (USB)
@@ -37,6 +37,7 @@ export type Ft8Phase = 'off' | 'waiting' | 'listening' | 'decoding'
 
 interface Ft8State {
   enabled:    boolean
+  mode:       Ft8Mode
   phase:      Ft8Phase
   decodes:    Ft8Decode[]
   lastSlotMs: number
@@ -45,6 +46,8 @@ interface Ft8State {
   note:       string           // why the last slot was skipped, if it was
   error:      string | null
   setEnabled: (on: boolean) => void
+  /** FT8 or FT4. Takes effect from the next slot. */
+  setMode:    (m: Ft8Mode) => void
   clear:      () => void
 }
 
@@ -66,8 +69,9 @@ function parseMessage(text: string) {
   return { cq, from: from?.replace(/[<>]/g, ''), to: to?.replace(/[<>]/g, ''), grid }
 }
 
-export const useFt8Store = create<Ft8State>((set) => ({
+export const useFt8Store = create<Ft8State>((set, get) => ({
   enabled: false,
+  mode: 'ft8',
   phase: 'off',
   decodes: [],
   lastSlotMs: 0,
@@ -76,6 +80,11 @@ export const useFt8Store = create<Ft8State>((set) => ({
   note: '',
   error: null,
   setEnabled(on) { set({ enabled: on, phase: on ? 'waiting' : 'off', error: null }); engine.setActive(on) },
+  setMode(m) {
+    if (get().mode === m) return
+    set({ mode: m, note: '' })
+    engine.setMode(m)
+  },
   clear() { set({ decodes: [], lastCount: 0 }) },
 }))
 
@@ -93,16 +102,26 @@ class Ft8Engine {
 
   private processed = -1
   private dirtySlot = -1             // slots up to this index had a retune and are skipped
-  private pending = new Map<number, { slotStartMs: number; dialHz: number; gappy: boolean }>()
+  private pending = new Map<number, { mode: Ft8Mode; slotStartMs: number; dialHz: number; gappy: boolean }>()
   private nextId = 1
   private dialHz = 0
+  private mode: Ft8Mode = 'ft8'
+  private get slotMs() { return slotMsOf(this.mode) }
+
+  /** Switch between FT8 and FT4: slots differ in length, so the slot bookkeeping starts over. */
+  setMode(m: Ft8Mode) {
+    this.mode = m
+    this.processed = Math.floor(Date.now() / this.slotMs)
+    this.dirtySlot = -1
+    this.gapSamples.clear()
+  }
 
   setDial(hz: number) { this.dialHz = hz }
 
   /** The receiver was retuned: audio in the current slot straddles two frequencies, so skip it. */
   noteRetune() {
     if (this.anchorMs === Number.POSITIVE_INFINITY) return
-    this.dirtySlot = Math.max(this.dirtySlot, Math.floor(Date.now() / SLOT_MS))
+    this.dirtySlot = Math.max(this.dirtySlot, Math.floor(Date.now() / this.slotMs))
   }
 
   setActive(on: boolean) {
@@ -126,7 +145,7 @@ class Ft8Engine {
     this.total = 0
     this.anchorMs = Number.POSITIVE_INFINITY
     this.gapSamples.clear()
-    this.processed = Math.floor(Date.now() / SLOT_MS)
+    this.processed = Math.floor(Date.now() / this.slotMs)
   }
 
   private push(samples: Float32Array, rate: number, gap: number) {
@@ -139,7 +158,7 @@ class Ft8Engine {
     if (gap > 0) {
       const fill = Math.min(gap * samples.length, Math.round(rate * 5))
       for (let i = 0; i < fill; i++) this.ring[(this.total + i) % this.ring.length] = 0
-      const slot = Math.floor(Date.now() / SLOT_MS)
+      const slot = Math.floor(Date.now() / this.slotMs)
       this.gapSamples.set(slot, (this.gapSamples.get(slot) ?? 0) + fill)
       this.total += fill
     }
@@ -156,14 +175,15 @@ class Ft8Engine {
     if (!st.enabled) return
     if (this.anchorMs === Number.POSITIVE_INFINITY) { this.setPhase('waiting'); return }
 
-    const nowSlot = Math.floor(Date.now() / SLOT_MS)
+    const slotMs = this.slotMs, slotSec = slotMs / 1000
+    const nowSlot = Math.floor(Date.now() / slotMs)
     // Newest slot that is completely inside the buffer.
     for (let slot = nowSlot - 1; slot > this.processed && slot >= nowSlot - 2; slot--) {
-      const startIdx = ((slot * SLOT_MS - this.anchorMs) / 1000) * this.inRate
-      const endIdx = startIdx + 15 * this.inRate
+      const startIdx = ((slot * slotMs - this.anchorMs) / 1000) * this.inRate
+      const endIdx = startIdx + slotSec * this.inRate
       if (this.total < endIdx) continue                       // audio for this slot hasn't all arrived
       this.processed = slot
-      if (startIdx < 0 && -startIdx > 4 * this.inRate) { this.skip('joined mid-slot'); break }
+      if (startIdx < 0 && -startIdx > 0.27 * slotSec * this.inRate) { this.skip('joined mid-slot'); break }
       if (startIdx < this.total - this.ring.length) { this.skip('slot fell out of the buffer'); break }
       if (slot <= this.dirtySlot) { this.skip('retuned during slot'); break }
       this.submit(slot, startIdx)
@@ -179,10 +199,12 @@ class Ft8Engine {
 
   private submit(slot: number, startIdx: number) {
     // Cut the slot out of the ring, resampling to exactly 12 kHz if the Kiwi rate differs.
-    const out = new Float32Array(SLOT_SAMPLES)
+    const mode = this.mode
+    const slotSamples = Math.round(PROTOCOLS[mode].slotSec * OUT_RATE)
+    const out = new Float32Array(slotSamples)
     const step = this.inRate / OUT_RATE
     let rms = 0
-    for (let k = 0; k < SLOT_SAMPLES; k++) {
+    for (let k = 0; k < slotSamples; k++) {
       const pos = startIdx + k * step
       if (pos < 0 || pos + 1 >= this.total) continue
       const i0 = Math.floor(pos), f = pos - i0
@@ -191,17 +213,17 @@ class Ft8Engine {
       out[k] = v
       rms += v * v
     }
-    rms = Math.sqrt(rms / SLOT_SAMPLES)
+    rms = Math.sqrt(rms / slotSamples)
     if (rms < 1e-5) { this.skip('no audio'); return }
 
     const id = this.nextId++
     const gappy = (this.gapSamples.get(slot) ?? 0) > 0.3 * this.inRate
-    this.pending.set(id, { slotStartMs: slot * SLOT_MS, dialHz: this.dialHz, gappy })
+    this.pending.set(id, { mode, slotStartMs: slot * this.slotMs, dialHz: this.dialHz, gappy })
     this.gapSamples.delete(slot)
     for (const k of this.gapSamples.keys()) if (k < slot - 4) this.gapSamples.delete(k)
 
     useFt8Store.setState({ phase: 'decoding', note: '' })
-    this.getWorker().postMessage({ id, samples: out } satisfies WorkerRequest, [out.buffer])
+    this.getWorker().postMessage({ id, mode, samples: out } satisfies WorkerRequest, [out.buffer])
   }
 
   private getWorker(): Worker {
@@ -209,7 +231,7 @@ class Ft8Engine {
     const w = new Worker(new URL('./ft8.worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<WorkerResult>) => this.onResult(e.data)
     w.onerror = ev => {
-      useFt8Store.setState({ error: `FT8 decoder failed to load: ${ev.message || 'worker error'}`, phase: 'listening' })
+      useFt8Store.setState({ error: `Decoder failed to load: ${ev.message || 'worker error'}`, phase: 'listening' })
     }
     this.worker = w
     return w
@@ -223,6 +245,7 @@ class Ft8Engine {
     const fresh: Ft8Decode[] = rows
       .map((d, i) => ({
         id: `${meta.slotStartMs}-${r.id}-${i}`,
+        mode: meta.mode,
         slotStartMs: meta.slotStartMs,
         dialHz: meta.dialHz,
         freqHz: meta.dialHz + d.df,

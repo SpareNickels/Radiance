@@ -50,6 +50,7 @@ const OPTIONS: ModuleOption[] = [
     choices: PALETTES.map(p => [p, p] as [string, string]) },
   { key: 'staleRows', label: 'Rows from before a zoom', type: 'choice', default: 'dim',
     choices: [['keep', 'Keep'], ['dim', 'Dim'], ['clear', 'Clear']] },
+  { key: 'ft8Labels', label: 'FT8 callsigns on spectrum', type: 'toggle', default: false },
   { key: 'dbmScale', label: 'dBm scale', type: 'toggle', default: false },
   { key: 'squelchThreshold', label: 'Squelch line', type: 'toggle', default: false },
 ]
@@ -116,6 +117,7 @@ export default function SpectrumWaterfall() {
   const wfSize   = partSize(mod?.waterfallSize, oldView === 'spectrum' ? 'off' : 'medium')
   const peakHold = mod?.peakHold === true
   const staleRows: Waterfall.StaleRows = mod?.staleRows === 'keep' || mod?.staleRows === 'clear' ? mod.staleRows : 'dim'
+  const ft8Labels = mod?.ft8Labels === true
   const overlayList = OVERLAY_KEYS.filter(k => mod?.[k] === true)
   const overlayKey = overlayList.join(',')
   const kiwiZoom = useReceiverStore(s => s.kiwiZoom)
@@ -285,9 +287,10 @@ export default function SpectrumWaterfall() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // FT8 decodes from the last two slots appear as labeled markers on the spectrum.
+  // FT8 decodes from the last two slots can be shown as labeled markers on the spectrum (the ⚙ menu turns them on).
   useEffect(() => {
-    return useFt8Store.subscribe(s => {
+    if (!ft8Labels) { if (initialized.current) Waterfall.setMarkers(specId.current, []); return }
+    const show = (s: ReturnType<typeof useFt8Store.getState>) => {
       if (!initialized.current) return
       const newest = s.decodes[0]?.slotStartMs
       const m: Waterfall.WaterfallMarker[] = newest === undefined ? [] : s.decodes
@@ -299,8 +302,10 @@ export default function SpectrumWaterfall() {
           cq: d.cq,
         }))
       Waterfall.setMarkers(specId.current, m)
-    })
-  }, [])
+    }
+    show(useFt8Store.getState())
+    return useFt8Store.subscribe(show)
+  }, [ft8Labels])
 
   // ── Sync state changes to waterfall imperatively ──────────────────────────
 
@@ -473,8 +478,11 @@ export default function SpectrumWaterfall() {
         {/* Server-side zoom (web receivers) */}
         {backend === 'kiwi' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)' }}>
-              Zoom {kiwiZoom + virtualZoom}{virtualZoom > 0 && <span title='Magnified locally, not by the receiver' style={{ opacity: 0.6 }}>{kiwiZoom > 0 ? ` (${virtualZoom} virtual)` : ''}</span>}
+            {/* Two fixed-width numbers so the buttons never move: the receiver's own zoom, then what is magnified locally. */}
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}
+                  title={`The receiver is zoomed ${kiwiZoom}${virtualZoom > 0 ? `, and ${virtualZoom} more levels are magnified here from what it sends` : '. Past its deepest level, zoom magnifies locally'}`}>
+              Zoom <span style={{ display: 'inline-block', minWidth: '2ch', textAlign: 'right' }}>{kiwiZoom}</span>
+              <span style={{ display: 'inline-block', minWidth: '2.5ch', textAlign: 'left', marginLeft: 3, color: virtualZoom > 0 ? 'var(--accent)' : undefined, opacity: virtualZoom > 0 ? 1 : 0.4 }}>+{virtualZoom}</span>
             </span>
             <button className="wf-step" onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">−</button>
             <button className="wf-step" onClick={() => zoomStep(+1)} title="Zoom in. Past the receiver's deepest zoom this magnifies what it sent" aria-label="Zoom in">+</button>

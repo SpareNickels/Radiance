@@ -143,6 +143,14 @@ export function createKiwiController(bridge: KiwiBridge) {
           // Rows say exactly which window they cover. If it differs from what the
           // axis currently shows (we zoomed/panned, or the receiver clamped the
           // window at a band edge), relabel the axis and drop rows that no longer line up.
+          // A receiver may cap its zoom below the deepest level we know of (a Kiwi's limit is its own to set). If, well
+          // after asking for more, its rows still show a shallower zoom, that is its limit: stop asking, so the
+          // display can magnify what it sends instead of waiting for a level the receiver will never serve.
+          if (rowZoom >= 1 && rowZoom < reqZoom && !viewTimer && performance.now() - lastViewSend > 3000) {
+            info = { ...info, zoomMax: rowZoom }
+            useKiwiDetails.getState().merge({ zoomMax: rowZoom })
+            reqZoom = rowZoom
+          }
           const span = info.maxFreqKHz / Math.pow(2, rowZoom)
           const cf = startKHz + span / 2
           const changed = rowZoom !== pubZoom || Math.abs(cf - pubCf) > span / 1024
@@ -201,7 +209,7 @@ export function createKiwiController(bridge: KiwiBridge) {
       scheduleView()
     },
 
-    /** Jump the window to a zoom level centerd on a frequency (band presets). */
+    /** Jump the window to a zoom level centered on a frequency (band presets). */
     setView(z: number, centerHz: number) {
       reqZoom = Math.max(0, Math.min(zMax(), Math.round(z)))
       reqCf = clampCenter(centerHz / 1000, reqZoom)

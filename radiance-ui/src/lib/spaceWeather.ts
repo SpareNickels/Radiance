@@ -1,6 +1,6 @@
 // Space weather from NOAA's Space Weather Prediction Center. Public, free, no key, and it allows
 // cross-origin reads, so the browser fetches it directly.
-//   10.7 cm solar flux  – overall ionisation (higher = better HF)
+//   10.7 cm solar flux  – overall ionization (higher = better HF)
 //   planetary K index   – geomagnetic disturbance (0 calm … 9 storm; high K degrades HF)
 //   GOES X-ray flux     – flare class (M and X flares cause short-wave fadeouts on the sunlit side)
 

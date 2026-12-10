@@ -11,7 +11,7 @@ flowchart LR
         UI["React UI: modules, tabs, layout"]
         Proto["Receiver protocol client<br/>KiwiSession / OwrxSession"]
         Audio["Audio player (worklet)<br/>+ noise reduction, notch"]
-        Dec["Decoders: FT8, CW, RTTY,<br/>PSK31, SSTV, fax"]
+        Dec["Decoders: FT8, FT4, CW, RTTY,<br/>PSK31, SSTV, fax"]
         Canvas["Waterfall + spectrum canvas"]
     end
 
@@ -50,7 +50,7 @@ flowchart LR
 | **Picks the frequency** | Yes: you tune, the app asks the receiver | Only for a local radio | Does what it is asked, within its band |
 | **Demodulates** (AM, SSB, FM...) | No: audio arrives ready to play | Local radio only | **Yes** |
 | **Makes the waterfall** | Draws it | Local radio only | **Yes**: sends rows of spectrum |
-| **Decodes** FT8, CW, SSTV... | **Yes**: from the audio it is playing | No | No |
+| **Decodes** FT8, FT4, CW, SSTV... | **Yes**: from the audio it is playing | No | No |
 | **Limits** | None | Allowlist, no private addresses | Owner sets user count, time limits, passwords |
 
 The receiver does the radio work and the browser does the listening work. That is why many people can share

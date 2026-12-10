@@ -22,7 +22,7 @@ I live in Brooklyn, NY and he lives in East Texas. There are many miles between,
 
 Radiance is three things working together.
 
-- **Your browser** is the radio you hold. It draws the waterfall, plays the audio, cleans it up and decodes what it hears (FT8, Morse, RTTY, PSK31, pictures). Your settings, memories and favorites stay in the browser.
+- **Your browser** is the radio you hold. It draws the waterfall, plays the audio, cleans it up and decodes what it hears (FT8, FT4, Morse, RTTY, PSK31, pictures). Your settings, memories and favorites stay in the browser.
 - **The receiver** out on the internet owns the antenna. It does the real radio work: it tunes, turns the signal into sound, and sends a moving picture of the spectrum. Many people can share one receiver.
 - **The Radiance server** is a helper. It keeps the list of receivers up to date (where each one is, whether it's up, how busy), lets a secure page reach receivers that only offer a plain connection, and runs a radio plugged into the same machine.
 

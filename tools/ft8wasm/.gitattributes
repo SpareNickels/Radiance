@@ -1,0 +1,2 @@
+# build.sh runs inside a Linux container: it must keep LF endings even on a Windows checkout.
+*.sh text eol=lf

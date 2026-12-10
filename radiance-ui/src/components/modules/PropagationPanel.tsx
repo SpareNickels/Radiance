@@ -22,7 +22,7 @@ const kpShort  = (v?: number) => v === undefined ? '' : v < 3.5 ? 'quiet' : v < 
 const flareShort = (c?: string) => !c ? '' : c[0] === 'X' ? 'major' : c[0] === 'M' ? 'moderate' : c[0] === 'C' ? 'minor' : 'calm'
 
 // The longer explanations live behind a tap or hover so the panel stays quick to read.
-const TIP_SFI = 'Solar flux (SFI) measures how strongly the sun ionises the upper atmosphere. Higher is better: above about 120 the higher bands (15 m and up) can open for long distances; below 80 they mostly stay closed.'
+const TIP_SFI = 'Solar flux (SFI) measures how strongly the sun ionizes the upper atmosphere. Higher is better: above about 120 the higher bands (15 m and up) can open for long distances; below 80 they mostly stay closed.'
 const TIP_KP = 'Kp measures geomagnetic disturbance from 0 to 9. Under about 3.5 is quiet. Higher values degrade HF, polar paths first.'
 const TIP_FLARE = 'The X-ray class of the strongest recent solar flare (A, B, C, M, X, in rising order). M and X flares can black out HF on the sunlit side of Earth for minutes to hours.'
 const TIP_BANDS = '"Good" means signals can travel far on that band right now, not that it is quiet or free of interference. "Tougher" bands are mostly closed for long distances at this hour. A rule of thumb from time of day and solar flux, not a forecast.'

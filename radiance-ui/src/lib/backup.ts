@@ -1,5 +1,5 @@
 import { useSettings, localStorageAdapter } from '../store/settingsStore'
-import { useMemories, localMemoryAdapter, type MemorySnapshot, type Memory } from '../store/memoryStore'
+import { useMemories, localMemoryAdapter, normalizeSnapshot, type MemorySnapshot } from '../store/memoryStore'
 import { layoutStorageKeys } from '../store/layoutStore'
 import type { Viewport } from './useIsMobile'
 
@@ -45,8 +45,7 @@ export function buildBackup(sections: Section[]): Backup {
     b.settings = { global: { ...global }, modules }
   }
   if (sections.includes('memories')) {
-    const { global, radios } = useMemories.getState()
-    b.memories = { v: 1, global, radios }
+    b.memories = { v: 2, items: useMemories.getState().items }
   }
   if (sections.includes('layouts')) {
     b.layouts = {}
@@ -81,8 +80,8 @@ export function parseBackup(text: string): Parsed {
   const b: Backup = { v: 2, app: 'radiance', exported: typeof raw.exported === 'string' ? raw.exported : '' }
   if (isObj(raw.settings) && isObj(raw.settings.global))
     b.settings = { global: raw.settings.global, modules: isObj(raw.settings.modules) ? raw.settings.modules as Record<string, Record<string, unknown>> : {} }
-  if (isObj(raw.memories) && Array.isArray(raw.memories.global) && isObj(raw.memories.radios))
-    b.memories = { v: 1, global: raw.memories.global as Memory[], radios: raw.memories.radios as MemorySnapshot['radios'] }
+  const mem = normalizeSnapshot(raw.memories)     // accepts both the current list and older backups
+  if (mem) b.memories = mem
   if (isObj(raw.layouts)) {
     const l: Partial<Record<Viewport, LayoutBackup>> = {}
     for (const v of VIEWPORTS) {
@@ -106,8 +105,8 @@ export function sectionSummary(b: Backup): Partial<Record<Section, string>> {
   const n = (x: number, one: string, many = one + 's') => `${x} ${x === 1 ? one : many}`
   if (b.settings) out.settings = n(Object.keys(b.settings.modules).length, 'module with options', 'modules with options')
   if (b.memories) {
-    const radios = Object.values(b.memories.radios).reduce((a, r) => a + (r.items?.length ?? 0), 0)
-    out.memories = `${n(b.memories.global.length, 'global memory', 'global memories')}, ${n(radios, 'receiver memory', 'receiver memories')}`
+    const tied = b.memories.items.filter(m => m.radio).length
+    out.memories = `${n(b.memories.items.length - tied, 'global memory', 'global memories')}, ${n(tied, 'receiver memory', 'receiver memories')}`
   }
   if (b.layouts) {
     const tabs = VIEWPORTS.reduce((a, v) => a + ((b.layouts?.[v]?.tabs as { tabs?: unknown[] } | undefined)?.tabs?.length ?? 0), 0)
@@ -120,15 +119,8 @@ export function sectionSummary(b: Backup): Partial<Record<Section, string>> {
 
 /** Memories merge by id so nothing already here is lost; everything else replaces. */
 function mergeMemories(a: MemorySnapshot, b: MemorySnapshot): MemorySnapshot {
-  const union = (x: Memory[], y: Memory[]) => {
-    const seen = new Set(x.map(m => m.id))
-    return [...x, ...y.filter(m => !seen.has(m.id))]
-  }
-  const radios = { ...a.radios }
-  for (const [k, r] of Object.entries(b.radios)) {
-    radios[k] = { name: radios[k]?.name ?? r.name, items: union(radios[k]?.items ?? [], r.items ?? []) }
-  }
-  return { v: 1, global: union(a.global, b.global), radios }
+  const seen = new Set(a.items.map(m => m.id))
+  return { v: 2, items: [...a.items, ...b.items.filter(m => !seen.has(m.id))] }
 }
 
 /** Writes the chosen sections to browser storage. The page then reloads so every part starts from it. */
@@ -137,7 +129,7 @@ export function applyBackup(b: Backup, sections: Section[], memories: 'merge' | 
     localStorageAdapter.save({ v: 1, global: b.settings.global, modules: b.settings.modules })
   if (sections.includes('memories') && b.memories) {
     const cur = useMemories.getState()
-    localMemoryAdapter.save(memories === 'merge' ? mergeMemories({ v: 1, global: cur.global, radios: cur.radios }, b.memories) : b.memories)
+    localMemoryAdapter.save(memories === 'merge' ? mergeMemories({ v: 2, items: cur.items }, b.memories) : b.memories)
   }
   if (sections.includes('layouts') && b.layouts) {
     for (const v of VIEWPORTS) {
@@ -156,4 +148,12 @@ export function applyBackup(b: Backup, sections: Section[], memories: 'merge' | 
 
 export function backupFileName(): string {
   return `radiance-backup-${new Date().toISOString().slice(0, 10)}.json`
+}
+
+/** Builds a backup of the given sections and saves it as a file through the browser. */
+export function downloadBackup(sections: Section[]): void {
+  const text = JSON.stringify(buildBackup(sections), null, 2)
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  Object.assign(document.createElement('a'), { href: url, download: backupFileName() }).click()
+  URL.revokeObjectURL(url)
 }

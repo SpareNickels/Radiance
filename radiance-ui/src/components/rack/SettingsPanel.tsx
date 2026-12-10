@@ -1,13 +1,14 @@
 import { useSettings, GLOBAL_DEFAULTS, PLATES, BAR_COLORS, type PlateStyle, type BarColor } from '../../store/settingsStore'
 import { useState } from 'react'
 import BackupPanel from './BackupPanel'
+import ResetPanel from './ResetPanel'
 import AboutPanel from './AboutPanel'
 import { APP_VERSION } from '../../lib/appInfo'
 import { Slider, Segmented, Toggle } from '../ui/Controls'
 
 const SIZE_PRESETS: [string, number][] = [['S', 1], ['M', 1.15], ['L', 1.3], ['XL', 1.5]]
 const PLATE_LABEL: Record<PlateStyle, string> = {
-  flat: 'Flat', steel: 'Brushed steel', aluminum: 'Aluminum', gunmetal: 'Gunmetal', black: 'Black anodised',
+  flat: 'Flat', steel: 'Brushed steel', aluminum: 'Aluminum', gunmetal: 'Gunmetal', black: 'Black anodized',
 }
 const BAR_LABEL: Record<BarColor, string> = {
   original: 'Original', slate: 'Slate', graphite: 'Graphite', black: 'Black', navy: 'Navy', teal: 'Teal', steel: 'Steel',
@@ -22,9 +23,7 @@ const asOpts = (opts: [string, number][]) => opts.map(([l, v]) => [v, l] as [num
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const g = useSettings(s => s.global)
   const setGlobal = useSettings(s => s.setGlobal)
-  const resetGlobal = useSettings(s => s.resetGlobal)
   const [about, setAbout] = useState<'about' | 'new' | null>(null)
-  const changed =(Object.keys(GLOBAL_DEFAULTS) as (keyof typeof GLOBAL_DEFAULTS)[]).some(k => g[k] !== GLOBAL_DEFAULTS[k])
 
   return (
     <div className="settings-backdrop" onClick={onClose}>
@@ -81,9 +80,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
 
         <div className="st-section">Backup</div>
         <BackupPanel />
-        <div className="st-row" style={{ gap: 6 }}>
-          <button className="rack-tool-btn" disabled={!changed} onClick={resetGlobal}>Reset appearance</button>
-        </div>
+        <ResetPanel />
         <div className="st-note">Everything is saved in this browser. A backup file lets you move it to another device or keep a copy.</div>
 
         <div className="st-section">About</div>

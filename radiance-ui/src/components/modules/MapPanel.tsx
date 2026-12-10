@@ -91,7 +91,7 @@ const HOME_VIEW: View = { z: 1, lon: 0, lat: 0 }
 const MAX_ZOOM = 8
 
 /** East-west the map wraps forever, so longitude is just folded back into range. North-south it stops
- *  with the poles at the center of the view (so any point can be centerd), and is locked level when fully zoomed out. */
+ *  with the poles at the center of the view (so any point can be centered), and is locked level when fully zoomed out. */
 function clampView(v: View): View {
   const z = Math.min(MAX_ZOOM, Math.max(1, v.z))
   const maxLat = 90 * Math.min(1, 2 * (1 - 1 / z))

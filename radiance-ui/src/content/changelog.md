@@ -1,3 +1,37 @@
+## v0.8.0 · December 10, 2026
+
+Adds **FT4**, a reworked **Memory** list, a **Radio Reference**, starter tabs, and a safer layout editor.
+
+### FT4
+- A new **FT4** tab in Decoders decodes FT4 from the receiver audio, with 7.5 second slots and the standard FT4 band buttons (80 to 10 m).
+- FT8 and FT4 now use one new decoder. It loads only when you first decode, and decodes a slot in a few tens of milliseconds. FT4 callsigns appear on the Map too.
+- SNR readings were recalibrated against signals of known strength. FT8 readings are about 2 dB lower than before.
+
+### Memory
+- Memories are one flat list. Each can be tied to a radio, or left **Global**, and given free-form **tags** and a note.
+- Filter by **All**, **This radio** or **Global**, or by tag. All groups by radio, then Global. Search covers labels, tags and notes.
+- Tap a memory tied to another radio and Radiance asks first, then connects to that radio and tunes to it.
+- Your existing memories carry over.
+
+### Radio Reference
+- A new **Radio Reference** module: Q-codes, abbreviations, modes, signals, bands, propagation, digital modes, services and the phonetic alphabet, 170 entries in all.
+- Browse by category, each with a short description, or search everything at once. A ✕ clears the search.
+
+### Tabs and layout
+- **New installs** start with three tabs: **Listen**, **Decode** and **Reference**. Existing layouts are left alone.
+- **＋ New tab** is always available and offers those same starting points, a blank tab, or a copy of the current tab.
+- Layout editing is all-or-nothing: adding, renaming, deleting and switching tabs, and changes inside them, wait for **Save**. **Cancel** drops all of them.
+
+### Settings
+- **Reset…** replaces "Reset appearance". Choose what to reset (appearance, module options, tab layouts, memories, receivers, history). It shows what is stored, offers a backup first, and asks you to type "reset" if you pick everything.
+
+### Waterfall
+- FT8 callsign labels on the spectrum are now an option (**FT8 callsigns on spectrum**), off by default. They were very busy on a crowded band.
+- If a receiver stops short of the zoom Radiance expected, Radiance notices and magnifies locally from there. The readout shows both, for example "Zoom 11 +3", without moving the buttons.
+
+### Other
+- US spelling throughout the app ("favorites", "color", "meter").
+
 ## v0.7.0 · December 10, 2026
 
 Adds a **Map** module: a day and night map or a 3D globe showing you, the receiver and the stations it hears.
@@ -103,7 +137,7 @@ Adds **OpenWebRX** receivers alongside KiwiSDR, and a catalog that tells you whe
 - Switching between Local and Web only changes what you're looking at, so it no longer disconnects the web receiver.
 
 ### Look and feel
-- The title plate and the title bar are separate settings. The defaults are black anodised plates on a slate bar.
+- The title plate and the title bar are separate settings. The defaults are black anodized plates on a slate bar.
 - Sliders, switches and option buttons look and work the same everywhere.
 - Each module's ⚙ menu always fits on screen.
 - Header text stays on one line, and the status word drops off first when the top bar gets crowded.

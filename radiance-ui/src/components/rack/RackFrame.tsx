@@ -21,6 +21,7 @@ import PropagationPanel from '../modules/PropagationPanel'
 import CallsignPanel from '../modules/CallsignPanel'
 import ClockPanel from '../modules/ClockPanel'
 import MapPanel from '../modules/MapPanel'
+import RadioReference from '../modules/RadioReference'
 
 // Map moduleId → component
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
@@ -41,6 +42,7 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   CallsignPanel,
   ClockPanel,
   MapPanel,
+  RadioReference,
 }
 
 const SCREWS = Array.from({ length: 16 })

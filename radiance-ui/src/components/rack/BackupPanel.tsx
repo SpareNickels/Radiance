@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import {
-  SECTIONS, buildBackup, parseBackup, applyBackup, sectionSummary, backupFileName,
+  SECTIONS, downloadBackup, parseBackup, applyBackup, sectionSummary,
   type Backup, type Section,
 } from '../../lib/backup'
 
@@ -17,10 +17,7 @@ export default function BackupPanel() {
   const close = () => { setMode('idle'); setIncoming(null) }
 
   const download = () => {
-    const text = JSON.stringify(buildBackup([...picked]), null, 2)
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const a = Object.assign(document.createElement('a'), { href: url, download: backupFileName() })
-    a.click(); URL.revokeObjectURL(url)
+    downloadBackup([...picked])
     setMsg('Backup saved'); close()
   }
 

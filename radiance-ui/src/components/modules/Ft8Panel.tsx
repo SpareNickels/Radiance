@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReceiverStore, selectDemods } from '../../store/receiverStore'
 import { useFt8Store, ft8Engine } from '../../backends/ft8/ft8Engine'
+import { PROTOCOLS, type Ft8Mode } from '../../backends/ft8/snr'
 import { tuneTo } from '../../lib/radio'
 import CallsignText from '../CallsignText'
 import { fs } from '../../lib/fs'
@@ -19,7 +20,18 @@ const FT8_BANDS: { label: string; mhz: number }[] = [
   { label: '12',  mhz: 24.915 },
   { label: '10',  mhz: 28.074 },
 ]
-const FT8_LOW = 100, FT8_HIGH = 3100     // wider than voice SSB: FT8 tones span ~200–3000 Hz
+// Standard FT4 dial frequencies (USB), MHz. There is no common one on 160 m.
+const FT4_BANDS: { label: string; mhz: number }[] = [
+  { label: '80',  mhz: 3.575 },
+  { label: '40',  mhz: 7.0475 },
+  { label: '30',  mhz: 10.140 },
+  { label: '20',  mhz: 14.080 },
+  { label: '17',  mhz: 18.104 },
+  { label: '15',  mhz: 21.140 },
+  { label: '12',  mhz: 24.919 },
+  { label: '10',  mhz: 28.180 },
+]
+const FT8_LOW = 100, FT8_HIGH = 3100     // wider than voice SSB: FT8 / FT4 tones span ~200–3000 Hz
 const FT8_ZOOM = 11                      // ≈14.6 kHz window around the sub-band
 
 const label8: React.CSSProperties = {
@@ -36,14 +48,18 @@ const chipBtn = (on: boolean, off = false): React.CSSProperties => ({
 const pad = (n: number) => String(n).padStart(2, '0')
 const utc = (ms: number) => { const d = new Date(ms); return `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}` }
 
-export function Ft8Body() {
+export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
+  const NAME = proto === 'ft4' ? 'FT4' : 'FT8'
+  const BANDS = proto === 'ft4' ? FT4_BANDS : FT8_BANDS
+  const slotMs = PROTOCOLS[proto].slotSec * 1000
   const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
   const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled = useFt8Store(s => s.enabled)
   const phase   = useFt8Store(s => s.phase)
-  const decodes = useFt8Store(s => s.decodes)
+  const allDecodes = useFt8Store(s => s.decodes)
+  const decodes = allDecodes.filter(d => d.mode === proto)
   const lastN   = useFt8Store(s => s.lastCount)
   const lastMs  = useFt8Store(s => s.lastMs)
   const note    = useFt8Store(s => s.note)
@@ -61,15 +77,15 @@ export function Ft8Body() {
     prev.current = { hz, mode }
   }, [hz, mode])
 
-  // 15 s slot clock
+  // Slot clock
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 200)
     return () => clearInterval(t)
   }, [])
-  const inSlot = (now % 15_000) / 15_000
+  const inSlot = (now % slotMs) / slotMs
 
-  const nearFt8 = FT8_BANDS.find(b => Math.abs(hz - b.mhz * 1e6) < 4_000)
+  const nearFt8 = BANDS.find(b => Math.abs(hz - b.mhz * 1e6) < 4_000)
   const wrongMode = live && enabled && mode !== 'USB'
 
   function goBand(mhz: number) {
@@ -92,7 +108,7 @@ export function Ft8Body() {
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
         <button style={{ ...chipBtn(enabled), padding: '6px 10px', flex: '0 0 auto' }}
                 onClick={() => setEnabled(!enabled)}
-                title="Decode FT8 from the receiver audio (uses a little CPU in a background worker)">
+                title={`Decode ${NAME} from the receiver audio (uses a little CPU in a background worker)`}>
           {enabled ? '■ Decoding' : '▶ Decode'}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -106,9 +122,9 @@ export function Ft8Body() {
         </div>
       </div>
 
-      <div style={label8}>Band (USB, standard FT8 frequency)</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: 3, marginBottom: 8 }}>
-        {FT8_BANDS.map(b => (
+      <div style={label8}>Band (USB, standard {NAME} frequency)</div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${BANDS.length}, 1fr)`, gap: 3, marginBottom: 8 }}>
+        {BANDS.map(b => (
           <button key={b.label} style={chipBtn(nearFt8?.label === b.label, !live)} disabled={!live}
                   title={`${b.mhz.toFixed(3)} MHz USB`} onClick={() => goBand(b.mhz)}>{b.label}</button>
         ))}
@@ -116,12 +132,12 @@ export function Ft8Body() {
 
       {wrongMode && (
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)', marginBottom: 6 }}>
-          FT8 is a USB mode — pick a band above or set the mode to USB.
+          {NAME} is a USB mode — pick a band above or set the mode to USB.
         </div>
       )}
       {enabled && live && !nearFt8 && !wrongMode && (
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
-          Not on a standard FT8 frequency — decodes will be rare.
+          Not on a standard {NAME} frequency — decodes will be rare.
         </div>
       )}
       {error && <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--danger)', marginBottom: 6 }}>{error}</div>}
@@ -138,7 +154,9 @@ export function Ft8Body() {
         {decodes.length === 0 && (
           <div style={{ padding: 8, color: 'var(--text-dim)', fontSize: fs(9) }}>
             {enabled
-              ? 'Waiting for the end of the next 15 s slot (:00 :15 :30 :45). A busy band gives 10–30 decodes per slot.'
+              ? (proto === 'ft4'
+                  ? 'Waiting for the end of the next 7.5 s slot. A busy band gives 5–20 decodes per slot.'
+                  : 'Waiting for the end of the next 15 s slot (:00 :15 :30 :45). A busy band gives 10–30 decodes per slot.')
               : 'Press Decode, or pick a band, to start.'}
           </div>
         )}

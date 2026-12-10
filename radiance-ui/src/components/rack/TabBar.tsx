@@ -4,11 +4,11 @@ import { useViewport } from '../../lib/useIsMobile'
 import { TAB_TEMPLATES, templateLayout } from '../../lib/tabTemplates'
 
 /** Row of tabs, each a saved screen. On a phone it sits at the bottom, where a thumb reaches it.
- *  Tabs are switched only while the layout is locked; while editing, the editor owns the screen. */
+ *  Adding a tab is a layout edit: it opens edit mode, and the new tab (like every other change)
+ *  is only kept when the layout is saved. While editing, tabs can still be switched to edit each one. */
 export default function TabBar() {
   const tabs = useLayoutStore(s => s.tabs)
   const active = useLayoutStore(s => s.activeTab)
-  const locked = useLayoutStore(s => s.isLocked)
   const select = useLayoutStore(s => s.selectTab)
   const addTab = useLayoutStore(s => s.addTab)
   const layout = useLayoutStore(s => s.layout)
@@ -27,7 +27,6 @@ export default function TabBar() {
     window.addEventListener('pointerdown', down); window.addEventListener('keydown', key)
     return () => { window.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key) }
   }, [open])
-  useEffect(() => { if (!locked) setOpen(false) }, [locked])
 
   const unique = (base: string) => {
     const names = new Set(tabs.map(t => t.name))
@@ -42,14 +41,13 @@ export default function TabBar() {
       <div className="tab-scroll" role="tablist">
         {tabs.map(t => (
           <button key={t.id} ref={t.id === active ? activeBtn : undefined} role="tab" aria-selected={t.id === active}
-                  className={`tab ${t.id === active ? 'active' : ''}`} disabled={!locked && t.id !== active}
+                  className={`tab ${t.id === active ? 'active' : ''}`}
                   onClick={() => select(t.id)}>{t.name}</button>
         ))}
       </div>
       <div className="tab-add" ref={wrap}>
-        <button className="tab" disabled={!locked} aria-label="New tab" aria-expanded={open}
-                title={locked ? 'Add a tab' : 'Save or cancel the layout edit first'}
-                onClick={() => setOpen(o => !o)}>＋</button>
+        <button className="tab tab-new" aria-expanded={open} title="Add a tab (kept when you save the layout)"
+                onClick={() => setOpen(o => !o)}>＋<span className="tab-new-label"> New tab</span></button>
         {open && (
           <div className="tab-pop" role="menu">
             <div className="tab-pop-title">New tab</div>

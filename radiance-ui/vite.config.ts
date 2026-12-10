@@ -10,9 +10,7 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
-  // ft8js (WASM) uses top-level await and resolves its .wasm via import.meta.url:
-  // keep it out of dep pre-bundling and let workers be ES modules.
-  optimizeDeps: { exclude: ['ft8js'] },
+  // The FT8/FT4 decoder (WASM, built by tools/ft8wasm) is loaded inside a worker; let workers be ES modules.
   worker: { format: 'es' },
   build: {
     target: 'esnext',
