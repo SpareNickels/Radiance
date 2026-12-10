@@ -13,7 +13,7 @@ type Tab = 'FT8' | 'FT4' | TextMode | ImageMode
 const GROUPS: { title: string; tabs: { id: Tab; label: string }[] }[] = [
   { title: 'Digital', tabs: [{ id: 'FT8', label: 'FT8' }, { id: 'FT4', label: 'FT4' }] },
   { title: 'Text', tabs: [{ id: 'CW', label: 'CW' }, { id: 'RTTY', label: 'RTTY' }, { id: 'PSK31', label: 'PSK31' }] },
-  { title: 'Pictures', tabs: [{ id: 'SSTV', label: 'SSTV' }, { id: 'WEFAX', label: 'Wx fax' }] },
+  { title: 'Pictures', tabs: [{ id: 'SSTV', label: 'SSTV' }, { id: 'WEFAX', label: 'Radiofax' }] },
 ]
 const KEY = 'radiance.decoderTab.v1'
 const isText = (t: Tab): t is TextMode => t === 'CW' || t === 'RTTY' || t === 'PSK31'

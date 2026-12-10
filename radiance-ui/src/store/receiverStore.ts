@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getConnection, HubConnectionState, Push, Invoke } from '../lib/signalr';
+import { useSettings } from './settingsStore';
 import {
   type ReceiverState,
   type HardwareState,
@@ -245,6 +246,8 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     kiwiConnect(opts, startHz, mode) {
       set({ backend: 'kiwi', kiwiError: null, kiwiHost: opts.host, kiwiPort: opts.port, kiwiZoom: 4 });
       kiwi.connect(opts, startHz, mode);
+      // Connecting is the user's own action, so the browser lets the audio start with it.
+      if (useSettings.getState().global.listenOnConnect) void kiwiAudio.setEnabled(true);
     },
 
     kiwiDisconnect() {

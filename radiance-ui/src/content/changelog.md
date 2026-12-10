@@ -1,3 +1,20 @@
+## v0.9.0 · December 10, 2026
+
+Better **Radiofax** stations, a tidier **Settings** with a live preview, and an option to start listening when you connect.
+
+### Radiofax
+- The tab is now called **Radiofax** (it was "Wx fax").
+- Eight stations instead of two: NOAA Boston, New Orleans, Point Reyes, Kodiak and Honolulu, the German weather service at Hamburg, the UK Met Office at Northwood, and the Japan Meteorological Agency at Tokyo.
+- Stations are sorted **nearest to the receiver first**, with the distance shown. The nearest three show by default, and **Show all** lists the rest.
+- Each button is the station's published carrier frequency, and tunes USB 1.9 kHz below it. Hover to see the exact dial frequency.
+
+### Settings
+- Settings has four tabs: **Appearance**, **Behavior**, **Data** and **About**. It takes much less room than before.
+- **Appearance** opens with a **live preview**: a small module showing the title plate and bar, a readout in your chosen look, and the three text colors. It stays in view while you adjust. Plate and bar choices are compact swatches, and the fine size and brightness sliders moved under **Fine adjustment**.
+- **Behavior** adds **Listen on connect**, which starts the audio as soon as a receiver connects. It is off by default. **Keep screen on** moved here.
+- **Data** holds backup, restore and reset. Resetting Appearance no longer touches Behavior settings, and resetting Module options also resets them.
+- About and What's new use the same tabs and the same width as Settings.
+
 ## v0.8.0 · December 10, 2026
 
 Adds **FT4**, a reworked **Memory** list, a **Radio Reference**, starter tabs, and a safer layout editor.

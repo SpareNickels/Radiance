@@ -1,4 +1,4 @@
-import { useSettings, localStorageAdapter, GLOBAL_DEFAULTS as DEFAULTS } from '../store/settingsStore'
+import { useSettings, localStorageAdapter, GLOBAL_DEFAULTS as DEFAULTS, BEHAVIOR_KEYS } from '../store/settingsStore'
 import { useMemories } from '../store/memoryStore'
 import { useLayoutStore, layoutStorageKeys } from '../store/layoutStore'
 import type { Viewport } from './useIsMobile'
@@ -11,7 +11,7 @@ export type ResetId = 'appearance' | 'options' | 'layouts' | 'memories' | 'recei
 
 export const RESET_ITEMS: { id: ResetId; label: string; hint: string }[] = [
   { id: 'appearance', label: 'Appearance',          hint: 'Text size, brightness, title bar, plate style and readout look' },
-  { id: 'options',    label: 'Module options',      hint: 'The ⚙ choices in each module, such as map display and FT8 settings' },
+  { id: 'options',    label: 'Module options',      hint: 'The ⚙ choices in each module, such as map display and FT8 settings, and the Behavior settings' },
   { id: 'layouts',    label: 'Tabs and layouts',    hint: 'Your tabs, at every window size in this browser, become Listen, Decode and Reference. Saved layouts are removed' },
   { id: 'memories',   label: 'Memories',            hint: 'Every saved frequency, with its tags and notes' },
   { id: 'receivers',  label: 'Receivers',           hint: 'Favorite and recently used web receivers' },
@@ -39,7 +39,7 @@ const presetsIn = (v: Viewport): number => {
 /** What is stored now for each part, in a few words. */
 export function resetSummary(viewport: Viewport): Record<ResetId, string> {
   const { global, modules } = useSettings.getState()
-  const changed = (Object.keys(global) as (keyof typeof global)[]).filter(k => JSON.stringify(global[k]) !== JSON.stringify(DEFAULTS[k])).length
+  const changed = (Object.keys(global) as (keyof typeof global)[]).filter(k => !BEHAVIOR_KEYS.includes(k)).filter(k => JSON.stringify(global[k]) !== JSON.stringify(DEFAULTS[k])).length
   const optionModules = Object.keys(modules).filter(m => m !== LOCATION_MODULE && Object.keys(modules[m] ?? {}).length > 0).length
   // Phone, tablet and desktop each keep their own tabs in this browser; all of them are reset together.
   const tabs = VIEWPORTS.reduce((n, v) => n + (v === viewport ? useLayoutStore.getState().tabs.length : tabsIn(v)), 0)
@@ -67,7 +67,12 @@ export function applyReset(ids: ResetId[]): void {
     for (const [m, v] of Object.entries(modules)) {
       if (m === LOCATION_MODULE ? !has('history') : !has('options')) nextModules[m] = v
     }
-    localStorageAdapter.save({ v: 1, global: has('appearance') ? { ...DEFAULTS } : global, modules: nextModules })
+    // Appearance and Behavior settings share one store; each reset touches only its own keys.
+    const nextGlobal = { ...global } as Record<string, unknown>
+    for (const k of Object.keys(DEFAULTS) as (keyof typeof DEFAULTS)[]) {
+      if (has(BEHAVIOR_KEYS.includes(k) ? 'options' : 'appearance')) nextGlobal[k] = DEFAULTS[k]
+    }
+    localStorageAdapter.save({ v: 1, global: nextGlobal as unknown as typeof global, modules: nextModules })
   }
   if (has('layouts')) {
     for (const v of VIEWPORTS) {

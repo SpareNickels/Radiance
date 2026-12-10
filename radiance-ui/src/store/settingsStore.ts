@@ -31,7 +31,12 @@ export interface GlobalSettings {
   textBrightness: number
   /** Stop the screen sleeping while the app is open. */
   keepAwake: boolean
+  /** Start the audio as soon as a receiver is connected (otherwise press Listen). */
+  listenOnConnect: boolean
 }
+
+/** Settings that change what the app does rather than how it looks (Settings, Behavior). */
+export const BEHAVIOR_KEYS: (keyof GlobalSettings)[] = ['keepAwake', 'listenOnConnect']
 
 export const GLOBAL_DEFAULTS: GlobalSettings = {
   plate: 'black',
@@ -41,6 +46,7 @@ export const GLOBAL_DEFAULTS: GlobalSettings = {
   minTextPx: 11,
   textBrightness: 0.35,
   keepAwake: true,
+  listenOnConnect: false,
 }
 
 export interface SettingsSnapshot {
