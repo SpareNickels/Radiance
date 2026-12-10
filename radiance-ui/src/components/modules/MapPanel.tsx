@@ -7,6 +7,7 @@ import { useRadioLocation, parseLocationInput, latLonToGrid, gridToLatLon } from
 import { lookupCall, loadPrefixTable, onPrefixTableReady } from '../../lib/callsign'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import { useSettings, useModuleSetting } from '../../store/settingsStore'
+import { useVisible } from '../../lib/visibility'
 import { bearingDeg, distanceKm, greatCircle, type LatLon } from '../../lib/geo'
 import { sunElevation, subsolarPoint } from '../../lib/sun'
 import { drawGlobe, globeRadius, GLOBE_MAX_ZOOM, type GlobeView } from './mapGlobe'
@@ -265,7 +266,9 @@ export default function MapPanel() {
   const [spinOpt] = useModuleSetting(ID, 'spin', false)
   const [paused, setPaused] = useState(false)   // the user has taken hold of the globe
   const globe = viewMode === 'globe'
-  const spinActive = globe && spinOpt && pan && !paused
+  const box = useRef<HTMLDivElement>(null)
+  const shown = useVisible(box)               // turning the globe is drawing only: it stops while nobody can see it
+  const spinActive = globe && spinOpt && pan && !paused && shown
   const [gview, setGview] = useState<GlobeView | null>(null)   // null: facing the receiver
   const [view, setViewRaw] = useState<View>(HOME_VIEW)
   const setView = (f: (v: View) => View) => setViewRaw(v => clampView(f(v)))
@@ -277,7 +280,6 @@ export default function MapPanel() {
   const home = useSettings(s => s.modules[HOME_MODULE]?.[HOME_KEY]) as LatLon | undefined
   const setModule = useSettings(s => s.setModule)
 
-  const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const hits = useRef<Hit[]>([])
   const [hover, setHover] = useState<string | null>(null)
@@ -338,14 +340,14 @@ export default function MapPanel() {
   const [wasShowing, setWasShowing] = useState(spinShowing)
   if (wasShowing !== spinShowing) { setWasShowing(spinShowing); if (!spinShowing) setPaused(false) }
 
-  // Slow rotation: about one turn a minute, ~30 frames a second, only while it is switched on and the globe is showing.
+  // Slow rotation: about one turn a minute, ~20 frames a second (a step is under a pixel), only while it is switched on and the globe is showing.
   useEffect(() => {
     if (!spinActive) return
     let raf = 0, last = performance.now(), acc = 0
     const home: GlobeView = { lon: rx?.lon ?? 0, lat: rx ? Math.max(-60, Math.min(60, rx.lat)) : 20, z: 1 }
     const step = (t: number) => {
       acc += t - last; last = t
-      if (acc >= 33) {
+      if (acc >= 50) {
         const dlon = acc / 1000 * 6; acc = 0
         setGview(g => { const b = g ?? home; return { ...b, lon: ((b.lon + dlon + 180) % 360 + 360) % 360 - 180 } })
       }

@@ -71,8 +71,12 @@ function nightDisc(v: GlobeView, when: Date): HTMLCanvasElement {
 export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
   const hits: Hit[] = []
   const { w, h, dpr, colors: C, theme } = s
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
+  // Resizing a canvas throws away and reallocates its pixels, so only do it when the size really changed.
+  const W = Math.round(w * dpr), H = Math.round(h * dpr)
   const ctx = canvas.getContext('2d')!
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H }
+  else if (typeof ctx.reset === 'function') ctx.reset()                  // fresh state and a clear canvas, as after a resize
+  else { canvas.width = W }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   const cx = w / 2, cy = h / 2, R = globeRadius(w, h, s.view.z)
   const project = projector(s.view, cx, cy, R)

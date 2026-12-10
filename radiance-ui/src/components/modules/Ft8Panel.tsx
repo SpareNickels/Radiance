@@ -48,6 +48,13 @@ const chipBtn = (on: boolean, off = false): React.CSSProperties => ({
 const pad = (n: number) => String(n).padStart(2, '0')
 const utc = (ms: number) => { const d = new Date(ms); return `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}` }
 
+/** How far through the current slot we are. A CSS animation started at the right point of the slot, so the panel
+ *  does not re-render to move it, and the browser pauses it whenever it cannot be seen. */
+function SlotBar({ slotMs, color }: { slotMs: number; color: string }) {
+  const [offsetMs] = useState(() => Date.now() % slotMs)
+  return <div className="slot-bar" style={{ background: color, animationDuration: `${slotMs}ms`, animationDelay: `-${offsetMs}ms` }} />
+}
+
 export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
   const NAME = proto === 'ft4' ? 'FT4' : 'FT8'
   const BANDS = proto === 'ft4' ? FT4_BANDS : FT8_BANDS
@@ -76,14 +83,6 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
     if (prev.current && (prev.current.hz !== hz || prev.current.mode !== mode)) ft8Engine.noteRetune()
     prev.current = { hz, mode }
   }, [hz, mode])
-
-  // Slot clock
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 200)
-    return () => clearInterval(t)
-  }, [])
-  const inSlot = (now % slotMs) / slotMs
 
   const nearFt8 = BANDS.find(b => Math.abs(hz - b.mhz * 1e6) < 4_000)
   const wrongMode = live && enabled && mode !== 'USB'
@@ -117,7 +116,7 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
             {enabled && live && lastMs > 0 ? <span style={{ color: 'var(--text-dim)' }}> · last slot {lastN} · {Math.round(lastMs)} ms</span> : null}
           </div>
           <div style={{ height: 3, background: '#0a0d0f', marginTop: 4, border: '1px solid var(--border)' }}>
-            <div style={{ height: '100%', width: `${inSlot * 100}%`, background: enabled ? 'var(--accent-dim)' : 'var(--text-dim)' }} />
+            <SlotBar key={slotMs} slotMs={slotMs} color={enabled ? 'var(--accent-dim)' : 'var(--text-dim)'} />
           </div>
         </div>
       </div>

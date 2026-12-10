@@ -8,6 +8,7 @@
 //   • Separate overlay canvases layered on top so data canvases are never cleared mid-frame
 //   • Multi-demod: overlay draws a cursor + filter band for each active demodulator
 
+import { watchVisible } from './visibility'
 import type { DemodDescriptor } from '../types/radio'
 import { scaledPx } from '../store/settingsStore'
 
@@ -514,18 +515,44 @@ export function init(
   // requestAnimationFrame is the normal driver. Some hosts (an embedded/occluded/background view,
   // power-saving) cut rAF to ~1–3 Hz while timers keep running, which made the spectrum crawl while
   // batched waterfall rows still looked fine. A watchdog timer renders whenever rAF has stalled.
+  // The watchdog only ticks fast once it has seen rAF stall; otherwise it checks a few times a second,
+  // so an idle waterfall does not wake the page 60 times a second.
+  //
+  // Drawing stops entirely while the waterfall can't be seen (module folded, scrolled away, tab hidden).
+  // Rows keep arriving into the ring buffer meanwhile, and the whole picture is rebuilt when it returns.
   let timerId: ReturnType<typeof setTimeout> | null = null
   let disposed = false
+  let visible = true
+  let lastRafT = performance.now()
   function watchdog(): void {
-    if (disposed) return
-    if (performance.now() - lastFrameT > 24) draw()
-    timerId = setTimeout(watchdog, 16)
+    timerId = null
+    if (disposed || !visible) return
+    const stalled = performance.now() - lastRafT > 60
+    if (stalled && performance.now() - lastFrameT > 24) draw()
+    timerId = setTimeout(watchdog, stalled ? 16 : 250)
   }
   function renderFrame(): void {
-    if (disposed) return
+    rafId = null
+    if (disposed || !visible) return
     rafId = requestAnimationFrame(renderFrame)
+    lastRafT = performance.now()
     draw()
   }
+  function startLoops(): void {
+    lastRafT = performance.now()
+    if (rafId === null) rafId = requestAnimationFrame(renderFrame)
+    if (timerId === null) timerId = setTimeout(watchdog, 250)
+  }
+  const stopWatching = watchVisible([specCanvas, wfCanvas], v => {
+    if (disposed || v === visible) return
+    visible = v
+    if (v) { wfFull = true; dataDirty = true; overlayDirty = true; lastFrameT = performance.now(); startLoops() }
+    else {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      if (timerId !== null) clearTimeout(timerId)
+      rafId = null; timerId = null
+    }
+  })
 
   function draw(): void {
     const now = performance.now()
@@ -1078,6 +1105,7 @@ export function init(
       if (rafId !== null) cancelAnimationFrame(rafId)
       if (timerId !== null) clearTimeout(timerId)
       resizeObs.disconnect()
+      stopWatching()
       specOverlay.remove()
       wfOverlay.remove()
       for (const canvas of [specOverlay, wfOverlay]) {
@@ -1093,8 +1121,7 @@ export function init(
     },
   })
 
-  renderFrame()
-  watchdog()
+  startLoops()
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────

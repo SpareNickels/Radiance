@@ -1,3 +1,14 @@
+## v0.9.1 · December 10, 2026
+
+A quieter, lighter page. Nothing changes in how Radiance looks or what it decodes.
+
+### Performance
+- Modules that can't be seen **stop drawing**: a folded module, one scrolled out of view, or a hidden browser tab. With the waterfall and Waveform folded, the page now sits essentially idle instead of waking about 60 times a second.
+- Only drawing pauses. **Decoding, audio, and the waterfall's history keep running**, so FT8 decodes still reach the Map while the Decoders module is folded, and the waterfall catches up the moment you open it.
+- The FT8 slot progress bar no longer re-renders the whole panel five times a second.
+- The Globe turns more smoothly on less work, and stops turning while it is off screen.
+- The Waveform reads its size only when it changes.
+
 ## v0.9.0 · December 10, 2026
 
 Better **Radiofax** stations, a tidier **Settings** with a live preview, and an option to start listening when you connect.

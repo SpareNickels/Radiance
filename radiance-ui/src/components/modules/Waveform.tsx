@@ -4,6 +4,7 @@ import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
 import { useSettings } from '../../store/settingsStore'
+import { watchVisible } from '../../lib/visibility'
 
 // Streaming audio waveform: new audio enters at the right edge and scrolls left,
 // drawn as per-column min/max envelopes (like a hardware scope in roll mode).
@@ -35,8 +36,11 @@ export default function Waveform() {
     let colMin = 1, colMax = -1, colCount = 0
     let rafId = 0
 
+    // Only the drawing stops while the scope can't be seen (folded, scrolled away, tab hidden).
+    let visible = true
     const unsub = kiwiAudio.subscribe((samples, r) => {
       rate = r
+      if (!visible) return
       pending.push(samples)
       if (pending.length > 200) pending = pending.slice(-100)   // tab hidden: don't grow forever
     })
@@ -47,10 +51,13 @@ export default function Waveform() {
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr))
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     }
+    // Measure on resize, not every frame (reading the size each frame forces a layout).
+    const ro = new ResizeObserver(resize)
+    ro.observe(canvas)
+    resize()
 
     function frame() {
       rafId = requestAnimationFrame(frame)
-      resize()
       const W = canvas.width, H = canvas.height, mid = H / 2
       const { windowSec: win, gain: g } = cfg.current
       const spc = (rate * win) / W            // samples per pixel column
@@ -92,8 +99,14 @@ export default function Waveform() {
       }
     }
     rafId = requestAnimationFrame(frame)
+    const stopWatching = watchVisible([canvas], v => {
+      if (v === visible) return
+      visible = v
+      if (v) { pending = []; resize(); if (!rafId) rafId = requestAnimationFrame(frame) }
+      else { cancelAnimationFrame(rafId); rafId = 0 }
+    })
 
-    return () => { cancelAnimationFrame(rafId); unsub() }
+    return () => { cancelAnimationFrame(rafId); stopWatching(); ro.disconnect(); unsub() }
   }, [])
 
   const chip = (on: boolean): React.CSSProperties => ({

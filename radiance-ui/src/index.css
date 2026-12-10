@@ -614,6 +614,8 @@ html, body, #root {
 .st-section b { font-weight: 400; color: var(--text-primary); letter-spacing: 1px; }
 .st-section--first { margin-top: 10px; border-top: none; padding-top: 0; }
 .st-preview { position: sticky; top: 0; z-index: 2; margin: 8px 0 0; box-shadow: 0 8px 10px -6px var(--bg-module), 0 0 0 6px var(--bg-module); }
+.slot-bar { height: 100%; width: 100%; transform-origin: left; animation: slot-fill linear infinite; }
+@keyframes slot-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .st-more { margin: 4px 0; }
 .st-more > summary { cursor: pointer; color: var(--text-dim); padding: 4px 0; }
 .fp-dots { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
