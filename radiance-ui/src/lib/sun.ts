@@ -19,7 +19,20 @@ export function sunElevation(lat: number, lon: number, when: Date): number {
   return deg(Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(ha)))
 }
 
-export type SunPhase = 'day' | 'night' | 'gray line'
+/** The point on Earth where the sun is straight overhead (degrees, east positive). */
+export function subsolarPoint(when: Date): { lat: number; lon: number } {
+  const n = when.getTime() / 86400000 + 2440587.5 - 2451545.0
+  const L = mod(280.460 + 0.9856474 * n, 360)
+  const g = rad(mod(357.528 + 0.9856003 * n, 360))
+  const lambda = rad(L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g))
+  const eps = rad(23.439 - 0.0000004 * n)
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lambda))
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda))
+  const gmstDeg = mod(18.697374558 + 24.06570982441908 * n, 24) * 15
+  return { lat: deg(dec), lon: mod(deg(ra) - gmstDeg + 180, 360) - 180 }
+}
+
+export type SunPhase ='day' | 'night' | 'gray line'
 
 export interface SunInfo {
   elevation: number

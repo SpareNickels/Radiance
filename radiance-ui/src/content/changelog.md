@@ -1,3 +1,18 @@
+## v0.7.0 · December 10, 2026
+
+Adds a **Map** module: a day and night map or a 3D globe showing you, the receiver and the stations it hears.
+
+### Map
+- A world map in Radiance's dark cyan style, with day and night shading, the sunrise and sunset line, and the spot where the sun is overhead.
+- **You** (white diamond) and the **receiver** (cyan ring) are marked. Set your own position with a grid square, latitude and longitude, or your browser's location. The receiver's position comes from the receiver itself.
+- **Callsigns heard** by the FT8 decoder appear in green, placed by the grid square in the message, or by the callsign's country when there is none. Hollow rings mean country only. They fade as they age, and clearing the decoder clears them. Hover or tap a marker for the callsign, country, signal and how long ago.
+- **Contact lines** run from the receiver to each station, curved as arcs, or straight if you prefer. An optional path from you to the receiver can be turned on too.
+- An optional **legend** explains the colors.
+- **Pan and zoom** with the + and − buttons, pinch, or drag. The map wraps endlessly east to west. A **Reset map** button appears once you've moved it. Ctrl or ⌘ with the scroll wheel also zooms, so a plain scroll still moves the page.
+- Switch **Display** to **3D** for a globe. Drag to turn it, zoom, and arcs lift off the surface and pass behind the planet.
+- **Enable rotation (3D)** makes the globe turn slowly as soon as it appears. Dragging it pauses it, and a **Rotate** button brings the turning back.
+- Coastlines are bundled with the app, so the map works offline.
+
 ## v0.6.0 · December 9, 2026
 
 Adds a **Speech** module that guesses the language being spoken, a **Clock**, hardware-style displays, and installing Radiance as an app.

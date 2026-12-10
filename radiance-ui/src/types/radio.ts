@@ -287,6 +287,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'PropagationPanel',   displayName: 'Propagation',        role: 'Reference', affects: [],                   requires: [] },
   { id: 'CallsignPanel',      displayName: 'Callsign',           role: 'Reference', affects: [],                   requires: [] },
   { id: 'ClockPanel',         displayName: 'Clock',              role: 'Reference', affects: [],                   requires: [] },
+  { id: 'MapPanel',           displayName: 'Map',                role: 'Reference', affects: [],                   requires: [] },
 ];
 
 export function formatHz(hz: number): string {
