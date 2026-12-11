@@ -45,6 +45,9 @@ builder.Services.AddSignalR(o =>
 builder.Services.AddSingleton<RadioService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogService>());
+builder.Services.AddSingleton<EibiService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<EibiService>());
+builder.Services.AddSingleton<MufService>();
 builder.Services.AddSingleton<KiwiRelay>();
 
 // One origin: .NET owns the public port and proxies/serves the frontend itself, so no CORS.
@@ -75,6 +78,13 @@ app.Use(async (ctx, next) =>
         await ctx.Response.SendFileAsync(file);
         return;
     }
+    if (HttpMethods.IsGet(ctx.Request.Method) && ctx.RequestServices.GetRequiredService<EibiService>().FileFor(ctx.Request.Path) is var (eibiFile, eibiType))
+    {
+        ctx.Response.Headers.CacheControl = "no-cache";
+        ctx.Response.ContentType = eibiType;
+        await ctx.Response.SendFileAsync(eibiFile);
+        return;
+    }
     await next();
 });
 if (!isDev)
@@ -82,6 +92,16 @@ if (!isDev)
     app.UseDefaultFiles();
     app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 }
+
+// ── Ionosphere maps for the Globe's MUF overlay (cached; see MufService) ──────
+app.MapGet("/api/muf/{kind}", async (string kind, MufService muf, HttpContext ctx) =>
+{
+    var map = await muf.GetAsync(kind, ctx.RequestAborted);
+    if (map is null) return Results.NotFound();
+    ctx.Response.Headers["X-Map-Time"] = map.Value.At.ToString("o");
+    ctx.Response.Headers.CacheControl = "public, max-age=300";
+    return Results.Text(map.Value.Json, "application/geo+json");
+});
 
 // ── SignalR hub ───────────────────────────────────────────────────────────────
 app.MapHub<RadioHub>("/hubs/radio");

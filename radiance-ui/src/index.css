@@ -879,6 +879,15 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
   background: #0a0d0f; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 2px;
 }
 .th-band-chip:hover:not(:disabled) { color: var(--accent); border-color: var(--accent-dim); }
+.share-prompt {
+  position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 90; width: min(92vw, 360px);
+  padding: 14px 16px; border-radius: 3px; background: rgba(8,14,18,0.97); border: 1px solid var(--accent-dim);
+  font-family: var(--font-mono); color: var(--text-secondary); font-size: max(var(--fs-floor), calc(11px * var(--ts)));
+  line-height: 1.6; box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+}
+.share-prompt b { color: var(--accent); font-weight: normal; word-break: break-all; }
+.share-prompt__title { color: var(--text-primary); letter-spacing: 1px; margin-bottom: 6px; }
+.share-prompt__row { display: flex; gap: 8px; margin-top: 10px; }
 .undo-toast {
   position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 80; pointer-events: none;
   padding: 8px 14px; border-radius: 3px; background: rgba(8,14,18,0.94); border: 1px solid var(--accent-dim);

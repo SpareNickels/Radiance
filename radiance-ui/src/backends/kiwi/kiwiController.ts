@@ -222,10 +222,12 @@ export function createKiwiController(bridge: KiwiBridge) {
 
     setAgc(p: Partial<KiwiAgc>) { agc = { ...agc, ...p }; session?.setAgc(p) },
 
-    /** Drag-pan: shift the window by deltaHz. */
+    /** Drag-pan: shift the window by deltaHz. Returns how far it actually moved (less than asked at a band edge). */
     panBy(deltaHz: number) {
+      const before = reqCf
       reqCf = clampCenter(reqCf + deltaHz / 1000, reqZoom)
-      scheduleView()
+      if (reqCf !== before) scheduleView()
+      return (reqCf - before) * 1000
     },
 
     /** Zoom one level, keeping the frequency under the cursor fixed. */

@@ -32,3 +32,12 @@ compiled to WebAssembly by `tools/ft8wasm` (the pinned commit is in `tools/ft8wa
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+
+## EiBi: shortwave broadcast schedule
+
+The "On air" module and the station names in Peaks use [EiBi](http://www.eibispace.de/), Eike Bierwirth's shortwave
+schedule database. Its README says the lists are free of cost and anyone may download, use, copy or distribute them,
+including within third-party software. Radiance.Server fetches the current season's CSV once a day
+(`Radiance.Server/Services/EibiService.cs`); a copy is kept in `radiance-ui/public/catalog/eibi.csv` as the fallback.
+The language, country and target-area names and the transmitter site coordinates in `eibi-codes.json` are taken from
+the same README by `radiance-ui/scripts/build-eibi-codes.mjs`.

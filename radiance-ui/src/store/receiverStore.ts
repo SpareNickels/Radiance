@@ -38,7 +38,7 @@ interface ReceiverStore {
   kiwiDisconnect:() => void;
   kiwiZoomBy:    (delta: number) => void;
   kiwiZoomAt:    (zoomIn: boolean, pivotHz: number, pivotFrac: number) => void;
-  kiwiPanBy:     (deltaHz: number) => void;
+  kiwiPanBy:     (deltaHz: number) => number;
   kiwiSetView:   (zoom: number, centerHz: number) => void;
   kiwiSelectProfile: (id: string) => void;
   kiwiSetAgc:    (p: Partial<import('../backends/kiwi/KiwiSession').KiwiAgc>) => void;
@@ -257,7 +257,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     kiwiZoomBy(delta) { kiwi.zoomBy(delta); },
     kiwiZoomAt(zoomIn, pivotHz, pivotFrac) { kiwi.zoomAt(zoomIn, pivotHz, pivotFrac); },
-    kiwiPanBy(deltaHz) { kiwi.panBy(deltaHz); },
+    kiwiPanBy(deltaHz) { return kiwi.panBy(deltaHz); },
     kiwiSetView(zoom, centerHz) { kiwi.setView(zoom, centerHz); },
     kiwiSelectProfile(id) { kiwi.selectProfile(id); },
     kiwiSetAgc(p) { kiwi.setAgc(p); },

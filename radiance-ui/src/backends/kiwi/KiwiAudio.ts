@@ -77,6 +77,7 @@ class KiwiAudio {
   private enabled = false
   private volume = 0.75
   private muted = false
+  private ducked = false
 
   /** Latest buffer health reported by the worklet (for diagnostics). */
   stats = { fillSec: 0, underruns: 0, trim: 0 }
@@ -123,8 +124,19 @@ class KiwiAudio {
   setVolume(volume: number, muted: boolean) {
     this.volume = volume
     this.muted = muted
+    this.applyGain()
+  }
+
+  /** Silence what is played without changing the volume or mute setting (the recorder's replay uses it). The audio
+   *  keeps flowing to everything that listens in: decoders, the waveform, the recorder's buffer. */
+  setDuck(on: boolean) {
+    this.ducked = on
+    this.applyGain()
+  }
+
+  private applyGain() {
     if (this.gain && this.ctx)
-      this.gain.gain.setTargetAtTime(muted ? 0 : volume, this.ctx.currentTime, 0.02)
+      this.gain.gain.setTargetAtTime(this.muted || this.ducked ? 0 : this.volume, this.ctx.currentTime, 0.02)
   }
 
   push(samples: Float32Array, rate: number, gapPackets = 0) {
@@ -154,7 +166,7 @@ class KiwiAudio {
       })
       node.port.onmessage = e => { if (e.data?.type === 'stats') this.stats = e.data }
       const gain = ctx.createGain()
-      gain.gain.value = this.muted ? 0 : this.volume
+      gain.gain.value = this.muted || this.ducked ? 0 : this.volume
       node.connect(gain).connect(ctx.destination)
       this.ctx = ctx; this.node = node; this.gain = gain
     })()

@@ -5,6 +5,7 @@
 import { distanceKm, greatCircle, type LatLon } from '../../lib/geo'
 import { subsolarPoint } from '../../lib/sun'
 import type { Hit, Station } from './MapPanel'
+import { ionoColor, type IonoLine } from '../../lib/ionosphere'
 
 export interface GlobeView { lon: number; lat: number; z: number }   // the point facing you, and zoom
 export const GLOBE_MAX_ZOOM = 4
@@ -14,7 +15,7 @@ const rad = (d: number) => d * Math.PI / 180
 export interface GlobeScene {
   view: GlobeView; w: number; h: number; dpr: number
   night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean
-  maxAgeMs: number; stations: Station[]
+  maxAgeMs: number; stations: Station[]; iono: IonoLine[]
   rx: LatLon | null; home: LatLon | null; when: Date
   land: [number, number][][] | null
   colors: { you: string; rx: string; heard: string; sun: string }
@@ -151,6 +152,24 @@ export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
   // Sub-solar point.
   const sp = project(sun.lat, sun.lon)
   if (s.night && sp.vis) { ctx.fillStyle = C.sun; ctx.shadowColor = C.sun; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(sp.x, sp.y, 3, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0 }
+
+  // Ionosphere contours (MUF or foF2), with the value at the middle of each line.
+  if (s.iono.length) {
+    ctx.lineWidth = 1.5; ctx.globalAlpha = 0.85; ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    for (const l of s.iono) {
+      const pts = l.pts.map(([lon, lat]) => project(lat, lon))
+      ctx.strokeStyle = ionoColor(l.value)
+      ctx.beginPath()
+      pts.forEach((p, i) => { if (i > 0 && p.vis && pts[i - 1].vis && Math.abs(l.pts[i][0] - l.pts[i - 1][0]) < 180) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y) })
+      ctx.stroke()
+      const mid = pts[pts.length >> 1]
+      if (pts.length > 12 && mid.vis && Math.hypot(mid.ux, mid.uy) < 0.97) {
+        ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(6,8,9,0.8)'; ctx.fillRect(mid.x - 9, mid.y - 6, 18, 12)
+        ctx.fillStyle = ionoColor(l.value); ctx.fillText(String(l.value), mid.x, mid.y + 0.5); ctx.globalAlpha = 0.85
+      }
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic'
+  }
 
   // Contact lines: straight along the surface, or arcs that lift off it (higher for longer paths).
   const line = (a: LatLon, b: LatLon): P[] => {

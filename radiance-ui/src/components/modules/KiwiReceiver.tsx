@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useReceiverStore, selectStatus } from '../../store/receiverStore'
 import {
   availability, fetchCatalog, getCatalog, locationOf, KIND_LABEL, type ReceiverKind, kindOf, fetchConfigFavorites, fetchHealth, fetchRelayEnabled, loadSavedFavorites, refKey, saveFavorites,
@@ -15,7 +15,7 @@ import { fmtMins } from '../../lib/duration'
 import LocalRadio from './LocalRadio'
 import { useModuleSetting } from '../../store/settingsStore'
 import CatalogBrowser from '../rack/CatalogBrowser'
-import { Switch, Segmented } from '../ui/Controls'
+import { Segmented } from '../ui/Controls'
 
 const LS_RECENT = 'radiance.kiwi.recent'
 
@@ -66,7 +66,10 @@ export default function KiwiReceiver() {
   const [tab, setTab]           = useState<Tab>('favorites')
   const [host, setHost]         = useState('')
   const [port, setPort]         = useState(8073)
-  const [secure, setSecure]     = useState(httpsPage)
+  // Whether a typed address is known to be encrypted (from a recent entry); otherwise we try both ways.
+  const [secureHint, setSecureHint] = useState<boolean | undefined>(undefined)
+  // The other way to try a typed address if the first fails (wss vs ws), used once.
+  const retry = useRef<ReceiverRef | null>(null)
   const [password, setPassword] = useState('')
   const [manualKind, setManualKind] = useState<ReceiverKind | null>(null)   // null: follow the catalog, else KiwiSDR
   const [recent, setRecent]     = useState<ReceiverRef[]>(loadRecent)
@@ -92,6 +95,7 @@ export default function KiwiReceiver() {
   const live = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
 
   function go(r: ReceiverRef) {
+    retry.current = null
     const h = r.host.trim().replace(/^(wss?|https?):\/\//, '').replace(/\/.*$/, '')
     if (!h) return
     const relay = !r.secure && relayOk && (httpsPage || forceRelay)
@@ -120,15 +124,32 @@ export default function KiwiReceiver() {
 
   // Typed addresses the catalog already knows keep their type; anything else is a KiwiSDR unless you say otherwise.
   const typedKind: ReceiverKind = manualKind ?? (known.get(`${host.trim()}:${port}`) ? kindOf(known.get(`${host.trim()}:${port}`)!) : 'kiwi')
-  const connectTyped = () => go({ name: host, host, port, secure, kind: typedKind })
+  // The address may say which it is ("wss://…"), the catalog or a recent entry may know; otherwise start with what suits
+  // this page (encrypted on an HTTPS page, plain otherwise) and, if that fails, try the other way once.
+  function connectTyped() {
+    const typed = host.trim()
+    const said = /^(wss|https):\/\//i.test(typed) ? true : /^(ws|http):\/\//i.test(typed) ? false : undefined
+    const known1 = known.get(`${typed.replace(/^(wss?|https?):\/\//i, '').replace(/\/.*$/, '')}:${port}`)?.secure
+    const sure = said ?? secureHint ?? known1
+    const first = sure ?? httpsPage
+    const ref = (secure: boolean): ReceiverRef => ({ name: host, host, port, secure, kind: typedKind })
+    go(ref(first))
+    const plainBlocked = httpsPage && !relayOk         // a plain connection can't be made from an HTTPS page without the relay
+    if (sure === undefined && !(first && plainBlocked)) retry.current = ref(!first)
+  }
+  // The first attempt failed: try the other way.
+  useEffect(() => {
+    if (status === 'Error' && retry.current) go(retry.current)
+    else if (status === 'Receiving') retry.current = null
+  }, [status])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const hmap = health?.receivers
   const blocked = (r: ReceiverRef) => httpsPage && !r.secure && !relayOk
-  const mixed = httpsPage && !secure && !relayOk
+  const mixed = httpsPage && !relayOk
 
   // Recent entries fill in the Manual tab (host, port, TLS) instead of connecting straight away.
   function fillManual(r: ReceiverRef) {
-    setHost(r.host); setPort(r.port); setSecure(r.secure); setManualKind(kindOf(r)); setTab('manual')
+    setHost(r.host); setPort(r.port); setSecureHint(r.secure); setManualKind(kindOf(r)); setTab('manual')
   }
 
   function Row({ r, star = true, fill = false }: { r: ReceiverRef; star?: boolean; fill?: boolean }) {
@@ -187,10 +208,13 @@ export default function KiwiReceiver() {
   // Which panel is showing. Looking at the other side must not disconnect you, so this is separate from
   // the radio that is actually in use (`choice`).
   const [looking, setLooking] = useState<SourceChoice | null>(null)
-  const shown: SourceChoice = looking ?? choice
   const pick = (c: SourceChoice) => { setLooking(c); setChoice(c) }
   const webOn = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
   const localOn = !webOn && status === 'Receiving'
+  // The Local/Web switch only appears once there is a local radio to switch to (or one is in use, or the user
+  // asked to look at the local setup). Everyone else just sees the web receivers.
+  const showSwitch = localAvailable || localOn || looking === 'local'
+  const shown: SourceChoice = showSwitch ? (looking ?? choice) : 'web'
   const [showDetails] = useModuleSetting('KiwiReceiver', 'details', true)
 
   return (
@@ -203,15 +227,17 @@ export default function KiwiReceiver() {
         {size === 'minimized' && live && <span>{kiwiHost}</span>}</>}
     >
       {/* Which kind of radio: the one attached to this computer, or a web SDR. */}
-      <div style={{ display: 'flex', gap: 2, padding: 2, marginBottom: 8, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
-        <button style={tabBtn(shown === 'local')} onClick={() => pick('local')}
-                title={localAvailable ? 'The radio attached to the machine running Radiance. Looking at it does not disconnect a web receiver' : 'No local radio detected: open to see why'}>
-          {localOn && <span className="src-dot" />}LOCAL{localAvailable ? '' : ' ·  none'}
-        </button>
-        <button style={tabBtn(shown === 'web')} onClick={() => pick('web')} title="A KiwiSDR on the internet">
-          {webOn && <span className="src-dot" />}WEB
-        </button>
-      </div>
+      {showSwitch && (
+        <div style={{ display: 'flex', gap: 2, padding: 2, marginBottom: 8, borderRadius: 3, background: '#0a0d0f', border: '1px solid var(--border)' }}>
+          <button style={tabBtn(shown === 'local')} onClick={() => pick('local')}
+                  title="The radio attached to the machine running Radiance. Looking at it does not disconnect a web receiver">
+            {localOn && <span className="src-dot" />}LOCAL
+          </button>
+          <button style={tabBtn(shown === 'web')} onClick={() => pick('web')} title="A receiver on the internet">
+            {webOn && <span className="src-dot" />}WEB
+          </button>
+        </div>
+      )}
 
       {shown === 'local' ? <LocalRadio /> : <>
       <VfdScreen
@@ -298,27 +324,30 @@ export default function KiwiReceiver() {
           {tab === 'manual' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 64px', gap: 4, marginTop: 8 }}>
               <input style={field} placeholder="receiver.example.org" value={host}
-                     onChange={e => { setHost(e.target.value); setManualKind(null) }}
+                     onChange={e => { setHost(e.target.value); setSecureHint(undefined); setManualKind(null) }}
                      onKeyDown={e => e.key === 'Enter' && connectTyped()} />
-              <input style={field} type="number" value={port} onChange={e => { setPort(+e.target.value || 8073); setManualKind(null) }} />
+              <input style={field} type="number" value={port} onChange={e => { setPort(+e.target.value || 8073); setSecureHint(undefined); setManualKind(null) }} />
               <div style={{ gridColumn: '1 / 3' }}>
                 <Segmented<ReceiverKind> value={typedKind} onChange={setManualKind} hint="The kind of web receiver at this address. Receivers from the catalog are recognized automatically"
                                          options={[['kiwi', KIND_LABEL.kiwi], ['openwebrx', KIND_LABEL.openwebrx]]} />
               </div>
-              <input style={{ ...field, gridColumn: '1 / 2' }} type="password" placeholder="password (if any)"
+              <input style={{ ...field, gridColumn: '1 / 3' }} type="password" placeholder="password (if any)"
                      value={password} onChange={e => setPassword(e.target.value)} />
-              <label style={{ ...btn, border: 'none', display: 'flex', alignItems: 'center', gap: 8 }} title="Use an encrypted connection (wss)">
-                <Switch checked={secure} onChange={setSecure} label="Secure connection" /> Secure
-              </label>
-              <button style={btn} onClick={() => connectTyped()}>▶ Connect</button>
+              <button style={{ ...btn, gridColumn: '1 / 3' }} onClick={() => connectTyped()}>▶ Connect</button>
               {mixed && (
                 <div style={{ gridColumn: '1 / 3', fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--warn)' }}>
-                  This page is HTTPS, so browsers block plain ws:// receivers. Turn on “Secure” for receivers that offer an encrypted connection.
+                  This page is HTTPS, so browsers block receivers that only offer a plain (ws://) connection. Receivers with an encrypted connection work.
                 </div>
               )}
             </div>
           )}
         </>
+      )}
+      {!showSwitch && !live && (
+        <button style={{ ...btn, border: 'none', background: 'none', marginTop: 10, padding: '2px 0', letterSpacing: 0.5, textTransform: 'none', color: 'var(--text-dim)', textDecoration: 'underline', textUnderlineOffset: 3 }}
+                title="Use a radio plugged into the computer running Radiance" onClick={() => setLooking('local')}>
+          Radio plugged into this computer?
+        </button>
       )}
       </>}
     </RackModule>

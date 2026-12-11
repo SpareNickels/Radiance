@@ -10,6 +10,9 @@ import { useKiwiDetails } from './backends/kiwi/kiwiDetails'
 import { fs } from './lib/fs'
 import { useUpdateAvailable } from './lib/updateCheck'
 import { useTuneHistory } from './store/tuneHistory'
+import { useOpenedLink, useShareHashSync } from './lib/shareLink'
+import { useRecorderAutostart } from './hooks/useRecorderAutostart'
+import { formatHz } from './types/radio'
 
 export default function App() {
   const isLocked     = useLayoutStore(s => s.isLocked)
@@ -25,6 +28,11 @@ export default function App() {
   const kiwiName   = useKiwiDetails(s => s.details.name)
   const localName  = useReceiverStore(s => s.backend !== 'kiwi' && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.hwVer : undefined)
   const radioName  = kiwiHost ? (kiwiName || kiwiHost) : localName || null
+
+  useShareHashSync()
+  const hasRecorder = useLayoutStore(s => s.tabs.some(t => t.layout.columns.some(c => c.slots.some(x => x.moduleId === 'RecorderPanel'))))
+  useRecorderAutostart(hasRecorder)
+  const opened = useOpenedLink()
 
   // Auto-connect on mount
   const start = useReceiverStore(s => s.start)
@@ -80,6 +88,17 @@ export default function App() {
       </div>
       {viewport === 'phone' && <TabBar />}
       <UndoToast />
+      {opened.link && (
+        <div className="share-prompt" role="dialog" aria-label="Open shared link">
+          <div className="share-prompt__title">Open this shared link?</div>
+          <div>Connect to <b>{opened.link.radioKey}</b></div>
+          <div>and tune {formatHz(opened.link.hz)} {opened.link.mode}</div>
+          <div className="share-prompt__row">
+            <button className="rack-tool-btn" onClick={opened.accept}>Connect</button>
+            <button className="rack-tool-btn" onClick={opened.dismiss}>Not now</button>
+          </div>
+        </div>
+      )}
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
     </div>
   )

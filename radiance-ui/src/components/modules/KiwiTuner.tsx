@@ -18,6 +18,7 @@ import { fs } from '../../lib/fs'
 import { Slider, Segmented } from '../ui/Controls'
 import { profileRanges, type ProfileRange } from '../../lib/bandSwitch'
 import { SignalSeek } from '../../lib/signalSeek'
+import { buildShareUrl, useCurrentTune } from '../../lib/shareLink'
 
 const KIWI_ID = 'kiwi'
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
@@ -56,6 +57,8 @@ export default function KiwiTuner() {
   const setVolume  = useReceiverStore(s => s.setVolume)
   const setMuted   = useReceiverStore(s => s.setMuted)
   const { playing, start, stop } = useDemodAudio(KIWI_ID, volume, muted)
+  const shareTune = useCurrentTune()
+  const [copied, setCopied] = useState(false)
 
   // The waterfall snaps clicks and its hover cursor to this same step.
   const [stepHz, setStepHzLocal] = useState(() => STEPS.some(s => s.hz === sharedStepHz) ? sharedStepHz : 100)
@@ -244,6 +247,13 @@ export default function KiwiTuner() {
                 style={{ flex: 1, minHeight: 0 }} onChange={setVolume} />
         <button style={{ ...presetBtn, padding: '4px 6px', color: muted ? 'var(--warn)' : 'var(--text-dim)' }}
                 onClick={() => setMuted(!muted)} title="Mute">{muted ? '🔇' : '🔊'}</button>
+        {shareTune && (
+          <button style={{ ...presetBtn, padding: '4px 6px', color: copied ? 'var(--accent)' : 'var(--text-dim)' }}
+                  title="Copy a link to this receiver and frequency"
+                  onClick={() => { void navigator.clipboard?.writeText(buildShareUrl(shareTune)); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
+            {copied ? '✓ Copied' : '⤴ Share'}
+          </button>
+        )}
       </div>}
 
       {/* Step */}

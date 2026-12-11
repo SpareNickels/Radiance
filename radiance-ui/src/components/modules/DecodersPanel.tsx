@@ -53,6 +53,16 @@ export default function DecodersPanel() {
     else useFt8Store.getState().setMode(tab === 'FT4' ? 'ft4' : 'ft8')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Signal Analysis can open a decoder for the signal it recognized; it has already switched the stores.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<Tab>).detail
+      if (GROUPS.some(g => g.tabs.some(x => x.id === d))) setTab(d)
+    }
+    window.addEventListener('radiance:decoder', on)
+    return () => window.removeEventListener('radiance:decoder', on)
+  }, [])
+
   function pick(t: Tab) {
     if (t === tab) return
     const was = useFt8Store.getState().enabled || useTextStore.getState().enabled || useImageStore.getState().enabled

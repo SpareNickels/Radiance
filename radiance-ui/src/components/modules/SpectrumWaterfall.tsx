@@ -12,6 +12,7 @@ import RackModule, { type ModuleOption } from '../rack/RackModule'
 import BandStrip from './BandStrip'
 import OwrxBands from './OwrxBands'
 import * as Waterfall from '../../lib/waterfall'
+import { useSpectrumLabels } from '../../lib/spectrumLabels'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import type { PaletteName, WaterfallCallbacks, SpectrumStyle } from '../../lib/waterfall'
 import { tuneTo } from '../../lib/radio'
@@ -240,8 +241,7 @@ export default function SpectrumWaterfall() {
           if (st.backend !== 'kiwi' || remoteZoomMax() === 0) return false   // no server-side window: pan the crop here
           const [zs, ze] = localViewRef.current
           if (zs > 0.001 || ze < 0.999) return false   // panning inside a local crop
-          st.kiwiPanBy(deltaHz)
-          return true
+          return st.kiwiPanBy(deltaHz)
         },
       } satisfies WaterfallCallbacks,
     )
@@ -288,12 +288,13 @@ export default function SpectrumWaterfall() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // FT8 decodes from the last two slots can be shown as labeled markers on the spectrum (the ⚙ menu turns them on).
+  // Other modules (peaks, stations) put their marks in the shared label store; they are drawn with the FT8 ones.
   useEffect(() => {
-    if (!ft8Labels) { if (initialized.current) Waterfall.setMarkers(specId.current, []); return }
-    const show = (s: ReturnType<typeof useFt8Store.getState>) => {
+    const show = () => {
       if (!initialized.current) return
+      const s = useFt8Store.getState()
       const newest = s.decodes[0]?.slotStartMs
-      const m: Waterfall.WaterfallMarker[] = newest === undefined ? [] : s.decodes
+      const ft8: Waterfall.WaterfallMarker[] = !ft8Labels || newest === undefined ? [] : s.decodes
         .filter(d => d.slotStartMs >= newest - 15_000)
         .map(d => ({
           hz: d.freqHz,
@@ -301,10 +302,11 @@ export default function SpectrumWaterfall() {
           fresh: d.slotStartMs === newest,
           cq: d.cq,
         }))
-      Waterfall.setMarkers(specId.current, m)
+      Waterfall.setMarkers(specId.current, [...ft8, ...Object.values(useSpectrumLabels.getState().sets).flat()])
     }
-    show(useFt8Store.getState())
-    return useFt8Store.subscribe(show)
+    show()
+    const u1 = useFt8Store.subscribe(show), u2 = useSpectrumLabels.subscribe(show)
+    return () => { u1(); u2() }
   }, [ft8Labels])
 
   // ── Sync state changes to waterfall imperatively ──────────────────────────

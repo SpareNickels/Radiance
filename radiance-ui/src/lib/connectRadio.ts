@@ -4,7 +4,7 @@
 
 import { useReceiverStore } from '../store/receiverStore'
 import { splitRadioKey } from '../store/memoryStore'
-import { getCatalog, loadSavedFavorites, fetchRelayEnabled, kindOf, refKey, type ReceiverRef } from './receiverCatalog'
+import { getCatalog, loadSavedFavorites, fetchRelayEnabled, kindOf, refKey, type ReceiverRef, type ReceiverKind } from './receiverCatalog'
 import type { DemodMode } from '../types/radio'
 
 const LS_RECENT = 'radiance.kiwi.recent'
@@ -13,8 +13,11 @@ function recent(): ReceiverRef[] {
   try { return JSON.parse(localStorage.getItem(LS_RECENT) ?? '[]') } catch { return [] }
 }
 
+/** What a link already knows about the receiver, used when the catalog and our history do not. */
+export interface ConnectHint { kind?: ReceiverKind; secure?: boolean }
+
 /** Connect to `radioKey`, starting tuned to `hz`/`mode`. Resolves false if there is nothing to connect with. */
-export async function connectToRadio(radioKey: string, hz: number, mode: DemodMode): Promise<boolean> {
+export async function connectToRadio(radioKey: string, hz: number, mode: DemodMode, hint: ConnectHint = {}): Promise<boolean> {
   const { host, port } = splitRadioKey(radioKey)
   if (!host) return false
   const cat = await getCatalog().catch(() => null)
@@ -23,10 +26,10 @@ export async function connectToRadio(radioKey: string, hz: number, mode: DemodMo
     ?? loadSavedFavorites().find(r => refKey(r) === radioKey)
     ?? recent().find(r => refKey(r) === radioKey)
   const httpsPage = location.protocol === 'https:'
-  const secure = ref?.secure ?? httpsPage
+  const secure = ref?.secure ?? hint.secure ?? httpsPage
   const relay = !secure && httpsPage && await fetchRelayEnabled()
   useReceiverStore.getState().kiwiConnect(
-    { host, port, secure, kind: ref ? kindOf(ref) : 'kiwi', relay, ident: 'Radiance' },
+    { host, port, secure, kind: ref ? kindOf(ref) : hint.kind ?? 'kiwi', relay, ident: 'Radiance' },
     hz, mode,
   )
   return true

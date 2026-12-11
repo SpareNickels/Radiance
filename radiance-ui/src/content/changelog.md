@@ -1,3 +1,39 @@
+## v0.10.0 · December 11, 2026
+
+Six new tools for working out **what is on the air**: a Recorder with instant replay, a Peaks list, an **On air** schedule, **Signal analysis**, share links, and a MUF overlay on the Globe.
+
+### Signal analysis
+- A new module that looks at the audio and says what kind of signal it is, with ranked guesses and the reason for each: Morse (CW), RTTY, FT8 and FT4, PSK31, SSTV, weather fax, time signals, steady carriers, voice and music.
+- **Open decoder** switches on the matching decoder in one click.
+- **Audio** is a scrolling spectrogram of the sound. **Measure** shows signal to noise, occupied bandwidth, tone pitch and drift, tone shift, Morse speed, fading and how often the level repeats. **Trends** charts the signal and noise floor for the last ten minutes.
+- The guesses are rules of thumb, not certainties. FT8 and FT4 need about half a minute of listening to confirm the timing.
+
+### On air
+- A new module listing the shortwave stations **scheduled on the air right now**, from the EiBi schedule: frequency, station, language, target area, distance from the receiver and when it signs off.
+- Show what is **in view** or everything, broadcast or utility (Morse, teletype, weather fax), filter by language, search, or sort by nearest transmitter. Click a row to tune.
+- The server fetches the current season's schedule **once a day** and keeps the last good copy, so it stays current without updating Radiance. A copy is built in for first use. Turn it off with `Eibi:Enabled=false`.
+- **Name stations on the waterfall** (module option) labels the signals that are really there with the station scheduled on that frequency. Peaks names them too.
+
+### Peaks
+- A new module listing the signals standing out of the noise in the waterfall, by frequency, with strength and width. Click one to tune it, with a mode suggested from its width.
+- **Mark peaks on the waterfall** draws a tick on each one. The threshold is 5, 8, 12 or 18 dB.
+
+### Recorder
+- Records the audio you are hearing into a rolling buffer (30 seconds to 5 minutes). **Save last** keeps the most recent stretch as a clip, or press **Record** and stop when you like. Clips are kept in the browser and can be downloaded as WAV.
+- **Instant replay** plays the buffer back with a scrub bar and **mutes the live audio** while it plays. **Back to live** returns where you left off.
+
+### Share link
+- A **Share** button in the Tuner copies a link with the radio, frequency and mode. Opening one asks before connecting. The address bar follows what you are listening to.
+
+### Map
+- An **Ionosphere overlay** option draws contour lines of the **MUF** (maximum usable frequency) or **foF2** (critical frequency) on both the flat map and the Globe. It is off by default.
+- The data is the KC2G ionosonde map (from GIRO stations), refreshed every 15 minutes through the server, one fetch no matter how many people are watching. Turn it off server-side with `Muf:Enabled=false`.
+
+### Other
+- The Radio switch (Local or Web) only appears when a local radio is present.
+- The Manual tab no longer has a Secure toggle: Radiance tries both and remembers what worked.
+- Panning the waterfall to the edge of the receiver's range no longer overshoots and snaps back. The edge glows briefly instead.
+
 ## v0.9.1 · December 10, 2026
 
 A quieter, lighter page. Nothing changes in how Radiance looks or what it decodes.

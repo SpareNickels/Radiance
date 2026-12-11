@@ -10,6 +10,7 @@ import { useSettings, useModuleSetting } from '../../store/settingsStore'
 import { useVisible } from '../../lib/visibility'
 import { bearingDeg, distanceKm, greatCircle, type LatLon } from '../../lib/geo'
 import { sunElevation, subsolarPoint } from '../../lib/sun'
+import { useIono, retainIono, ionoColor, type IonoLine } from '../../lib/ionosphere'
 import { drawGlobe, globeRadius, GLOBE_MAX_ZOOM, type GlobeView } from './mapGlobe'
 
 const ID = 'MapPanel'
@@ -22,6 +23,7 @@ const OPTIONS: ModuleOption[] = [
   { key: 'spin',  label: 'Enable rotation (3D)', type: 'toggle', default: false },
   { key: 'lines', label: 'Line style',         type: 'choice', default: 'arcs', choices: [['arcs', 'Arcs'], ['straight', 'Straight']] },
   { key: 'night', label: 'Day / night',        type: 'toggle', default: true },
+  { key: 'iono',  label: 'Ionosphere overlay', type: 'choice', default: 'off', choices: [['off', 'Off'], ['muf', 'MUF'], ['fof2', 'foF2']] },
   { key: 'grid',  label: 'Grid lines',         type: 'toggle', default: true },
   { key: 'arc',   label: 'Path to receiver',   type: 'toggle', default: false },
   { key: 'calls', label: 'Callsigns heard (FT8)', type: 'toggle', default: true },
@@ -38,6 +40,7 @@ export interface Station {
   call: string; lat: number; lon: number; precise: boolean   // precise: from a grid square in the message; else the country's reference point
   ageMs: number; text: string; snr: number | null; freqHz: number; country?: string; grid?: string
 }
+const NO_LINES: IonoLine[] = []
 export interface Hit { x: number; y: number; r: number; label: string }
 
 // ── Coastlines ─────────────────────────────────────────────────────────────
@@ -107,7 +110,7 @@ function zoomView(v: View, px: number, py: number, f: number, width: number): Vi
   return { z, lon: lonA - (px - width / 2) / (width * z) * 360, lat: latA + (py - h / 2) / (h * z) * 180 }
 }
 
-interface Scene { view: View; w: number; h: number; dpr: number; night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean; maxAgeMs: number; stations: Station[]; rx: LatLon | null; home: LatLon | null; when: Date }
+interface Scene { view: View; w: number; h: number; dpr: number; night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean; maxAgeMs: number; stations: Station[]; rx: LatLon | null; home: LatLon | null; when: Date; iono: IonoLine[] }
 
 function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
   const hits: Hit[] = []
@@ -185,6 +188,21 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
     ctx.beginPath(); ctx.arc(X(sun.lon), Y(sun.lat), 3, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0
   }
 
+  if (s.iono.length) {
+    ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    for (const l of s.iono) {
+      const color = ionoColor(l.value)
+      ctx.strokeStyle = color; ctx.globalAlpha = 0.85; ctx.beginPath()
+      l.pts.forEach(([lon, lat], i) => { if (i === 0 || Math.abs(lon - l.pts[i - 1][0]) > 180) ctx.moveTo(X(lon), Y(lat)); else ctx.lineTo(X(lon), Y(lat)) })
+      ctx.stroke(); ctx.globalAlpha = 1
+      if (l.pts.length > 12 && z >= 1) {                              // the value, on a dark chip, near the middle of the line
+        const [lon, lat] = l.pts[l.pts.length >> 1], x = X(lon), y = Y(lat), t = String(l.value)
+        if (x > 8 && x < w - 8) { ctx.fillStyle = 'rgba(6,8,9,0.8)'; ctx.fillRect(x - 9, y - 6, 18, 12); ctx.fillStyle = color; ctx.fillText(t, x, y + 0.5) }
+      }
+    }
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic'
+  }
+
   if (s.arc && s.rx && s.home) {
     const pts = greatCircle(s.home, s.rx)
     ctx.strokeStyle = accent; ctx.lineWidth = 1.4; ctx.shadowColor = accent; ctx.shadowBlur = 6
@@ -254,6 +272,7 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
 
 export default function MapPanel() {
   const [night] = useModuleSetting(ID, 'night', true)
+  const [ionoOpt] = useModuleSetting<'off' | 'muf' | 'fof2'>(ID, 'iono', 'off')
   const [grid]  = useModuleSetting(ID, 'grid', true)
   const [arc]   = useModuleSetting(ID, 'arc', false)
   const [calls] = useModuleSetting(ID, 'calls', true)
@@ -290,6 +309,9 @@ export default function MapPanel() {
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
 
+  useEffect(() => (ionoOpt === 'off' ? undefined : retainIono(ionoOpt)), [ionoOpt])
+  const ionoLines = useIono(s => ionoOpt !== 'off' && s.kind === ionoOpt ? s.lines : NO_LINES)
+  const ionoAt = useIono(s => s.fetched), ionoStatus = useIono(s => s.status)
   useEffect(() => {
     if (!landRings) void loadLand().then(() => setLandReady(true)).catch(() => setLandReady(true))
   }, [])
@@ -330,10 +352,10 @@ export default function MapPanel() {
     if (!canvas.current || width < 40) return
     const dpr = window.devicePixelRatio || 1, arcs = lines === 'arcs'
     hits.current = globe
-      ? drawGlobe(canvas.current, { view: pan ? gv : { ...gv, z: 1 }, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, land: landRings,
+      ? drawGlobe(canvas.current, { view: pan ? gv : { ...gv, z: 1 }, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines, land: landRings,
           colors: { you: C_YOU, rx: C_RX, heard: C_HEARD, sun: C_SUN }, theme: { accent: css('--accent', '#00d4ff'), dim: css('--accent-dim', '#007a99'), bg: css('--bg-deep', '#060809'), border: css('--border-bright', '#2a3a47') } })
-      : draw(canvas.current, { view: pan ? view : HOME_VIEW, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now })
-  }, [width, height, globe, gview, lines, view, pan, now, night, grid, arc, spokes, maxAgeMs, stations, rx?.lat, rx?.lon, homePt?.lat, homePt?.lon, landReady]) // eslint-disable-line react-hooks/exhaustive-deps
+      : draw(canvas.current, { view: pan ? view : HOME_VIEW, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines })
+  }, [width, height, globe, gview, lines, view, pan, now, night, ionoLines, grid, arc, spokes, maxAgeMs, stations, rx?.lat, rx?.lon, homePt?.lat, homePt?.lon, landReady]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving the globe (or switching rotation off) clears a pause, so the next visit starts turning straight away.
   const spinShowing = globe && spinOpt
@@ -463,6 +485,15 @@ export default function MapPanel() {
           <Key color={C_RX} shape="ring" label="Receiver" />
           {calls && <><Key color={C_HEARD} shape="dot" label="Heard (grid)" /><Key color={C_HEARD} shape="hollow" label="Heard (country)" /></>}
           {night && <Key color={C_SUN} shape="dot" label="Sun overhead" />}
+        </div>
+      )}
+      {ionoOpt !== 'off' && (
+        <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-secondary)', marginTop: 4 }}>
+          {ionoStatus === 'error' ? <span style={{ color: 'var(--warn)' }}>Ionosphere map unavailable right now.</span> : <>
+            <span>{ionoOpt === 'muf' ? 'MUF (3000 km path), MHz: ' : 'foF2, MHz: '}</span>
+            {[...new Set(ionoLines.map(l => l.value))].sort((a, b) => a - b).map(v => <span key={v} style={{ color: ionoColor(v), marginRight: 6 }}>{v}</span>)}
+            {ionoAt > 0 && <span style={{ color: 'var(--text-dim)' }}> · {new Date(ionoAt).toISOString().slice(11, 16)}Z · KC2G, GIRO ionosondes</span>}
+          </>}
         </div>
       )}
       <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-secondary)', marginTop: 5, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>

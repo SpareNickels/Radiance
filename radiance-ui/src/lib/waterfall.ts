@@ -69,12 +69,14 @@ export interface WaterfallCallbacks {
   // Optional. Remote receivers (KiwiSDR) zoom/pan on the *server*: returning true
   // means the host handled it and the built-in client-side crop must not run.
   OnWheelZoom?:     (zoomIn: boolean, pivotHz: number, pivotFrac: number) => boolean
-  OnPanHz?:         (deltaHz: number) => boolean
+  // Returns how far the window actually moved (it stops at the band edge), or false if the host did not handle it.
+  OnPanHz?:         (deltaHz: number) => number | false
   // Optimistic pan offset currently applied to the picture (Hz) — lets the ruler follow it.
   OnPanShift?:      (shiftHz: number) => void
 }
 
-export interface WaterfallMarker { hz: number; label: string; fresh: boolean; cq?: boolean }
+/** `color` is "r,g,b". `tick` draws only a short mark at the top (no line or label). */
+export interface WaterfallMarker { hz: number; label: string; fresh: boolean; cq?: boolean; color?: string; tick?: boolean }
 
 interface OverlayEntry {
   drawSpec: ((ctx: CanvasRenderingContext2D, pw: number, ph: number, state: WaterfallState, dpr: number) => void) | null
@@ -342,6 +344,25 @@ export function init(
     overlayDirty = true
   }
 
+  // ── Edge of the band ───────────────────────────────────────────────────────
+  // Pushing against the end of the band lights a soft bar on that edge, which fades once you stop pushing.
+
+  let edgeSide = 0, edgeT = 0
+  const EDGE_FADE_MS = 700
+  function hitEdge(side: -1 | 1): void { edgeSide = side; edgeT = performance.now(); overlayDirty = true }
+  function edgeAlpha(): number { return edgeSide === 0 ? 0 : Math.max(0, 1 - (performance.now() - edgeT) / EDGE_FADE_MS) }
+  function drawEdge(ctx: CanvasRenderingContext2D, pw: number, ph: number, d: number, a: number): void {
+    if (a <= 0 || pw === 0) return
+    const w = Math.round(28 * d), step = Math.max(1, Math.round(2 * d))
+    ctx.save()
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--warn').trim() || '#ffb000'
+    for (let i = 0; i < w; i += step) {
+      ctx.globalAlpha = a * 0.6 * (1 - i / w) ** 2
+      ctx.fillRect(edgeSide < 0 ? i : pw - i - step, 0, step, ph)
+    }
+    ctx.restore()
+  }
+
   // ── Drag to pan ────────────────────────────────────────────────────────────
 
   let drag: { x0: number; lastX: number; moved: boolean } | null = null
@@ -368,16 +389,24 @@ export function init(
     const deltaFrac = -dx / rect.width * viewSpan          // fraction of the full span
 
     // Dragging right moves the content right, i.e. the window center left.
-    if (callbacks.OnPanHz?.(deltaFrac * state.sampleRateHz)) {
-      panShift += deltaFrac * state.sampleRateHz              // show the move now, not after the round trip
-      notifyShift()
-      wfFull = true; dataDirty = true; overlayDirty = true
+    const asked = deltaFrac * state.sampleRateHz
+    const moved = callbacks.OnPanHz?.(asked)
+    if (moved !== undefined && moved !== false) {
+      // Show only the move that really happened: past the band edge the picture stays put and the edge lights up,
+      // rather than sliding past it and snapping back.
+      if (Math.abs(moved) < Math.abs(asked) * 0.999) hitEdge(asked > 0 ? 1 : -1)
+      if (moved !== 0) {
+        panShift += moved                                     // show the move now, not after the round trip
+        notifyShift()
+        wfFull = true; dataDirty = true
+      }
+      overlayDirty = true
       return
     }
 
     let ns = zoomStart + deltaFrac, ne = zoomEnd + deltaFrac
-    if (ns < 0) { ne -= ns; ns = 0 }
-    if (ne > 1) { ns -= ne - 1; ne = 1 }
+    if (ns < 0) { ne -= ns; ns = 0; hitEdge(-1) }
+    if (ne > 1) { ns -= ne - 1; ne = 1; hitEdge(1) }
     zoomStart = Math.max(0, ns); zoomEnd = Math.min(1, ne)
     callbacks.OnZoomChanged(zoomStart, zoomEnd)
     wfFull = true; dataDirty = true; overlayDirty = true
@@ -566,6 +595,8 @@ export function init(
     dataDirty = false
     if (rowWork || animating) renderSpectrum()
     if (rowWork) renderWaterfall()
+    if (edgeSide !== 0 && edgeAlpha() > 0) overlayDirty = true        // keep redrawing while the edge glow fades
+    else if (edgeSide !== 0) { edgeSide = 0; overlayDirty = true }
     if (overlayDirty) {
       overlayDirty = false
       renderOverlays()
@@ -898,6 +929,9 @@ export function init(
     drawDemodOverlay(specOvl, spw, sph, d)
     drawDemodOverlay(wfOvl,   wpw, wph, d)
 
+    const ea = edgeAlpha()
+    drawEdge(specOvl, spw, sph, d, ea)
+    drawEdge(wfOvl,   wpw, wph, d, ea)
     drawMarkers(specOvl, spw, sph, d)
     drawNotch(specOvl, spw, sph, d)
     drawNotch(wfOvl,   wpw, wph, d)
@@ -940,12 +974,18 @@ export function init(
     for (const m of markers) {
       const x = hzToPhysX(m.hz, pw)
       if (x < 0 || x > pw) continue
+      if (m.tick) {
+        ctx.globalAlpha = m.fresh ? 1 : 0.45
+        ctx.fillStyle = `rgb(${m.color ?? '120,200,255'})`
+        ctx.fillRect(x - d, 0, 2 * d, 7 * d)
+        continue
+      }
       const w = ctx.measureText(m.label).width
       let lane = laneEnd.findIndex(end => x - 2 * d > end)
       if (lane < 0) lane = laneEnd.indexOf(Math.min(...laneEnd))
       laneEnd[lane] = x + w + 4 * d
       const y = 2 * d + lane * 11 * d
-      const color = m.cq ? '95,211,138' : '255,211,77'
+      const color = m.color ?? (m.cq ? '95,211,138' : '255,211,77')
       ctx.globalAlpha = m.fresh ? 1 : 0.45
       ctx.strokeStyle = `rgba(${color},0.8)`
       ctx.lineWidth = d

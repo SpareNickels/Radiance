@@ -1,0 +1,74 @@
+// A link to what you are listening to: receiver, frequency, mode. It lives in the address bar (the part after #),
+// so "copy the URL" works and a reload comes back to the same place. Opening one asks before connecting.
+
+import { useEffect, useState } from 'react'
+import { useReceiverStore } from '../store/receiverStore'
+import { useKiwiDetails } from '../backends/kiwi/kiwiDetails'
+import { KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController'
+import { connectToRadio, type ConnectHint } from './connectRadio'
+import type { DemodMode } from '../types/radio'
+
+export interface SharedTune extends ConnectHint { radioKey: string; hz: number; mode: DemodMode }
+
+const MODES: readonly DemodMode[] = ['AM', 'FM', 'NFM', 'WFM', 'USB', 'LSB', 'CW', 'DSBSC'] as DemodMode[]
+const HOST_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i
+
+export function buildShareHash(t: SharedTune): string {
+  const p = new URLSearchParams({ r: t.radioKey, f: String(Math.round(t.hz)), m: t.mode })
+  if (t.kind === 'openwebrx') p.set('k', 'owrx')
+  if (t.secure !== undefined) p.set('s', t.secure ? '1' : '0')
+  return '#' + p.toString().replace(/%3A/gi, ':')
+}
+
+export const buildShareUrl = (t: SharedTune) => `${location.origin}${location.pathname}${buildShareHash(t)}`
+
+/** Reads a link's hash. Anything odd gives null: a link must never be able to do more than name a receiver and a tuning. */
+export function parseShareHash(hash: string): SharedTune | null {
+  const p = new URLSearchParams(hash.replace(/^#/, ''))
+  const r = p.get('r'), f = Number(p.get('f')), m = p.get('m') as DemodMode | null
+  if (!r || !m || !MODES.includes(m) || !Number.isFinite(f) || f < 0 || f > 3e9) return null
+  const i = r.lastIndexOf(':'), host = i > 0 ? r.slice(0, i) : r, port = i > 0 ? Number(r.slice(i + 1)) : 8073
+  if (!HOST_RE.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) return null
+  const s = p.get('s')
+  return { radioKey: `${host}:${port}`, hz: f, mode: m, kind: p.get('k') === 'owrx' ? 'openwebrx' : 'kiwi', secure: s === null ? undefined : s === '1' }
+}
+
+/** What we are listening to right now, as a link target. Null unless on a web receiver. */
+export function useCurrentTune(): SharedTune | null {
+  const web   = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving')
+  const host  = useReceiverStore(s => s.kiwiHost)
+  const port  = useReceiverStore(s => s.kiwiPort)
+  const demod = useReceiverStore(s => s.state.demods.find(d => d.id === KIWI_DEMOD_ID))
+  const secure = useKiwiDetails(s => s.target?.secure)
+  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
+  if (!web || !host || !demod) return null
+  return { radioKey: `${host}:${port ?? 8073}`, hz: demod.frequencyHz, mode: demod.mode, secure, kind: fixedSlice ? 'openwebrx' : 'kiwi' }
+}
+
+// A link we were opened with and have not answered yet: the address bar must not be rewritten until then.
+let pending: SharedTune | null = typeof location !== 'undefined' ? parseShareHash(location.hash) : null
+
+/** Keeps the address bar pointing at what you are listening to. */
+export function useShareHashSync(): void {
+  const t = useCurrentTune()
+  const key = t ? buildShareHash({ ...t, hz: Math.round(t.hz / 10) * 10 }) : ''
+  useEffect(() => {
+    if (pending) return
+    const id = setTimeout(() => {
+      const url = `${location.pathname}${location.search}${key}`
+      if (url !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(null, '', url)
+    }, 400)
+    return () => clearTimeout(id)
+  }, [key])
+}
+
+/** A link we were opened with, until it is accepted or dismissed. */
+export function useOpenedLink(): { link: SharedTune | null; accept: () => void; dismiss: () => void } {
+  const [link, setLink] = useState<SharedTune | null>(pending)
+  const done = () => { pending = null; setLink(null); history.replaceState(null, '', location.pathname + location.search) }
+  return {
+    link,
+    accept: () => { const l = link; done(); if (l) void connectToRadio(l.radioKey, l.hz, l.mode, l) },
+    dismiss: done,
+  }
+}

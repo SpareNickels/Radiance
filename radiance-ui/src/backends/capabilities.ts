@@ -53,7 +53,8 @@ export function useSourceChoice(): { choice: SourceChoice; auto: boolean; setCho
   const setModule = useSettings(s => s.setModule)
   const localAvailable = useLocalAvailable()
   const onWeb = useReceiverStore(s => s.backend === 'kiwi')
-  const choice: SourceChoice = onWeb ? 'web' : stored ?? (localAvailable ? 'local' : 'web')
+  // Local needs a radio to be there, whatever was remembered.
+  const choice: SourceChoice = onWeb || !localAvailable ? 'web' : stored ?? 'local'
   return {
     choice,
     auto: stored === undefined,

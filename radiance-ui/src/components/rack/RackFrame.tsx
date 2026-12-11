@@ -17,6 +17,10 @@ import KiwiTuner from '../modules/KiwiTuner'
 import KiwiSignal from '../modules/KiwiSignal'
 import DecodersPanel from '../modules/DecodersPanel'
 import SpeechPanel from '../modules/SpeechPanel'
+import RecorderPanel from '../modules/RecorderPanel'
+import PeaksPanel from '../modules/PeaksPanel'
+import OnAirPanel from '../modules/OnAirPanel'
+import AnalysisPanel from '../modules/AnalysisPanel'
 import PropagationPanel from '../modules/PropagationPanel'
 import CallsignPanel from '../modules/CallsignPanel'
 import ClockPanel from '../modules/ClockPanel'
@@ -38,6 +42,10 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   KiwiSignal,
   DecodersPanel,
   SpeechPanel,
+  RecorderPanel,
+  PeaksPanel,
+  OnAirPanel,
+  AnalysisPanel,
   PropagationPanel,
   CallsignPanel,
   ClockPanel,
@@ -54,6 +62,10 @@ const ELASTIC: Record<string, { grow: number; scrolls?: boolean }> = {
   Waveform:          { grow: 1 },
   DecodersPanel:     { grow: 3, scrolls: true },
   SpeechPanel:       { grow: 2, scrolls: true },
+  RecorderPanel:     { grow: 2, scrolls: true },
+  PeaksPanel:        { grow: 2, scrolls: true },
+  OnAirPanel:        { grow: 3, scrolls: true },
+  AnalysisPanel:     { grow: 3, scrolls: true },
 }
 
 export default function RackFrame() {
