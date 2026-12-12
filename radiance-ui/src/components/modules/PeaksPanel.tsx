@@ -18,6 +18,8 @@ const OPTIONS: ModuleOption[] = [
   { key: 'ticks', label: 'Mark peaks on the waterfall', type: 'toggle', default: false },
 ]
 
+const LIST_HEIGHT = 232
+
 const freqText = (hz: number) => hz >= 30e6 ? `${(hz / 1e6).toFixed(3)} MHz` : `${(hz / 1e3).toFixed(1)} kHz`
 
 /** Signals standing out of the noise in the view right now. Click one to tune to it. */
@@ -57,6 +59,8 @@ export default function PeaksPanel() {
       <div style={{ ...label8, display: 'flex', justifyContent: 'space-between' }}>
         <span>Signals in view</span><span>{shown.length ? `${shown.length}` : ''}</span>
       </div>
+      {/* Fixed height: the list changes constantly and must not push the modules below it around. */}
+      <div style={{ height: LIST_HEIGHT, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' }}>
       {!live && <div style={hint}>Connect to a receiver to see what is on the band.</div>}
       {live && shown.length === 0 && <div style={hint}>Looking for signals standing out of the noise. Zoom in on a band to see more of them.</div>}
       {shown.map(p => {
@@ -82,6 +86,7 @@ export default function PeaksPanel() {
           </button>
         )
       })}
+      </div>
     </RackModule>
   )
 }

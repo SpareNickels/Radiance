@@ -128,6 +128,7 @@ export default function AnalysisPanel() {
         <div>
           <Stat k="Signal to noise" v={m.snrDb > 0 ? `${m.snrDb.toFixed(0)} dB` : 'about 0 dB'} note="in the audio" />
           <Stat k="Occupied bandwidth" v={m.bw90 > 0 ? hz(m.bw90) : 'n/a'} note="holding 90%" />
+          <Stat k="Receiver filter" v={hz(m.passbandHz)} note="audio it passes" />
           <Stat k="Strongest tone" v={m.toneHz > 0 ? hz(m.toneHz) : 'none'} note={r!.driftHz > 0 ? `moved ${r!.driftHz.toFixed(0)} Hz` : undefined} />
           {mode === 'AM' && m.toneHz > 0 && m.toneHz < 400 && <Stat k="Carrier offset" v={`${Math.round(m.toneHz)} Hz`} note="from the tuned frequency" />}
           <Stat k="Tone shift" v={m.shiftHz ? `${m.shiftHz} Hz` : 'n/a'} note={m.shiftHz ? 'two tones' : undefined} />

@@ -20,10 +20,22 @@ export interface ClipMeta {
   mode: string
   radio: string
   bytes: number
+  /** UTC time (ms) the audio began. `createdAt` is when it was saved. */
+  startedAt?: number
+  /** Receiver filter width (Hz) and the receiver's address, when known. */
+  bandwidthHz?: number
+  host?: string
+  /** Where the tuning was during the clip, if it changed: seconds into the clip, and what it moved to. */
+  retunes?: { at: number; freqHz: number; mode: string }[]
 }
+
+/** What the radio was doing at one moment. */
+interface Tuning { clock: number; freqHz: number; mode: string; radio: string; host: string; bandwidthHz: number }
 
 export const BUFFER_CHOICES = [30, 60, 120, 300] as const
 const MAX_RECORD_SEC = 30 * 60
+const ENV_STEP = 0.25
+const ENV_MAX = 300 / ENV_STEP + 8
 
 // ── Clip storage (IndexedDB): the list is small and loads fast; the audio is fetched when needed ─────────────
 
@@ -66,24 +78,65 @@ async function dbDelete(id: string) {
 
 // ── WAV ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function wavBlob(pcm: Int16Array, rate: number): Blob {
-  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf)
+/** A WAV file. `info` becomes a LIST/INFO chunk (title, comment, date) that audio tools show. */
+export function wavBlob(pcm: Int16Array, rate: number, info?: { title?: string; comment?: string; date?: string }): Blob {
+  const enc = new TextEncoder()
+  const fields = info ? ([['INAM', info.title], ['ICMT', info.comment], ['ICRD', info.date]] as const).filter(f => f[1]).map(([id, t]) => {
+    const b = enc.encode(t as string), len = b.length + 1                          // null terminated
+    return { id, b, len, size: 8 + len + (len & 1) }
+  }) : []
+  const listSize = fields.length ? 12 + fields.reduce((a, f) => a + f.size, 0) : 0
+  const buf = new ArrayBuffer(44 + pcm.length * 2 + listSize), v = new DataView(buf), u8 = new Uint8Array(buf)
   const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)) }
-  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ')
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2 + listSize, true); str(8, 'WAVE'); str(12, 'fmt ')
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
   v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
   str(36, 'data'); v.setUint32(40, pcm.length * 2, true)
-  new Int16Array(buf, 44).set(pcm)
+  new Int16Array(buf, 44, pcm.length).set(pcm)
+  if (fields.length) {
+    let o = 44 + pcm.length * 2
+    str(o, 'LIST'); v.setUint32(o + 4, listSize - 8, true); str(o + 8, 'INFO'); o += 12
+    for (const f of fields) { str(o, f.id); v.setUint32(o + 4, f.len, true); u8.set(f.b, o + 8); o += f.size }
+  }
   return new Blob([buf], { type: 'audio/wav' })
+}
+
+/** yyyyMMddHHmmss (UTC, 24 hour) _ radio or server _ tuning: the name of a clip and of its WAV file. */
+export function clipStem(m: Pick<ClipMeta, 'startedAt' | 'createdAt' | 'radio' | 'host' | 'freqHz' | 'mode'>): string {
+  const t = new Date(m.startedAt ?? m.createdAt)
+  const stamp = Number.isNaN(t.getTime()) ? '00000000000000' : t.toISOString().replace(/\.\d+Z$/, '').replace(/[-:T]/g, '')   // a damaged entry must not break the list
+  const radio = (m.radio || m.host || 'unknown').trim().replace(/[^A-Za-z0-9.]+/g, '-').replace(/^-+|-+$/g, '') || 'unknown'
+  const tuning = m.freqHz ? `${(m.freqHz / 1e6).toFixed(4)}MHz${m.mode ? '-' + m.mode : ''}` : 'untuned'
+  return `${stamp}_${radio}_${tuning}`
+}
+
+/** A line of text saying where a clip came from. */
+export function clipDescription(m: ClipMeta): string {
+  const when = new Date(m.startedAt ?? m.createdAt)
+  const parts = [
+    m.freqHz ? `${(m.freqHz / 1e6).toFixed(4)} MHz ${m.mode}` : '',
+    m.bandwidthHz ? `filter ${Math.round(m.bandwidthHz)} Hz` : '',
+    m.radio ? `received on ${m.radio}${m.host && m.host !== m.radio ? ` (${m.host})` : ''}` : '',
+    `${when.toISOString().replace('T', ' ').slice(0, 19)} UTC`,
+    `${m.seconds.toFixed(0)} s`,
+  ].filter(Boolean)
+  if (m.retunes?.length) parts.push('retuned: ' + m.retunes.map(r => `+${r.at}s ${(r.freqHz / 1e6).toFixed(4)} MHz ${r.mode}`).join(', '))
+  return parts.join(' · ')
 }
 
 // ── State ────────────────────────────────────────────────────────────────────────────────────────────────
 
-interface Playing { id: string; pos: number; dur: number; paused: boolean }
+/** `from` is where a replay of the live buffer began, in recorder clock seconds, so the panel can show how far behind live it is. */
+interface Playing { id: string; pos: number; dur: number; paused: boolean; from?: number }
 
 interface RecorderState {
   bufferSec: number
   bufferedSec: number
+  /** Seconds of audio received since the recorder started: the "now" the buffer timeline is measured against. */
+  clock: number
+  /** Peak level of each quarter second in the buffer, oldest first, ending at `clock`. */
+  env: number[]
+  speed: number
   level: number
   recording: boolean
   recSec: number
@@ -94,7 +147,7 @@ interface RecorderState {
 }
 
 export const useRecorder = create<RecorderState>(set => ({
-  bufferSec: 60, bufferedSec: 0, level: 0, recording: false, recSec: 0, clips: [], playing: null, error: null,
+  bufferSec: 300, bufferedSec: 0, clock: 0, env: [], speed: 1, level: 0, recording: false, recSec: 0, clips: [], playing: null, error: null,
   setBufferSec: n => { set({ bufferSec: n }); engine.trim() },
 }))
 const patch = (p: Partial<RecorderState>) => useRecorder.setState(p)
@@ -110,6 +163,14 @@ class Engine {
   private rec: Int16Array[] | null = null
   private recTotal = 0
   private peak = 0
+  private clock = 0
+  private env: number[] = []
+  private binPk = 0
+  private binSec = 0
+  private from: number | undefined
+  private tunings: Tuning[] = []
+  private tuneAt = -1
+  private recFrom = 0
   private unsubs: (() => void)[] = []
   private timer: ReturnType<typeof setInterval> | null = null
   private loaded = false
@@ -131,7 +192,7 @@ class Engine {
     this.unsubs.push(kiwiAudio.subscribe((s, rate) => this.feed(s, rate)))
     this.unsubs.push(kiwiAudio.onReset(() => this.clearBuffer()))
     this.timer = setInterval(() => this.tick(), 250)
-    if (!this.loaded) { this.loaded = true; void dbList().then(clips => patch({ clips })).catch(e => patch({ error: String(e?.message ?? e) })) }
+    if (!this.loaded) { this.loaded = true; void dbList().then(async all => { const clips = all.filter(c => c.seconds > 0); for (const c of all) if (!(c.seconds > 0)) await dbDelete(c.id).catch(() => {}); patch({ clips }) }).catch(e => patch({ error: String(e?.message ?? e) })) }
   }
 
   stop() {
@@ -155,6 +216,14 @@ class Engine {
       if (a > pk) pk = a
     }
     if (pk > this.peak) this.peak = pk
+    this.clock += samples.length / rate
+    this.noteTuning()
+    if (pk > this.binPk) this.binPk = pk
+    this.binSec += samples.length / rate
+    if (this.binSec >= ENV_STEP) {
+      this.env.push(this.binPk); this.binPk = 0; this.binSec -= ENV_STEP
+      if (this.env.length > ENV_MAX) this.env.shift()
+    }
     this.chunks.push(out); this.total += out.length
     this.trim()
     if (this.rec) {
@@ -163,17 +232,39 @@ class Engine {
     }
   }
 
+  /** Remember what the radio is tuned to, whenever it changes, so a clip says where it came from even if you moved since. */
+  private noteTuning() {
+    const slot = Math.floor(this.clock * 2)
+    if (slot === this.tuneAt) return
+    this.tuneAt = slot
+    const cur = this.current(), last = this.tunings[this.tunings.length - 1]
+    if (!last || last.freqHz !== cur.freqHz || last.mode !== cur.mode || last.radio !== cur.radio || last.bandwidthHz !== cur.bandwidthHz)
+      this.tunings.push({ clock: this.clock, ...cur })
+    const keepFrom = this.clock - useRecorder.getState().bufferSec - 5
+    while (this.tunings.length > 1 && this.tunings[1].clock < keepFrom) this.tunings.shift()
+  }
+
+  /** The tuning at the start of the span, and any changes during it. */
+  private tuningFor(from: number, to: number): { start: Tuning; retunes: NonNullable<ClipMeta['retunes']> } {
+    const before = this.tunings.filter(t => t.clock <= from)
+    const start = before[before.length - 1] ?? this.tunings[0] ?? { clock: from, ...this.current() }
+    const retunes = this.tunings.filter(t => t !== start && t.clock > from && t.clock < to).map(t => ({ at: Math.round((t.clock - from) * 10) / 10, freqHz: t.freqHz, mode: t.mode }))
+    return { start, retunes }
+  }
+
   trim() {
     const keep = useRecorder.getState().bufferSec * this.rate
     while (this.chunks.length > 1 && this.total - this.chunks[0].length >= keep) this.total -= this.chunks.shift()!.length
   }
 
-  private clearBuffer() { this.chunks = []; this.total = 0; patch({ bufferedSec: 0 }) }
+  private clearBuffer() { this.chunks = []; this.total = 0; this.tunings = []; this.tuneAt = -1; this.env = []; this.binPk = 0; this.binSec = 0; patch({ bufferedSec: 0, env: [] }) }
 
   private tick() {
     const lvl = this.peak; this.peak = 0
     patch({
       bufferedSec: this.rate ? this.total / this.rate : 0,
+      clock: this.clock,
+      env: this.env.slice(-Math.ceil(useRecorder.getState().bufferSec / ENV_STEP)),
       level: Math.min(1, lvl * 1.6),
       ...(this.rec ? { recSec: this.recTotal / this.rate } : {}),
     })
@@ -195,19 +286,22 @@ class Engine {
     const st = useReceiverStore.getState()
     const d = st.state.demods.find(x => x.id === KIWI_DEMOD_ID)
     const det = useKiwiDetails.getState().details
-    return { freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: (det.name as string | undefined) || st.kiwiHost || '' }
+    return {
+      freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: (det.name as string | undefined) || st.kiwiHost || '', host: st.kiwiHost || '',
+      bandwidthHz: d ? Math.abs(d.filterHighHz - d.filterLowHz) : 0,
+    }
   }
 
   // ── Saving ──
   async saveLast(sec: number): Promise<void> {
     const pcm = this.snapshot(sec)
-    if (pcm.length < this.rate / 2) { patch({ error: 'Nothing recorded yet. Start listening first.' }); return }
-    await this.store(pcm)
+    if (!this.rate || pcm.length < this.rate / 2) { patch({ error: 'Nothing recorded yet. Start listening first.' }); return }
+    await this.store(pcm, this.clock - pcm.length / this.rate)
   }
 
   startRecording() {
     if (!this.running || !this.rate) { patch({ error: 'Start listening first.' }); return }
-    this.rec = []; this.recTotal = 0
+    this.rec = []; this.recTotal = 0; this.recFrom = this.clock
     patch({ recording: true, recSec: 0, error: null })
   }
 
@@ -217,18 +311,22 @@ class Engine {
     if (!rec || this.recTotal < this.rate / 2) return
     const pcm = new Int16Array(this.recTotal); let at = 0
     for (const c of rec) { pcm.set(c, at); at += c.length }
-    void this.store(pcm)
+    void this.store(pcm, this.recFrom)
   }
 
-  private async store(pcm: Int16Array) {
-    const cur = this.current(), now = new Date()
-    const label = cur.freqHz ? `${(cur.freqHz / 1e6).toFixed(4)} MHz ${cur.mode}` : 'Clip'
+  /** `fromClock` is where in the recorder's time the audio began: the clip is labeled with the tuning from then. */
+  private async store(pcm: Int16Array, fromClock: number) {
+    const now = new Date(), secs = pcm.length / this.rate
+    const { start, retunes } = this.tuningFor(fromClock, fromClock + secs)
+    const startedAt = now.getTime() - (this.clock - fromClock) * 1000
     const meta: ClipMeta = {
       id: `${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: `${label} · ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-      createdAt: now.getTime(), rate: this.rate, seconds: pcm.length / this.rate,
-      freqHz: cur.freqHz, mode: cur.mode, radio: cur.radio, bytes: pcm.length * 2,
+      name: '',
+      createdAt: now.getTime(), rate: this.rate, seconds: secs,
+      freqHz: start.freqHz, mode: start.mode, radio: start.radio, bytes: pcm.length * 2,
+      startedAt, bandwidthHz: start.bandwidthHz || undefined, host: start.host || undefined, retunes: retunes.length ? retunes : undefined,
     }
+    meta.name = clipStem(meta)
     try { await dbPut(meta, pcm); patch({ clips: [meta, ...useRecorder.getState().clips], error: null }) }
     catch (e) { patch({ error: `Could not save: ${(e as Error)?.message ?? e}` }) }
   }
@@ -242,8 +340,15 @@ class Engine {
   async exportWav(id: string) {
     const meta = useRecorder.getState().clips.find(c => c.id === id), pcm = await dbPcm(id)
     if (!meta || !pcm) return
-    const url = URL.createObjectURL(wavBlob(pcm, meta.rate)), a = document.createElement('a')
-    a.href = url; a.download = `${meta.name.replace(/[^\w.-]+/g, '_')}.wav`; a.click()
+    const when = new Date(meta.startedAt ?? meta.createdAt)
+    const info = {
+      // Plain ASCII: the INFO tags of a WAV have no agreed text encoding, and players show other characters as junk.
+      title: clipStem(meta),
+      date: when.toISOString().slice(0, 10),
+      comment: clipDescription(meta).replace(/ \u00b7 /g, ' | '),
+    }
+    const url = URL.createObjectURL(wavBlob(pcm, meta.rate, info)), a = document.createElement('a')
+    a.href = url; a.download = `${clipStem(meta)}.wav`; a.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }
 
@@ -251,8 +356,13 @@ class Engine {
   /** Replay the last `sec` seconds of what you were hearing. */
   async instantReplay(sec: number) {
     const pcm = this.snapshot(sec)
-    if (pcm.length < this.rate / 2) { patch({ error: 'Nothing to replay yet.' }); return }
-    await this.begin(TEMP_ID, pcm, this.rate, 0)
+    if (!this.rate || pcm.length < this.rate / 2) { patch({ error: 'Nothing to replay yet.' }); return }
+    await this.begin(TEMP_ID, pcm, this.rate, 0, this.clock - pcm.length / this.rate)
+  }
+
+  /** Keep what is being replayed (a piece of the buffer) as a clip. */
+  async saveSnippet() {
+    if (this.pcm && this.from !== undefined && useRecorder.getState().playing?.id === TEMP_ID) await this.store(this.pcm, this.from)
   }
 
   async play(id: string, from = 0) {
@@ -263,9 +373,9 @@ class Engine {
     await this.begin(id, pcm, meta.rate, from)
   }
 
-  private async begin(id: string, pcm: Int16Array, rate: number, from: number) {
+  private async begin(id: string, pcm: Int16Array, rate: number, offset: number, from?: number) {
     this.killSource()
-    this.pcm = pcm; this.pcmRate = rate; this.offset = from
+    this.pcm = pcm; this.pcmRate = rate; this.offset = offset; this.from = from
     this.ctx ??= new AudioContext()
     await this.ctx.resume()
     kiwiAudio.setDuck(true)
@@ -276,19 +386,20 @@ class Engine {
     const ctx = this.ctx!, pcm = this.pcm!
     const buf = ctx.createBuffer(1, pcm.length, this.pcmRate), ch = buf.getChannelData(0)
     for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768
+    const speed = useRecorder.getState().speed
     const g = ctx.createGain(); const st = useReceiverStore.getState().state
     g.gain.value = st.muted ? 0.8 : Math.max(0.05, st.volume)
-    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(g).connect(ctx.destination)
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = speed; src.connect(g).connect(ctx.destination)
     this.src = src; this.gain = g
     this.startedAt = ctx.currentTime
     const dur = pcm.length / this.pcmRate
     src.onended = () => { if (this.src === src) this.stopPlayback() }
     src.start(0, this.offset)
-    patch({ playing: { id, pos: this.offset, dur, paused: false } })
+    patch({ playing: { id, pos: this.offset, dur, paused: false, from: this.from } })
     if (this.pollId) clearInterval(this.pollId)
     this.pollId = setInterval(() => {
       const p = useRecorder.getState().playing
-      if (p && !p.paused) patch({ playing: { ...p, pos: Math.min(p.dur, this.offset + (ctx.currentTime - this.startedAt)) } })
+      if (p && !p.paused) patch({ playing: { ...p, pos: Math.min(p.dur, this.offset + (ctx.currentTime - this.startedAt) * speed) } })
     }, 100)
   }
 
@@ -300,7 +411,7 @@ class Engine {
   pause() {
     const p = useRecorder.getState().playing
     if (!p || p.paused || !this.ctx) return
-    this.offset = Math.min(p.dur, this.offset + (this.ctx.currentTime - this.startedAt))
+    this.offset = Math.min(p.dur, this.offset + (this.ctx.currentTime - this.startedAt) * useRecorder.getState().speed)
     this.killSource()
     patch({ playing: { ...p, pos: this.offset, paused: true } })
   }
@@ -313,17 +424,35 @@ class Engine {
 
   seek(frac: number) {
     const p = useRecorder.getState().playing
+    if (p) this.seekTo(frac * p.dur)
+  }
+
+  /** Jump to `sec` seconds into what is playing. */
+  seekTo(sec: number) {
+    const p = useRecorder.getState().playing
     if (!p) return
-    this.offset = Math.max(0, Math.min(p.dur - 0.05, frac * p.dur))
+    this.offset = Math.max(0, Math.min(p.dur - 0.05, sec))
     if (p.paused) patch({ playing: { ...p, pos: this.offset } })
     else { this.killSource(); this.startSource(p.id) }
+  }
+
+  skip(delta: number) {
+    const p = useRecorder.getState().playing
+    if (p) this.seekTo(p.pos + delta)
+  }
+
+  setSpeed(n: number) {
+    const p = useRecorder.getState().playing
+    if (p && !p.paused) this.pause()          // settle the position at the old speed
+    patch({ speed: n })
+    if (p && !p.paused) this.resume()
   }
 
   /** Back to live. */
   stopPlayback() {
     this.killSource()
     if (this.pollId) clearInterval(this.pollId)
-    this.pollId = null; this.pcm = null
+    this.pollId = null; this.pcm = null; this.from = undefined
     kiwiAudio.setDuck(false)
     patch({ playing: null })
   }

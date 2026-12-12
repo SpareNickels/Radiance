@@ -2,7 +2,7 @@
 // Imports use explicit .ts extensions so it also runs under plain Node.
 
 import { fft } from '../modes/dsp.ts'
-import { findNarrowPeaks, type Features } from './classify.ts'
+import { findNarrowPeaks, passband, type Features } from './classify.ts'
 
 const N = 1024            // FFT size: about 12 Hz per bin at 12 kHz
 const HOP = 256           // about 47 frames a second
@@ -75,7 +75,8 @@ export class FeatureExtractor {
     const binHz = this.rate / N, half = N / 2 + 1
     const avg = new Float32Array(half)
     for (const s of this.spec) for (let i = 0; i < half; i++) avg[i] += s[i] / this.spec.length
-    const { peaks } = findNarrowPeaks(avg, binHz)
+    const pb = passband(avg, binHz)
+    const { peaks } = findNarrowPeaks(avg, binHz, Math.max(200, pb.loHz), Math.min(3600, pb.hiHz))
     const at = (hz: number) => Math.round(hz / binHz)
     const trace = (hz: number) => {
       const c = at(hz), out = new Float32Array(this.frames.length)

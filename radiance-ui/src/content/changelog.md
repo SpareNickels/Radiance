@@ -6,6 +6,7 @@ Six new tools for working out **what is on the air**: a Recorder with instant re
 - A new module that looks at the audio and says what kind of signal it is, with ranked guesses and the reason for each: Morse (CW), RTTY, FT8 and FT4, PSK31, SSTV, weather fax, time signals, steady carriers, voice and music.
 - **Open decoder** switches on the matching decoder in one click.
 - **Audio** is a scrolling spectrogram of the sound. **Measure** shows signal to noise, occupied bandwidth, tone pitch and drift, tone shift, Morse speed, fading and how often the level repeats. **Trends** charts the signal and noise floor for the last ten minutes.
+- The guesses are steadied over the last few seconds so they do not flicker, and noise is measured inside the receiver's filter, so CW mode no longer reads as a very strong signal. The Measure tab shows the filter width.
 - The guesses are rules of thumb, not certainties. FT8 and FT4 need about half a minute of listening to confirm the timing.
 
 ### On air
@@ -15,12 +16,15 @@ Six new tools for working out **what is on the air**: a Recorder with instant re
 - **Name stations on the waterfall** (module option) labels the signals that are really there with the station scheduled on that frequency. Peaks names them too.
 
 ### Peaks
-- A new module listing the signals standing out of the noise in the waterfall, by frequency, with strength and width. Click one to tune it, with a mode suggested from its width.
+- A new module listing the signals standing out of the noise in the waterfall, by frequency, with strength and width. Click one to tune it, with a mode suggested from its width. The list has a fixed height and scrolls inside it, so the modules below stay put.
 - **Mark peaks on the waterfall** draws a tick on each one. The threshold is 5, 8, 12 or 18 dB.
 
 ### Recorder
-- Records the audio you are hearing into a rolling buffer (30 seconds to 5 minutes). **Save last** keeps the most recent stretch as a clip, or press **Record** and stop when you like. Clips are kept in the browser and can be downloaded as WAV.
-- **Instant replay** plays the buffer back with a scrub bar and **mutes the live audio** while it plays. **Back to live** returns where you left off.
+- Records the audio you are hearing into a rolling buffer (5 minutes by default, 30 seconds to 5 minutes). **Save last** keeps the most recent stretch as a clip, or press **Record** and stop when you like. Clips are kept in the browser and can be downloaded as WAV.
+- Clips **remember where they came from**: frequency, mode, filter width, the receiver, the UTC time, and any retuning during the clip, taken from what the radio was doing when the audio was heard, not when you saved. Clips and their WAV files are named `yyyyMMddHHmmss_radio_frequency-mode` in UTC, such as `20261212012805_Sample-KiwiSDR_7.0740MHz-USB.wav`, and the file's tags carry the full description.
+- The buffer is shown as a **timeline**: now on the right, older audio to the left, with how loud each moment was. **Click anywhere** on it to replay from that point up to now.
+- **Instant replay** mutes the live audio while it plays. The replay shows as a highlighted span with a playhead that slide left as live audio keeps arriving, and the box says how far **behind live** you are. **Back to live** returns where you left off.
+- **Playback controls**: restart, back and forward 5 seconds, play and pause, speed (0.5x to 2x, pitch follows speed), and **Keep** to save a replay as a clip.
 
 ### Share link
 - A **Share** button in the Tuner copies a link with the radio, frequency and mode. Opening one asks before connecting. The address bar follows what you are listening to.

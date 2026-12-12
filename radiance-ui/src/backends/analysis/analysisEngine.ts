@@ -6,6 +6,7 @@ import { kiwiAudio } from '../kiwi/KiwiAudio'
 import { useReceiverStore } from '../../store/receiverStore'
 import { FeatureExtractor } from './features'
 import { classify, findPeriod, type Guess, type Measures } from './classify'
+import { GuessSmoother } from './smooth'
 import { useFt8Store } from '../ft8/ft8Engine'
 import { useTextStore, useImageStore, modesEngine } from '../modes/modesEngine'
 
@@ -22,6 +23,7 @@ interface AnalysisState { result: Analysis | null; warming: number }
 export const useAnalysis = create<AnalysisState>(() => ({ result: null, warming: 0 }))
 
 const fx = new FeatureExtractor()
+const smoother = new GuessSmoother()
 /** Level history, one point per second, newest last. */
 export const levels = { signal: [] as number[], noise: [] as number[], max: 600 }
 const frameListeners = new Set<(p: Float32Array, binHz: number) => void>()
@@ -37,7 +39,7 @@ function std(a: number[]) { if (a.length < 3) return 0; const m = a.reduce((x, y
 function begin() {
   let lastMetric: { signalDbm: number; noiseFloorDbm: number } | null = null
   const un1 = kiwiAudio.subscribe((samples, rate) => fx.push(samples, rate, Date.now()))
-  const un2 = kiwiAudio.onReset(() => fx.reset())
+  const un2 = kiwiAudio.onReset(() => { fx.reset(); smoother.reset() })
   const un3 = useReceiverStore.getState().subscribeMetrics(m => { lastMetric = m })
   const timer = setInterval(() => {
     if (lastMetric) {
@@ -47,6 +49,7 @@ function begin() {
     const f = fx.snapshot()
     if (!f) { useAnalysis.setState({ result: null }); return }
     const r = classify(f)
+    r.guesses = smoother.update(r.guesses)       // what the last few seconds add up to, not this one second
     tones.push(r.measures.toneHz); if (tones.length > 8) tones.shift()
     const recent = levels.signal.slice(-30)
     useAnalysis.setState({
@@ -56,7 +59,7 @@ function begin() {
       },
     })
   }, 1000)
-  return () => { un1(); un2(); un3(); clearInterval(timer); fx.reset(); tones = []; levels.signal.length = 0; levels.noise.length = 0; useAnalysis.setState({ result: null }) }
+  return () => { un1(); un2(); un3(); clearInterval(timer); fx.reset(); smoother.reset(); tones = []; levels.signal.length = 0; levels.noise.length = 0; useAnalysis.setState({ result: null }) }
 }
 
 export function retainAnalysis(): () => void {
