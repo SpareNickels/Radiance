@@ -10,8 +10,11 @@ Six new tools for working out **what is on the air**: a Recorder with instant re
 - The guesses are rules of thumb, not certainties. FT8 and FT4 need about half a minute of listening to confirm the timing.
 
 ### On air
-- A new module listing the shortwave stations **scheduled on the air right now**, from the EiBi schedule: frequency, station, language, target area, distance from the receiver and when it signs off.
-- Show what is **in view** or everything, broadcast or utility (Morse, teletype, weather fax), filter by language, search, or sort by nearest transmitter. Click a row to tune.
+- A guide to the shortwave stations **on the air right now**, from the EiBi schedule. Each programme shows when it runs, a bar for **how far through it is**, how long is left, where it is aimed, its distance from the receiver, and every frequency it uses (tap one to tune).
+- A **green dot** marks a station whose carrier is really on the waterfall, and **Heard** shows only those. They can be sorted first.
+- **Schedule** view looks ahead (next hour to 24 hours), ordered by **time** (with a heading for each hour) or by **channel**.
+- **Likely audible** (on by default) hides stations the path to your receiver cannot carry right now: above the usable frequency (from the live MUF map), too close for a high band (skip zone), or low bands in daylight. A station whose carrier is on the waterfall is always kept. It is a rough guide and says how many it hid. Needs the receiver's location.
+- Show what is in view or everything, broadcast or utility (Morse, teletype, weather fax), filter by language, or search station, language, target area or kHz. Order by nearest transmitter when the receiver reports its location.
 - The server fetches the current season's schedule **once a day** and keeps the last good copy, so it stays current without updating Radiance. A copy is built in for first use. Turn it off with `Eibi:Enabled=false`.
 - **Name stations on the waterfall** (module option) labels the signals that are really there with the station scheduled on that frequency. Peaks names them too.
 
@@ -28,6 +31,7 @@ Six new tools for working out **what is on the air**: a Recorder with instant re
 
 ### Share link
 - A **Share** button in the Tuner copies a link with the radio, frequency and mode. Opening one asks before connecting. The address bar follows what you are listening to.
+- A link that starts in wideband FM (or CW, narrow FM) now connects with that mode's own filter. It used to start with an AM-width filter, which gave static until you tapped the mode again.
 
 ### Map
 - An **Ionosphere overlay** option draws contour lines of the **MUF** (maximum usable frequency) or **foF2** (critical frequency) on both the flat map and the Globe. It is off by default.

@@ -14,6 +14,7 @@ import { KiwiSession, KIWI_MAX_ZOOM, DEFAULT_AGC, type KiwiAgc, type KiwiConnect
 import { OwrxSession, type OwrxCallbacks } from './OwrxSession'
 import { kiwiAudio } from './KiwiAudio'
 import { useKiwiDetails } from './kiwiDetails'
+import { PASSBANDS, type PresetMode } from '../../lib/bands'
 
 export const KIWI_DEMOD_ID = 'kiwi'
 
@@ -116,10 +117,11 @@ export function createKiwiController(bridge: KiwiBridge) {
       useKiwiDetails.getState().begin({ host: opts.host, port: opts.port, secure: opts.secure })
       if (opts.kind === 'openwebrx') useKiwiDetails.getState().merge({ zoomMax: 0 })
 
+      // The filter that goes with the starting mode (a shared link can start in any of them: wideband FM needs 150 kHz).
+      const [startLo, startHi] = PASSBANDS[(startMode === 'FM' ? 'NFM' : startMode === 'DSBSC' ? 'AM' : startMode) as PresetMode] ?? PASSBANDS.AM
       const startD: DemodDescriptor = {
         id: KIWI_DEMOD_ID, frequencyHz: startHz, mode: startMode,
-        filterLowHz: startMode === 'USB' ? 300 : startMode === 'LSB' ? -2700 : -4900,
-        filterHighHz: startMode === 'USB' ? 2700 : startMode === 'LSB' ? -300 : 4900,
+        filterLowHz: startLo, filterHighHz: startHi,
         squelchDb: -120, squelchEnabled: false,
       }
 

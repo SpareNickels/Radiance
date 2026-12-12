@@ -88,6 +88,28 @@ export function onAir(e: EibiEntry, now: Date): boolean {
   return true
 }
 
+/** Minutes until it next comes on the air: 0 if it is on now, null if that is not within `maxMin`. */
+export function startsIn(e: EibiEntry, now: Date, maxMin: number): number | null {
+  if (onAir(e, now)) return 0
+  const mins = now.getUTCHours() * 60 + now.getUTCMinutes()
+  const base = Math.floor(now.getTime() / 60000) * 60000
+  const first = (e.start - mins + 1440) % 1440 || 1440
+  for (let d = first; d <= maxMin; d += 1440) if (onAir(e, new Date(base + d * 60000))) return d
+  return null
+}
+
+/** How long the broadcast runs, in minutes. */
+export const duration = (e: EibiEntry) => ((e.end - e.start + 1440) % 1440) || 1440
+
+const DAY_NAMES = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+/** "Mo-Fr", "Sa,Su", "" when it is every day. */
+export function dayLabel(days: number[] | null): string {
+  if (!days || days.length >= 7) return ''
+  const d = [...days].sort((a, b) => a - b)
+  if (d.length >= 3 && d[d.length - 1] - d[0] === d.length - 1) return `${DAY_NAMES[d[0] - 1]}-${DAY_NAMES[d[d.length - 1] - 1]}`
+  return d.map(x => DAY_NAMES[x - 1]).join(',')
+}
+
 /** Minutes until it goes off the air (assumes it is on now). */
 export function minutesLeft(e: EibiEntry, now: Date): number {
   const mins = now.getUTCHours() * 60 + now.getUTCMinutes()
