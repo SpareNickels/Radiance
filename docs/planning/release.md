@@ -25,8 +25,14 @@ Radiance is released under **Apache 2.0**.
 | Topic | Status | Notes |
 |---|---|---|
 | Windows is the supported platform | **Decided** | Installer, tray app, signing and updates are Windows work. |
-| Linux is best effort | **Decided** | Built in CI, `tar.gz` and Docker. Community helps test. |
-| Management UI is a **hybrid** | **Proposed** | A very small tray app for lifecycle, and an owner-only **Admin** page in the web UI for everything else. See below. |
+| Linux is best effort | **Decided** | Built in CI as `tar.gz` and Docker. Trust comes from checksums and keyless Sigstore signatures (no certificate to buy). |
+| macOS | **Deferred** | Needs Apple's Developer Program (about $99 a year) to sign and notarize. A server-only Homebrew formula is the free stopgap. |
+| Installer and updater: **Velopack** | **Decided** | Per-user install, no admin rights. Built and working, unsigned. Inno Setup is dropped. |
+| Run mode | **Decided** | Tray app plus "start with Windows". No Windows service for now. Quitting the tray stops the server. The server is a separate process the tray starts, so a service can be added later without a redesign. |
+| Window | **Decided** | Radiance's own window (WebView2). Fallbacks: an Edge or Chrome app window, then a plain browser tab. Address `http://radiance.localhost:PORT`, default port 4747. |
+| No Microsoft Store | **Decided** | |
+| Management UI is a **hybrid** | **Decided** | Tray settings window for the server, install and updates (built). A web Admin page comes later, after authentication. See below. |
+| Code signing | **Open** | Unsigned for now. Candidates: SignPath Foundation (free, publisher shows as "SignPath Foundation", needs a public repo and CI builds) or Azure Artifact Signing (about $10 a month, shows your validated name). Signing happens only in CI. |
 | Tailscale is the recommended remote default | **Proposed** | Cloudflare Tunnel second, port forward plus DDNS for confident users. |
 | SoapySDR as the device layer | **Open** | Will decide after testing real devices. Per-radio instructions are fine either way. |
 | Raspberry Pi image | **Deferred** | Not before Windows ships. |
@@ -43,35 +49,32 @@ The installer contains the server, the built UI (`wwwroot`), the tray app, and t
 contain the SDRplay API (proprietary, cannot be redistributed). Radio drivers are detected and explained, not
 silently bundled.
 
-## Managing the server: tray app plus web Admin page
+## Managing the server: tray settings plus web Admin
 
-The question was whether to build a separate management interface or put it in the web UI. Recommendation: both,
-with a clear split, because each is good at something the other is not.
+**Tray app (built).** The tray menu shows the state and address, and opens Radiance, restarts the server, shows the log,
+and quits. Its **Radiance settings** window has three tabs:
+- **General:** port, how Radiance opens (own window, Edge or Chrome app window, browser tab), the `radiance.localhost`
+  address style, start with Windows.
+- **Updates:** the version, check now, release notes, update and restart, automatic checks, pre-releases.
+- **Data:** where settings and data live, open the folder or the server log, uninstall (with a choice to keep or delete data).
 
-**Tray app (tiny, Windows only, no settings of its own)**
-- Shows running or stopped, and the address.
-- Start, stop, restart.
-- **Open Radiance** (launches the browser at `http://radiance.local:PORT`, falling back to the IP).
-- **Show QR code** for phones.
-- **Open Admin** (opens the Admin page).
-- **Reset password** (the one thing that must work when you are locked out).
-- Start with Windows, check for updates, quit.
+**Web Admin page (later, owner only, needs authentication first).** Passwords and viewer access, the remote access
+wizard, radio devices, and logs, for use from a phone or another PC.
 
-**Admin page in the web UI (owner only)**
-- Port and "who can connect" (this computer only, home network, remote).
-- Passwords and viewer access.
-- Remote access wizard (Tailscale, Cloudflare Tunnel, port forward).
-- Radio devices: what was found, driver help, per-device options.
-- Logs, version, update check, backup and restore of server settings.
+**Where each kind of setting lives.** The rule is who must be able to change it and what it can lock you out of.
+- **Web UI, per browser:** how it looks and behaves (appearance, layouts, modules, listen on connect).
+- **Web UI, owner role, after auth:** choosing the radio and its options, and which receivers and catalogs the server offers.
+- **Tray only, on the computer:** anything that can cut you off or expose the machine: port, who can connect (this
+  computer, home network, remote), passwords and recovery, installing, updating, uninstalling, start with Windows. A
+  web session, possibly hijacked, must not be able to turn off its own protection. The tray also works when the
+  server is broken, which is when a password reset is needed.
+- The web About tab may show the server version read-only, with "manage this in the tray".
 
-Why this split:
-- The web UI already exists and is already responsive, so there is no second UI stack to build or localize.
-- It works from the phone or from another PC, which is exactly when someone needs to change a setting.
-- The tray app stays tiny and cannot get stuck: it only talks to a local control endpoint on `127.0.0.1`.
-- A locked-out owner always has a recovery path that does not depend on the web login.
+**Two settings files, not one.** An install file owned by the tray (today's `settings.json`: port, open mode, updates) and
+a server file owned by the server, edited through the web Admin. One file with two writers would race.
 
-A command line also exists for the same actions: `radiance --reset-password`, `--port N`, `--status`. The tray app
-calls the same code. This is what Linux and Docker users will use instead of the tray.
+A command line also exists for the same actions: `radiance --reset-password`, `--port N`, `--status`. This is what
+Linux and Docker users use instead of the tray.
 
 ## Security first
 
@@ -105,29 +108,77 @@ HTTPS is required for remote use, because the service worker and the wss relay n
 
 ## Installer (Windows)
 
-- **Format:** one installer. Candidates are Inno Setup (simple, well known) and Velopack (also gives auto update).
-  Decide after a spike on each. Per-user install by default, no admin rights, unless the Windows service option is
-  chosen.
-- **Install steps:** copy files, create the data folder in `%ProgramData%\Radiance`, add a Start menu entry, add the
-  Windows Firewall rule for the private network, offer "start with Windows".
-- **Run modes:** tray app (default) or Windows Service (for always-on boxes). Same server binary.
-- **Driver checks on first run:** detect SDRplay API, WinUSB driver for RTL, and show a "what is missing and how to
-  fix it" card with the right link. This is where most "it doesn't work" problems will come from, so it gets real
-  attention.
-- **Uninstall:** removes the program, firewall rule and service. Asks before deleting the data folder.
-- **Signing:** an unsigned installer triggers SmartScreen and scares people off. Plan for Azure Trusted Signing or an
-  OV certificate before the first public release.
-- **Updates:** the app checks GitHub releases and shows "a new version is available" in Admin and the tray. Installing
-  an update is one click (Velopack) or a download link (Inno).
+Built with Velopack, unsigned for now.
+- **Install:** per user into `%LocalAppData%\Radiance`, no admin rights. A Start menu and desktop shortcut and an entry in
+  Apps and features. The installer carries the server, the built UI, the tray app and the .NET runtime (about 145 MB,
+  mostly the 153 MB Math.NET MKL library; see the managed FFT item in Phase 2).
+- **Data:** `%AppData%\Roaming\Radiance` (settings, logs, downloaded catalogs, the window's own saved layouts). It is outside
+  the install folder, so updating and reinstalling never touch it. Uninstall keeps it unless the user ticks "delete my data".
+- **Serving:** the tray starts the server on `127.0.0.1` only, so there is no network exposure and no firewall prompt.
+  A job object makes the server die with the tray. If the chosen port is busy it uses the next free one and says so.
+- **Opening:** its own window by default. Saved layouts belong to an address and to where Radiance opens (own window,
+  each browser), so the port and address style are kept stable.
+- **Updates:** the tray checks about every six hours and on request, shows release notes, downloads (small delta
+  packages where possible) and restarts. The source is, in order: the `RADIANCE_UPDATE_SOURCE` environment variable, the
+  `UpdateSource` setting, then the GitHub releases of the project. No data is sent beyond that request.
+- **Still to do:** a Windows Firewall rule and the "allow other devices" switch (Phase 1 first), driver checks
+  (SDRplay API, WinUSB for RTL) with a "what is missing and how to fix it" card, and signing. Windows service mode
+  is deferred.
+- **Uninstall:** from the tray or Apps and features. `Update.exe --uninstall` from the tray is still to be proven;
+  the tray falls back to opening Apps and features.
+
+## Versions, builds and tracks
+
+One script, `build\pack.ps1`, builds everything and is the only thing CI will call, so a local build and a CI build are the same.
+
+| Track | Version looks like | Where it comes from | Signed | Who gets it |
+|---|---|---|---|---|
+| **Dev** | `0.10.0-dev.20261213004553` | `.\build\pack.ps1` on a developer PC, never uploaded | no | that PC |
+| **Early (local feed)** | dev or release versions | `.\build\pack.ps1 -Feed C:\RadianceFeed`, with `RADIANCE_UPDATE_SOURCE` pointing at that folder | no | the maintainer's own PC (the "prod" install) |
+| **Nightly** (later, CI) | `0.10.1-nightly.20261214` | CI from `main`, a GitHub pre-release, pruned | no | opt in with "include pre-release versions" |
+| **Stable** | `0.10.0` | CI from a `vX.Y.Z` tag | yes | everyone |
+
+- **Dev versions need no tag and no bump.** The base is the top changelog heading (the version in progress). `0.10.0-dev.x`
+  sorts below the real `0.10.0` and above every earlier release, and each dev build is newer than the last, so an
+  installed dev build updates to the release when it ships.
+- **An install only ever updates upward.** The one trap is a dev build of a later version (say `0.11.0-dev`) installed on a
+  machine that should follow `0.10.x` releases: it cannot go back. Going back means uninstalling and reinstalling.
+- **How it was installed does not matter.** It is the same app. What matters is the version number and which update
+  source the copy follows. The version text shows which it is (a `-dev.` suffix means built from unreleased code).
+- **Early track:** build into the feed folder (not a copy of it), because Velopack makes delta updates from the earlier
+  versions it finds there. Keep them. When CI publishes a signed release, download its files into the same folder
+  (`gh release download`) and the maintainer's PC updates to the signed build.
+- The `v0.10.0` tag already exists on GitHub at an older commit than `main`, because 0.10.0 is still in progress. At
+  release time the tag is either moved (rewriting a published tag) or removed first.
+
+## Code signing
+
+- Windows needs a code-signing certificate whose key sits in hardware or a cloud service (no `.pfx` in a repository
+  secret). Signing runs only in CI. A signed installer can still show SmartScreen warnings until reputation builds.
+- **Unsigned first.** Early users are hobbyists who can click "More info, then Run anyway"; the README says so.
+- **SignPath Foundation:** free for open source. Needs a public repository, an OSI license, an automated build on
+  GitHub-hosted runners, 2FA, a published code signing policy and a credit line. Publisher shows as "SignPath Foundation",
+  so no personal name appears. Each release needs one manual approval click. They accept or decline the project.
+- **Azure Artifact Signing:** about $10 a month. Individuals only in the US and Canada, validated through an ID check; an
+  organization uses its legal business name and may need business history. The publisher is the validated name. Signs
+  inside the Velopack step, no approval click.
+- A personal certificate shows the legal name. An LLC would hide it but costs more than the certificate and should
+  not be formed for signing alone. Changing the publisher name later resets SmartScreen reputation.
+- Linux and Docker: checksums, Sigstore (cosign, keyless via GitHub), and build provenance attestations. Free.
 
 ## Build and release pipeline
 
-- GitHub Actions on a version tag builds: Windows installer, Linux x64 and arm64 tarballs, Docker image.
-- The workflow runs the UI build, typecheck, lint, the server build and the ft8 wasm test (the wasm itself is committed;
-  the build script is only run by hand).
-- Artifacts are attached to a GitHub release with the changelog entry as the notes.
-- A checksum file is published alongside each artifact.
+- **Local first.** `build\pack.ps1` is the one entry point (UI build, server and tray publish into one folder, Velopack
+  pack, release notes from the top changelog entry). Run it by hand for dev builds and the early track.
+- **GitHub Actions on a version tag** runs the same script and also builds Linux x64 and arm64 tarballs and the Docker
+  image. It signs the Windows files (see Code signing) and attaches everything to a GitHub release: the installer, the
+  update packages and the feed files (`releases.win.json`), with the changelog entry as the notes.
+- Actions are free for a public repository. For a private one, Windows minutes count double, so do tests on Linux and
+  use Windows only to package.
+- Tests and checks on each push: typecheck, lint, the server build, the ft8 wasm test and the signal-analysis corpus test.
+- A checksum file and a build provenance attestation are published with each release.
 - `winget` manifest after the first stable release.
+- Nightlies, delta retention and an automated smoke test are deferred until there are real users or a second contributor.
 
 ## Device support
 
@@ -164,7 +215,7 @@ HTTPS is required for remote use, because the service worker and the wss relay n
 - [ ] Choose data folder layout for Windows and Linux (one config location per platform).
 - [ ] Add `LICENSE` (Apache 2.0) and `NOTICE`.
 - [ ] Settings file for the server (port, bind address, remote on or off).
-- [ ] Decide installer tool after a short spike.
+- [x] Decide installer tool after a short spike (Velopack).
 
 ### Phase 1: make it safe
 - [ ] Authentication, roles, rate limiting, secure cookies.
@@ -178,10 +229,16 @@ HTTPS is required for remote use, because the service worker and the wss relay n
 - [ ] Managed FFT fallback measured against MKL; drop MKL if it is not worth it.
 
 ### Phase 3: package it
-- [ ] Self-contained Windows publish, tray app, installer, firewall rule, driver checks.
-- [ ] Admin page: port, access, auth, devices, logs.
+- [x] Self-contained Windows publish, tray app, Velopack installer (unsigned), update check and uninstall flow.
+- [x] Radiance's own window (WebView2) and the `radiance.localhost` address.
+- [x] Tray settings window: General, Updates, Data.
+- [x] `build\pack.ps1` with dev builds and the `-Feed` local update feed.
+- [ ] Prove `Update.exe --uninstall` from the tray; test updates between dev builds from a folder feed.
+- [ ] Firewall rule and "allow other devices" switch (after Phase 1).
+- [ ] Driver checks (SDRplay API, WinUSB) with a fix-it card.
+- [ ] Admin page: access, auth, devices, logs (web, after Phase 1).
 - [ ] mDNS name (`radiance.local`) and the QR code.
-- [ ] Code signing.
+- [ ] Code signing in CI.
 
 ### Phase 4: reach it from elsewhere
 - [ ] Remote access wizard, Tailscale first, then Cloudflare Tunnel.
@@ -208,7 +265,7 @@ HTTPS is required for remote use, because the service worker and the wss relay n
 ## Open questions
 
 1. Is Tailscale the recommended remote default? (Proposed above, needs a yes.)
-2. Installer tool: Inno Setup or Velopack? Needs a short spike.
+2. Code signing route: SignPath Foundation (free, generic publisher) or Azure Artifact Signing (validated name, about $10 a month)? Is the repository public?
 3. Is the managed FFT fast enough that MKL can be dropped entirely?
 4. What is the first set of devices to support beyond SDRplay and RTL-SDR?
 5. Does the project name and a download page need a home (a domain, GitHub Pages) before release?

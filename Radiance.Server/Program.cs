@@ -93,6 +93,23 @@ if (!isDev)
     app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 }
 
+// ── Is a newer Radiance waiting? The tray app finds out and leaves a note in the data folder; the page shows a badge. ──
+app.MapGet("/api/update", (CatalogService catalog) =>
+{
+    try
+    {
+        var file = Path.Combine(catalog.DataDir, "update.json");
+        if (File.Exists(file))
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            var v = doc.RootElement.TryGetProperty("version", out var p) ? p.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(v) && v != AppVersion.Current) return Results.Ok(new { available = true, version = v, current = AppVersion.Current });
+        }
+    }
+    catch { /* a damaged note means no badge */ }
+    return Results.Ok(new { available = false, version = (string?)null, current = AppVersion.Current });
+});
+
 // ── Ionosphere maps for the Globe's MUF overlay (cached; see MufService) ──────
 app.MapGet("/api/muf/{kind}", async (string kind, MufService muf, HttpContext ctx) =>
 {
@@ -186,7 +203,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
     time = DateTime.UtcNow,
-    version = "1.0"
+    version = AppVersion.Current
 }));
 
 // ── Frontend ──────────────────────────────────────────────────────────────────

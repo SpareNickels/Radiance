@@ -9,10 +9,15 @@ import SettingsPanel from './components/rack/SettingsPanel'
 import { useKiwiDetails } from './backends/kiwi/kiwiDetails'
 import { fs } from './lib/fs'
 import { useUpdateAvailable } from './lib/updateCheck'
+import UpdateBadge from './components/rack/UpdateBadge'
+import { initAppUpdate } from './lib/appUpdate'
 import { useTuneHistory } from './store/tuneHistory'
 import { useOpenedLink, useShareHashSync } from './lib/shareLink'
 import { useRecorderAutostart } from './hooks/useRecorderAutostart'
 import { formatHz } from './types/radio'
+import WhatsNew from './components/rack/WhatsNew'
+import AboutPanel from './components/rack/AboutPanel'
+import { useWhatsNewDue } from './lib/whatsNew'
 
 export default function App() {
   const isLocked     = useLayoutStore(s => s.isLocked)
@@ -33,10 +38,13 @@ export default function App() {
   const hasRecorder = useLayoutStore(s => s.tabs.some(t => t.layout.columns.some(c => c.slots.some(x => x.moduleId === 'RecorderPanel'))))
   useRecorderAutostart(hasRecorder)
   const opened = useOpenedLink()
+  const newDue = useWhatsNewDue()
+  const [allChanges, setAllChanges] = useState(false)
 
   // Auto-connect on mount
   const start = useReceiverStore(s => s.start)
   useEffect(() => { start() }, [start])
+  useEffect(() => { initAppUpdate() }, [])
 
   return (
     <div className="flex flex-col overflow-hidden app-root" style={{ background: 'var(--bg-base)' }}>
@@ -47,6 +55,7 @@ export default function App() {
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 4, color: 'var(--text-primary)', flexShrink: 0 }}>
           RADIANCE
         </span>
+        <UpdateBadge />
         {radioName && (
           <span className="hide-mobile" title="The radio you are listening to" style={{
             fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 2, maxWidth: 260,
@@ -73,7 +82,7 @@ export default function App() {
       </header>
 
       {updateReady && (
-        <button className="update-banner" onClick={() => location.reload()}>A new version is ready. Tap to reload</button>
+        <button className="update-banner" onClick={() => location.reload()}>New interface changes are ready. Tap to refresh and use them</button>
       )}
 
       {/* Tabs sit under the header, or at the bottom on a phone (see .tabbar--bottom) */}
@@ -100,6 +109,9 @@ export default function App() {
         </div>
       )}
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
+      {/* Not over a shared link's prompt or the settings panel: wait until the person has what they came for. */}
+      {newDue && !opened.link && !showSettings && <WhatsNew onAll={() => setAllChanges(true)} />}
+      {allChanges && <AboutPanel start="new" onClose={() => setAllChanges(false)} />}
     </div>
   )
 }

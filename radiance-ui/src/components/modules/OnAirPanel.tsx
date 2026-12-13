@@ -103,7 +103,7 @@ export default function OnAirPanel() {
     return [...c].sort((a, b) => b[1] - a[1]).slice(0, 40)
   }, [items])
 
-  // One row per programme: the same station, language, target and times on several frequencies is one show.
+  // One row per program: the same station, language, target and times on several frequencies is one show.
   const { shows, hidden } = useMemo<{ shows: Show[]; hidden: number }>(() => {
     const q = text.trim().toLowerCase()
     const by = new Map<string, Show>()
@@ -156,7 +156,7 @@ export default function OnAirPanel() {
 
   const listen = (e: EibiEntry, khz: number) => void tuneTo({ hz: khz * 1000, mode: modeFor(e) })
 
-  // In the schedule ordered by time, a heading before each hour the programmes start in.
+  // In the schedule ordered by time, a heading before each hour the programs start in.
   const heading = (s: Show) => s.when === 0 ? 'On now' : `${clock(Math.floor(((mins + s.when) % 1440) / 60) * 60)} UTC`
   const headOf = (s: Show) => sched && order === 'time' ? heading(s) : ''
 
@@ -205,7 +205,7 @@ export default function OnAirPanel() {
 
       <div style={{ ...label8, display: 'flex', justifyContent: 'space-between' }}>
         <span>{now.toISOString().slice(11, 16)} UTC</span>
-        <span>{status === 'ready' ? (sched ? `${shows.length} programmes · ${nowCount} on now` : `${shows.length} on air`) : ''}</span>
+        <span>{status === 'ready' ? (sched ? `${shows.length} programs · ${nowCount} on now` : `${shows.length} on air`) : ''}</span>
       </div>
       {status === 'ready' && likely && loc && hidden > 0 && (
         <div style={hint}>{hidden} more {hidden === 1 ? 'is' : 'are'} scheduled but unlikely to reach this receiver now. Turn off Likely audible to see them.</div>

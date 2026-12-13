@@ -4,6 +4,7 @@ import BackupPanel from './BackupPanel'
 import ResetPanel from './ResetPanel'
 import AboutPanel from './AboutPanel'
 import { APP_VERSION } from '../../lib/appInfo'
+import { useWhatsNewEnabled, setWhatsNewEnabled } from '../../lib/whatsNew'
 import { Slider, Segmented, Toggle } from '../ui/Controls'
 import Nameplate from './Nameplate'
 import Readout from '../ui/Readout'
@@ -49,6 +50,7 @@ function Preview() {
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const g = useSettings(s => s.global)
   const setGlobal = useSettings(s => s.setGlobal)
+  const showNew = useWhatsNewEnabled()
   const [about, setAbout] = useState<'about' | 'new' | null>(null)
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('radiance.settingsTab.v1') as Tab | null) ?? 'appearance')
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem('radiance.settingsTab.v1', t) } catch { /* ignore */ } }
@@ -137,6 +139,8 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
               <button className="rack-tool-btn" onClick={() => setAbout('new')}>What's new</button>
               {APP_VERSION && <span className="st-note" style={{ margin: 0 }}>{APP_VERSION}</span>}
             </div>
+            <Toggle label="Show what's new after updates" checked={showNew} onChange={setWhatsNewEnabled}
+                    hint="Shows the newest changes once on this device after Radiance updates" />
           </>
         )}
         {about && <AboutPanel start={about} onClose={() => setAbout(null)} />}

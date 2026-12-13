@@ -635,6 +635,14 @@ html, body, #root {
 .md-list li { position: relative; padding: 2px 0 2px 14px; color: var(--text-primary); }
 .md-list li::before { content: '›'; position: absolute; left: 2px; color: var(--accent); }
 .md strong { color: var(--text-primary); font-weight: 700; }
+.md code { font-family: var(--font-mono); font-size: 0.92em; padding: 0 4px; background: #0c1215; border: 1px solid var(--border); color: var(--text-primary); }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.md-ol { counter-reset: md; }
+.md-ol > li { counter-increment: md; }
+.md-ol > li::before { content: counter(md) '.'; }
+.md-sub { margin: 2px 0 2px 8px; }
+.md-sub li::before { content: '·'; }
+.md-hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 
 .faceplate-meta > * { white-space: nowrap; }
 
@@ -1064,3 +1072,29 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 .rc-open-sub { color: var(--text-dim); font-size: max(var(--fs-floor), calc(9px * var(--ts))); line-height: 1.4; }
 .rc-sortlabel { margin: 2px 0 4px; color: var(--text-dim); letter-spacing: 1.5px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
 .rc-panel .ctl-seg { flex: none; width: 100%; box-sizing: border-box; }
+
+/* What's new: a centerd card with the newest notes in a scroll box; shown once per device after an update */
+.wn-backdrop { position: fixed; inset: 0; z-index: 75; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.wn-card {
+  width: min(560px, 100%); max-height: min(640px, 100%); display: flex; flex-direction: column; padding: 12px 16px 14px;
+  background: var(--bg-module); border: 1px solid var(--border-bright); box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  font-family: var(--font-mono); color: var(--text-primary); font-size: max(var(--fs-floor), calc(11px * var(--ts)));
+}
+.wn-version { color: var(--accent); letter-spacing: 1.5px; margin-bottom: 2px; }
+.wn-high { flex: 0 0 auto; margin-bottom: 8px; padding: 0 10px 4px; background: var(--accent-glow); border: 1px solid var(--border-bright); }
+.wn-brief .md-sub { display: none; }
+.wn-more { display: flex; align-items: center; justify-content: space-between; color: var(--text-dim); letter-spacing: 2px; text-transform: uppercase; margin: 4px 0; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.wn-scroll { flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding-right: 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.wn-off { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--text-secondary); cursor: pointer; }
+.wn-off input { accent-color: var(--accent); }
+.wn-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+/* Update badge in the top bar: a newer Radiance is waiting at the computer that runs it */
+.update-badge {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; cursor: pointer; padding: 2px 8px;
+  font-family: var(--font-mono); letter-spacing: 1.5px; text-transform: uppercase; border-radius: 10px;
+  background: var(--accent-glow); color: var(--accent); border: 1px solid var(--accent-dim);
+  font-size: max(var(--fs-floor), calc(9px * var(--ts)));
+}
+.update-badge:hover { border-color: var(--accent); }
+@media (max-width: 480px) { .update-badge__text { display: none; } .update-badge { padding: 2px 7px; } }
