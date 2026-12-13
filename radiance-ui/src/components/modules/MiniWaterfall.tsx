@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   useReceiverStore,
   selectHardware,
@@ -38,7 +38,7 @@ export default function MiniWaterfall() {
   const specRef  = useRef<HTMLCanvasElement>(null)
   const wfRef    = useRef<HTMLCanvasElement>(null)
   const rulerRef = useRef<HTMLDivElement>(null)
-  const id       = useRef(`mini-${Math.random().toString(36).slice(2)}`)
+  const [id] = useState(() => `mini-${Math.random().toString(36).slice(2)}`)
   const ready    = useRef(false)
 
   const mod     = useSettings(s => s.modules.MiniWaterfall)
@@ -55,7 +55,7 @@ export default function MiniWaterfall() {
   useEffect(() => {
     const spec = specRef.current, wf = wfRef.current, ruler = rulerRef.current
     if (!spec || !wf || !ruler || ready.current) return
-    spec.id = id.current; wf.id = `${id.current}-wf`; ruler.id = `${id.current}-ruler`
+    spec.id = id; wf.id = `${id}-wf`; ruler.id = `${id}-ruler`
 
     Waterfall.init(spec.id, wf.id, ruler.id,
       { fftSize: 2048, historyLines: 300, minDbm: range.current.min, maxDbm: range.current.max,
@@ -68,7 +68,7 @@ export default function MiniWaterfall() {
     ready.current = true
 
     const unsub = subscribeWaterfall((line: WaterfallLine) => {
-      Waterfall.pushLine(id.current, line.dbmBins, line.seq, line.reset, line.loHz, line.hiHz)
+      Waterfall.pushLine(id, line.dbmBins, line.seq, line.reset, line.loHz, line.hiHz)
       // Follow the signal level, about twice a second.
       const now = performance.now()
       if (now - lastAuto.current < 500) return
@@ -82,23 +82,23 @@ export default function MiniWaterfall() {
       const min = Math.round(e.lo / 5) * 5, max = Math.round(e.hi / 5) * 5
       if (min !== range.current.min || max !== range.current.max) {
         range.current = { min, max }
-        Waterfall.updatePalette(id.current, paletteRef.current, min, max)
-        Waterfall.updateState(id.current, { minDbm: min, maxDbm: max })
+        Waterfall.updatePalette(id, paletteRef.current, min, max)
+        Waterfall.updateState(id, { minDbm: min, maxDbm: max })
       }
     })
-    return () => { unsub(); Waterfall.dispose(id.current); ready.current = false }
+    return () => { unsub(); Waterfall.dispose(id); ready.current = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (ready.current) Waterfall.updateState(id.current, {
+    if (ready.current) Waterfall.updateState(id, {
       hwCenterHz: hardware.hwCenterHz, sampleRateHz: hardware.sampleRateHz,
       demods, activeDemodId: activeId, squelchDb: activeDemod?.squelchDb ?? -90,
     })
-  }, [hardware.hwCenterHz, hardware.sampleRateHz, demods, activeId, activeDemod])
+  }, [hardware.hwCenterHz, hardware.sampleRateHz, demods, activeId, activeDemod, id])
 
   useEffect(() => {
-    if (ready.current) Waterfall.updatePalette(id.current, palette, range.current.min, range.current.max)
-  }, [palette])
+    if (ready.current) Waterfall.updatePalette(id, palette, range.current.min, range.current.max)
+  }, [palette, id])
 
   const ticks = buildTicks(hardware.hwCenterHz, hardware.sampleRateHz, 0, 1)
 

@@ -330,7 +330,7 @@ export function init(
   function localZoom(zoomIn: boolean, pivot: number): void {
     const span      = zoomEnd - zoomStart
     const factor    = zoomIn ? 0.8 : 1.25
-    let newSpan     = Math.min(1.0, Math.max(0.004, span * factor))
+    const newSpan     = Math.min(1.0, Math.max(0.004, span * factor))
     const pivotFrac = zoomStart + pivot * span
     let newStart    = pivotFrac - pivot * newSpan
     let newEnd      = newStart + newSpan

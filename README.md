@@ -1,101 +1,65 @@
 # Radiance
 
+A listening console for shortwave and the rest of the radio spectrum. It runs in a browser or as a Windows desktop app,
+and it can listen through:
+
+- **Web receivers**: KiwiSDR and OpenWebRX servers around the world, chosen from a directory with live status.
+- **A radio of your own**: an SDRplay plugged into the machine that runs Radiance (more devices are planned).
+
+On top of either, Radiance gives you a rack of modules you arrange yourself: waterfall and spectrum, tuner, memories,
+a "what is on the air" guide from the shortwave schedules, propagation views, and decoders for FT8, FT4, CW, RTTY,
+PSK31, SSTV and weather fax that run in your browser, plus signal analysis that suggests what a signal is.
+
+> Early software. There is no sign-in yet, so run it on your own machine and do not put it on the open internet.
+
+## Get it
+
+- **Windows installer**: download `Radiance-win-Setup.exe` from the [releases page](https://github.com/SpareNickels/Radiance/releases).
+  It installs for your user only (no administrator rights), starts in the system tray, and updates itself.
+- **From source**: see [docs/getting-started.md](docs/getting-started.md).
+
+## How it fits together
+
 ```mermaid
----
-title: Radiance — System Overview
----
 flowchart LR
-
-    subgraph hardware["Hardware"]
-        sdr["RSPdx-R2"]
-        svc["SDRplay API Service"]
-        sdr <-->|USB| svc
+    subgraph PC["Your PC"]
+        Tray["Radiance.Tray<br/>tray icon, window, updates"]
+        Server["Radiance.Server<br/>serves the app, relay, local radio"]
+        Tray -->|"starts"| Server
+        Radio["SDRplay radio (optional)"] <-->|"SDRplay API"| Server
     end
-
-    subgraph server["Radiance.Server"]
-        dll["sdrplay_api.dll"]
-        dsp["DSP Pipeline"]
-        pm["Pipeline Manager"]
-        hub["SignalR Hub"]
-        svc <-->|named pipe| dll
-        dll -->|IQ stream| dsp
-        dsp -->|waterfall, audio, decoded text| hub
-        pm -->|graph config| dsp
-    end
-
-    subgraph client["Radiance.Web"]
-        ui["Rack UI"]
-        ctrl["Control Panels"]
-        hub <-->|WebSocket| ui
-        ctrl -->|PipelineConfig| hub
-    end
-
-    subgraph remote["Remote Access"]
-        cf["Cloudflare Tunnel"]
-        dad["Dad's Browser"]
-        hub <-->|WSS| cf <--> dad
-    end
+    Browser["Browser or the app window<br/>React UI, audio, decoders"] <-->|"HTTP + SignalR"| Server
+    Browser -->|"wss://"| Web["KiwiSDR / OpenWebRX<br/>receivers on the internet"]
+    Browser -->|"ws:// via the relay"| Server -->|"ws://"| Web
+    Server -->|"daily"| Dir["receiverbook.de<br/>receiver directory"]
 ```
 
-```mermaid
----
-title: Radiance — DSP Pipeline
----
-flowchart TD
+Web receivers do the radio work (tuning, demodulating, drawing the spectrum); your browser plays the audio and decodes the
+signals. Details, with diagrams of every flow, are in [docs/architecture.md](docs/architecture.md).
 
-    iq["IQ Source
-    10 MSPS ring buffer"]
+## Repository
 
-    nb["Noise Blanker
-    optional"]
-
-    iq --> nb
-
-    nb --> fft["FFT Node
-    2048-point Hann"]
-
-    nb --> ch["Channelizer
-    offset + decimate"]
-
-    fft -->|"float[] bins"| bcast["Sequence Stamper
-    + Broadcaster"]
-
-    subgraph vfo_a["VFO A"]
-        demod_a["Demod
-        AM / NFM / USB / LSB / CW"]
-        sq_a["Squelch"]
-        enc_a["Opus Encoder
-        100ms chunks"]
-        demod_a --> sq_a --> enc_a
-    end
-
-    subgraph vfo_b["VFO B"]
-        demod_b["Demod"]
-        sq_b["Squelch"]
-        enc_b["Opus Encoder"]
-        demod_b --> sq_b --> enc_b
-    end
-
-    ch --> demod_a
-    ch --> demod_b
-
-    enc_a -->|AudioChunk| bcast
-    enc_b -->|AudioChunk| bcast
-
-    subgraph decoders["Decoder Taps (optional)"]
-        morse["Morse"]
-        ft8["FT8"]
-        whisper["Whisper / GPU"]
-        ctcss["CTCSS / DCS"]
-    end
-
-    demod_a -->|AF audio tap| decoders
-
-    decoders -->|decoded events| bcast
-
-    bcast -->|SignalR| hub["SignalR Hub"]
-```
+| Folder | What it is |
+|---|---|
+| `radiance-ui/` | The web app: React, TypeScript, Vite. Modules, receiver protocols, decoders. |
+| `Radiance.Server/` | ASP.NET server: serves the UI, receiver catalog, relay, local radio hub and DSP. |
+| `Radiance.Tray/` | The Windows desktop app: tray icon, window, updates. |
+| `Radiance.Shared/` | Types shared by the server and its clients. |
+| `tests/` | .NET tests (the UI's tests live in `radiance-ui/scripts/`). |
+| `build/` | `pack.ps1` (installer), `check.ps1` (lint, tests, audits), shared license texts. |
+| `tools/` | Build tools for generated assets (the FT8 decoder in WebAssembly). |
+| `docs/` | Documentation, below. |
 
 ## Documentation
 
-- [`docs/design.md`](docs/design.md): UI design decisions: modules and roles, radio capabilities (and how to add a radio), layout, settings and storage, memory, catalog, location, reference data.
+- [Getting started](docs/getting-started.md): install, run from source, build, test.
+- [Architecture](docs/architecture.md): what runs where, and the flows, with diagrams.
+- [UI design decisions](docs/design.md): modules, radios and capabilities, layout, settings, adding a radio.
+- [Release plan](docs/planning/release.md): installer, updates, signing, the road to a public release.
+- [Developer notes](docs/dev/): [local update feed](docs/dev/local-feed.md), [changelog format](docs/dev/changelog-format.md).
+- [Signal analysis corpus](docs/analysis-corpus.md) and [research notes](docs/notes/).
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party software and data are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

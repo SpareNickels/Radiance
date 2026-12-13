@@ -2,12 +2,15 @@
 
 High-level notes for anyone extending `radiance-ui` (the React/Vite front end). It records *why* things are
 shaped the way they are, so a new radio, module or data source slots in without surprises. For build and run
-instructions see the root `README.md` and `radiance-ui/README.md`.
+instructions see the root `README.md` and [getting-started.md](getting-started.md); for how the parts fit together see
+[architecture.md](architecture.md).
 
 ## Shape of the app
 
 - **Radiance.Server** (ASP.NET) hosts the UI, a SignalR hub for the local SDRplay hardware, and a ws→wss relay
   so an HTTPS page can reach plain `ws://` Kiwi receivers. It is optional for Kiwi use.
+- **Radiance.Tray** (Windows) is the installed app: it runs the server, shows the tray icon and the app window, and
+  updates the app. It is installed with Velopack (see [architecture.md](architecture.md#the-desktop-app)).
 - **radiance-ui** is a rack of independent *modules* (panels) the user arranges. Most state lives in a few zustand
   stores; modules are thin views over them.
 - The browser talks to Kiwi receivers directly (`src/backends/kiwi`), and to the local hub through SignalR
@@ -50,7 +53,7 @@ viewport, so a phone can start with most modules minimized. Module options are d
 | `tune` | Retune the demodulator (frequency, mode, passband) |
 | `multiDemod` | Several demodulators at once |
 | `hardwareControl` | Device gain steps, antenna port, sample rate, center frequency |
-| `remoteAgc` | AGC / manual gain on a remote receiver |
+| `remoteAgc` | AGC / manual gain on a web receiver |
 | `serverZoom` | The server zooms and pans the waterfall; the client asks for a view |
 | `audioTap` | Demodulated audio is available in the browser, so in-browser decoders (FT8, RTTY, ...) can run |
 
@@ -117,8 +120,9 @@ or the receiver requires a password, which the `/status` page often foreshadows 
 
 One persisted snapshot, `radiance.settings.v1`, with two scopes:
 
-- **global** (`GlobalSettings`): text scale, minimum text size, brightness. Applied live as CSS variables
-  (`--ts`, `--fs-floor`, `--text-*`).
+- **global** (`GlobalSettings`): app-wide appearance and behavior (text scale, minimum text size, brightness, title
+  plate look, "show what's new after updates", and so on). Applied live as CSS variables (`--ts`, `--fs-floor`, `--text-*`).
+  The Settings panel has four tabs: Appearance, Behavior, Data (backup) and About (the changelog).
 - **modules**: free-form per-module values keyed by module id (`size.<viewport>`, options, UI memory).
 
 Rules:
@@ -128,10 +132,12 @@ Rules:
 - Persistence goes through `SettingsAdapter` (`settingsStore.ts`). Browser storage is the only adapter today;
   a server-backed adapter (cross-device sync) can replace it without touching callers. The same pattern is used
   by `memoryStore` (`MemoryAdapter`).
-- The settings panel exports/imports a JSON file. Memories are not part of that export yet.
+- The Data tab exports/imports a JSON backup of settings, memories, layouts and receiver favorites (`lib/backup.ts`).
 
 Other keys still in `localStorage`: layouts and presets (`radiance.layout*`, one set per viewport), Kiwi
-favorites and recents (`radiance.kiwi.*`), the decoder tab, and `radiance.memories.v2`.
+favorites and recents (`radiance.kiwi.*`), the decoder tab, `radiance.memories.v3` (older versions migrate on load),
+and two flags for the what's-new dialog (`radiance.seenVersion.v1`, `radiance.whatsNewOff.v1`). Everything is per browser
+profile and per address (`radiance.localhost:4747` and `localhost:4747` keep separate copies).
 
 ## Memory
 
@@ -193,7 +199,10 @@ decodes and the text decoders.
 
 ## Working on the UI
 
-- `npm run dev` serves on port 4401; the Kiwi receiver can be tested by picking "Sample KiwiSDR" in Remote
-  Receiver. The dev site is normally reached through the server's YARP proxy on 4400.
+- `npm run dev` serves on port 4401; a web receiver can be tested by picking "Sample KiwiSDR" in the Radio module
+  (Web). The dev site is normally reached through the server's YARP proxy on 4400.
+- `.\build\check.ps1` (add `-Fix` to let eslint fix what it can) runs lint, types, tests, audits and a warning-free
+  build. CI runs the same script.
 - Verify layout changes at phone, tablet and desktop widths. Text must stay readable at the XL text size.
-- Keep `npx tsc -b` clean.
+- Keep `.\build\check.ps1` clean. Lint allows at most the number of warnings set in `package.json` (the React Compiler
+  rules are warnings for now); lower that number when you fix some.

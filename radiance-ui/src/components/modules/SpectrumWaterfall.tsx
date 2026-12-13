@@ -105,7 +105,7 @@ export default function SpectrumWaterfall() {
   const rulerRef = useRef<HTMLDivElement>(null)
 
   // Stable instance key — survives re-renders, unique per mounted instance
-  const specId      = useRef(`spec-${Math.random().toString(36).slice(2)}`)
+  const [specId] = useState(() => `spec-${Math.random().toString(36).slice(2)}`)
   const initialized = useRef(false)
 
   // Display config
@@ -146,7 +146,7 @@ export default function SpectrumWaterfall() {
   notchArmedRef.current = notchArmed
   const placeNotch = useRef<(hz: number) => void>(() => {})
   placeNotch.current = hz => { setNotchHz(Math.round(hz)); setNotchArmed(false) }
-  useEffect(() => { if (initialized.current) Waterfall.setNotch(specId.current, notchHz) }, [notchHz])
+  useEffect(() => { if (initialized.current) Waterfall.setNotch(specId, notchHz) }, [notchHz, specId])
 
   // Hover — driven by waterfall, used for ruler label only
   const [hoverHz,  setHoverHz]  = useState(0)
@@ -158,9 +158,9 @@ export default function SpectrumWaterfall() {
     return subscribeStep(hz => {
       stepHzRef.current = hz
       if (initialized.current)
-        Waterfall.updateState(specId.current, { stepHz: hz })
+        Waterfall.updateState(specId, { stepHz: hz })
     })
-  }, [])
+  }, [specId])
 
   // ── Ruler ticks ───────────────────────────────────────────────────────────
 
@@ -206,9 +206,9 @@ export default function SpectrumWaterfall() {
     const ruler = rulerRef.current
     if (!spec || !wf || !ruler || initialized.current) return
 
-    spec.id  = specId.current
-    wf.id    = `${specId.current}-wf`
-    ruler.id = `${specId.current}-ruler`
+    spec.id  = specId
+    wf.id    = `${specId}-wf`
+    ruler.id = `${specId}-ruler`
 
     Waterfall.init(
       spec.id, wf.id, ruler.id,
@@ -249,15 +249,15 @@ export default function SpectrumWaterfall() {
     initialized.current = true
     {
       const [zs, ze] = localViewRef.current
-      if (zs > 0.001 || ze < 0.999) Waterfall.updateState(specId.current, { zoomStart: zs, zoomEnd: ze })
+      if (zs > 0.001 || ze < 0.999) Waterfall.updateState(specId, { zoomStart: zs, zoomEnd: ze })
     }
-    Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold)
-    Waterfall.setStaleRows(specId.current, staleRows)
-    Waterfall.setNotch(specId.current, notchHz)
+    Waterfall.setSpectrumStyle(specId, specStyle, peakHold)
+    Waterfall.setStaleRows(specId, staleRows)
+    Waterfall.setNotch(specId, notchHz)
 
     // Waterfall lines bypass React state — pushed straight to canvas
     const unsubWaterfall = subscribeWaterfall((line: WaterfallLine) => {
-      Waterfall.pushLine(specId.current, line.dbmBins, line.seq, line.reset, line.loHz, line.hiHz)
+      Waterfall.pushLine(specId, line.dbmBins, line.seq, line.reset, line.loHz, line.hiHz)
 
       // Auto-range, evaluated ~2x per second
       if (!autoRef.current) return
@@ -282,7 +282,7 @@ export default function SpectrumWaterfall() {
 
     return () => {
       unsubWaterfall()
-      Waterfall.dispose(specId.current)
+      Waterfall.dispose(specId)
       initialized.current = false
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,18 +302,18 @@ export default function SpectrumWaterfall() {
           fresh: d.slotStartMs === newest,
           cq: d.cq,
         }))
-      Waterfall.setMarkers(specId.current, [...ft8, ...Object.values(useSpectrumLabels.getState().sets).flat()])
+      Waterfall.setMarkers(specId, [...ft8, ...Object.values(useSpectrumLabels.getState().sets).flat()])
     }
     show()
     const u1 = useFt8Store.subscribe(show), u2 = useSpectrumLabels.subscribe(show)
     return () => { u1(); u2() }
-  }, [ft8Labels])
+  }, [ft8Labels, specId])
 
   // ── Sync state changes to waterfall imperatively ──────────────────────────
 
   useEffect(() => {
     if (!initialized.current) return
-    Waterfall.updateState(specId.current, {
+    Waterfall.updateState(specId, {
       hwCenterHz:   hardware.hwCenterHz,
       sampleRateHz: hardware.sampleRateHz,
       demods,
@@ -323,15 +323,15 @@ export default function SpectrumWaterfall() {
       minDbm,
       maxDbm,
     })
-  }, [hardware.hwCenterHz, hardware.sampleRateHz, demods, view.activeDemodId, activeDemod, minDbm, maxDbm])
+  }, [hardware.hwCenterHz, hardware.sampleRateHz, demods, view.activeDemodId, activeDemod, minDbm, maxDbm, specId])
 
   // ── Controls ──────────────────────────────────────────────────────────────
 
   // Look settings come from the ⚙ menu; push changes to the canvas.
-  useEffect(() => { if (initialized.current) Waterfall.setSpectrumStyle(specId.current, specStyle, peakHold) }, [specStyle, peakHold])
-  useEffect(() => { if (initialized.current) Waterfall.updatePalette(specId.current, palette, rangeRef.current.min, rangeRef.current.max) }, [palette])
-  useEffect(() => { if (initialized.current) Waterfall.setStaleRows(specId.current, staleRows) }, [staleRows])
-  useEffect(() => { if (initialized.current) Waterfall.setOverlays(specId.current, overlayList) }, [overlayKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialized.current) Waterfall.setSpectrumStyle(specId, specStyle, peakHold) }, [specStyle, peakHold, specId])
+  useEffect(() => { if (initialized.current) Waterfall.updatePalette(specId, palette, rangeRef.current.min, rangeRef.current.max) }, [palette, specId])
+  useEffect(() => { if (initialized.current) Waterfall.setStaleRows(specId, staleRows) }, [staleRows, specId])
+  useEffect(() => { if (initialized.current) Waterfall.setOverlays(specId, overlayList) }, [overlayKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setDbmRange = useCallback((min: number, max: number) => {
     autoRef.current = false
@@ -340,16 +340,16 @@ export default function SpectrumWaterfall() {
     setMinDbm(min)
     setMaxDbm(max)
     if (initialized.current)
-      Waterfall.updatePalette(specId.current, palette, min, max)
-  }, [palette])
+      Waterfall.updatePalette(specId, palette, min, max)
+  }, [palette, specId])
 
   const resetZoom = useCallback(() => {
     setZoomStartLocal(0)
     setZoomEndLocal(1)
     setZoom(0, 1)
     if (initialized.current)
-      Waterfall.updateState(specId.current, { zoomStart: 0, zoomEnd: 1 })
-  }, [setZoom])
+      Waterfall.updateState(specId, { zoomStart: 0, zoomEnd: 1 })
+  }, [setZoom, specId])
 
   // + / − : the receiver's own zoom first; past its deepest level, crop what it sent.
   const zoomStep = useCallback((dir: 1 | -1) => {
@@ -374,9 +374,9 @@ export default function SpectrumWaterfall() {
       if (b > 1) { a -= b - 1; b = 1 }
       a = Math.max(0, a)
       setZoomStartLocal(a); setZoomEndLocal(b); setZoom(a, b)
-      if (initialized.current) Waterfall.updateState(specId.current, { zoomStart: a, zoomEnd: b })
+      if (initialized.current) Waterfall.updateState(specId, { zoomStart: a, zoomEnd: b })
     } else st.kiwiZoomBy(dir)
-  }, [setZoom])
+  }, [setZoom, specId])
 
   // A new receiver zoom level replaces any local crop.
   const seenZoom = useRef(kiwiZoom)

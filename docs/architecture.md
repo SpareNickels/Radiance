@@ -44,7 +44,7 @@ flowchart LR
     UI <-->|"SignalR"| Hub <--> Local
 ```
 
-| | Browser | Radiance.Server | Remote receiver |
+| | Browser | Radiance.Server | Web receiver |
 |---|---|---|---|
 | **Owns** | What you see and hear; your settings, memories, favorites (kept in the browser, with a Backup file) | The directory of receivers; the relay; the local radio | The antenna and the radio |
 | **Picks the frequency** | Yes: you tune, the app asks the receiver | Only for a local radio | Does what it is asked, within its band |
@@ -99,6 +99,74 @@ The two receiver types behave differently where it matters:
 Both sit behind one controller (`kiwiController.ts`), so the rest of the app tunes, draws and decodes the same way.
 When you ask for a frequency in a band the receiver isn't showing, `lib/bandSwitch.ts` finds the profile that
 covers it, switches, and then tunes.
+
+## The desktop app
+
+On Windows, Radiance is installed as a small desktop app. `Radiance.Tray` is what you start: it launches
+`Radiance.Server` on your own machine, shows its window (a WebView2 browser pointed at the server) and a tray icon, and
+looks after updates. The server only listens on `127.0.0.1`; other devices reach it through whatever you set up
+yourself (a tunnel, a VPN), and for now there is no sign-in, so do not expose it to the open internet.
+
+```mermaid
+flowchart LR
+    subgraph PC["Your PC (installed under %LocalAppData%\Radiance)"]
+        Tray["Radiance.Tray<br/>tray icon, app window, updates"]
+        Server["Radiance.Server<br/>http://127.0.0.1:PORT"]
+        Data[("%AppData%\Roaming\Radiance<br/>settings.json, logs, server data")]
+        Tray -->|"starts, stops (job object)"| Server
+        Tray -->|"reads / writes"| Data
+        Server -->|"catalog, update note"| Data
+    end
+    Win["App window (WebView2)"]
+    Browser["Any browser<br/>http://radiance.localhost:PORT"]
+    Tray --> Win --> Server
+    Browser --> Server
+    Feed["Update source<br/>GitHub releases, or a folder<br/>(RADIANCE_UPDATE_SOURCE)"]
+    Tray -->|"check, download"| Feed
+```
+
+- **Install and update** use [Velopack](https://velopack.io): a per-user install, no administrator rights, small delta
+  updates. `build/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
+- **Your data** lives in `%AppData%\Roaming\Radiance` and survives updates and reinstalling. Uninstall keeps it unless you ask.
+- **`*.localhost`** addresses count as a secure context in the browsers, so `http://radiance.localhost:PORT` works without https.
+
+### How an update reaches the page
+
+```mermaid
+sequenceDiagram
+    participant T as Tray
+    participant F as Update source
+    participant S as Server
+    participant B as Browser (any device)
+
+    T->>F: Check for a newer version
+    F-->>T: 0.11.1 is available
+    T->>S: Writes server/update.json with the version
+    B->>S: GET /api/update (on load, every 10 min)
+    S-->>B: available: true, version 0.11.1, current 0.11.0
+    Note over B: The Update badge appears in the top bar
+    Note over T: Installing happens at the PC (tray icon, Update) and restarts the server
+    T->>T: Apply, restart the app
+    B->>B: After the restart the page offers a refresh, then shows What's new once
+```
+
+Installing restarts the server and drops every connection, so the page only points at the tray icon. A web
+"install" button waits until the server has sign-in.
+
+## Releases and checks
+
+```mermaid
+flowchart LR
+    Dev["Edit code"] --> Check["build/check.ps1 [-Fix]<br/>lint, types, tests, audits, build"]
+    Check --> Commit["Commit, push"]
+    Commit --> CI["GitHub Actions: Check<br/>(same script)"]
+    CI -->|"Run workflow with release"| Pack["build/pack.ps1<br/>Velopack installer + update packages"]
+    Pack --> Rel["GitHub release"]
+    Rel --> Tray2["Installed apps pick it up"]
+```
+
+Version numbers come from the top entry of `radiance-ui/src/content/changelog.md`; see
+[dev/changelog-format.md](dev/changelog-format.md). Dev builds add `-dev.<timestamp>`, which never needs a tag.
 
 ## The catalog
 
@@ -172,5 +240,9 @@ A new backend would be modeled on `OwrxSession.ts`: connect, decode the stream, 
 | Catalog (browser) | `radiance-ui/src/lib/receiverCatalog.ts`, `components/rack/CatalogBrowser.tsx` |
 | Catalog (server) | `Radiance.Server/Services/CatalogService.cs`, `RegionIndex.cs` |
 | Relay | `Radiance.Server/KiwiRelay.cs` |
-| Local radio | `Radiance.Server/Hubs/RadioHub.cs`, `Dsp/`, `Native/` |
+| Local radio | `Radiance.Server/Hubs/RadioHub.cs`, `Dsp/` (`Fft.cs` is the in-house FFT), `Native/` |
+| Desktop app | `Radiance.Tray/` (`TrayContext`, `ServerHost`, `Updater`, `AppWindow`, `Dialogs`) |
+| Update note, version | `Radiance.Server/Services/AppVersion.cs`, `/api/update` in `Program.cs`, `radiance-ui/src/lib/appUpdate.ts` |
+| Installer, checks | `build/pack.ps1`, `build/check.ps1`, `.github/workflows/build.yml` |
+| Tests | `radiance-ui/scripts/modetests/`, `tools/ft8wasm/test.mjs`, `tests/Radiance.Tests/` |
 | Capabilities | `radiance-ui/src/backends/capabilities.ts` |

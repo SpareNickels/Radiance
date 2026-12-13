@@ -57,7 +57,7 @@ const GRID = /^[A-R]{2}[0-9]{2}(?:[A-X]{2})?$/
 function parseMessage(text: string) {
   const t = text.trim().toUpperCase().split(/\s+/)
   const cq = t[0] === 'CQ'
-  let from: string | undefined, to: string | undefined, grid: string | undefined
+  let from: string | undefined, to: string | undefined
   if (cq) {
     // CQ [DX|NA|000…] CALL GRID
     from = t.slice(1).find(x => CALL.test(x) && !/^(DX|NA|SA|EU|AS|AF|OC|POTA|SOTA)$/.test(x))
@@ -65,7 +65,7 @@ function parseMessage(text: string) {
     if (t[0] && CALL.test(t[0].replace(/[<>]/g, ''))) to = t[0]
     if (t[1] && CALL.test(t[1].replace(/[<>]/g, ''))) from = t[1]
   }
-  grid = t.find(x => GRID.test(x) && x !== 'RR73')
+  const grid = t.find(x => GRID.test(x) && x !== 'RR73')
   return { cq, from: from?.replace(/[<>]/g, ''), to: to?.replace(/[<>]/g, ''), grid }
 }
 

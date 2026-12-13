@@ -1,7 +1,11 @@
 name: Build
 
-# Run by hand from the Actions tab. "release" also packs the installer and publishes a GitHub release.
+# Checks run on every push to main and every pull request. A release is packed by hand from the Actions tab
+# (Run workflow, tick "release", give the version).
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       release:
@@ -17,7 +21,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  check:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,19 +33,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Build the UI
-        working-directory: radiance-ui
-        run: |
-          npm ci
-          npm run build
-      - name: Build the server and tray
-        run: |
-          dotnet build Radiance.Server -c Release -p:SkipFrontend=true
-          dotnet build Radiance.Tray -c Release
+      # Same script as on a dev machine. Run `.\build\check.ps1 -Fix` locally to have the tools fix what they can first.
+      - name: Check
+        shell: pwsh
+        run: ./build/check.ps1
 
   release:
-    if: ${{ inputs.release }}
-    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+    needs: check
     runs-on: windows-latest
     permissions:
       contents: write   # creates the GitHub release

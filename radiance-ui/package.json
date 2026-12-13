@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 14",
+    "typecheck": "tsc -b",
+    "test": "node scripts/run-tests.mjs",
     "preview": "vite preview",
     "catalog": "node scripts/fetch-catalog.mjs",
     "catalog:check": "node scripts/check-catalog.mjs"

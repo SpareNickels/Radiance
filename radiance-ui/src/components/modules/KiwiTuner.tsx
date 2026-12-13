@@ -137,7 +137,7 @@ export default function KiwiTuner() {
   // Only offer presets this receiver can actually reach (an OpenWebRX covers one slice; switch slice with the band strip).
   const inRange = (p: Preset) => { const hz = p.kHz * 1000; return others.length ? others.some(o => hz >= o.lo && hz <= o.hi) || (hz >= here[0] && hz <= here[1]) : hz >= range[0] && hz <= range[1] }
 
-  function usePreset(p: Preset) {
+  function applyPreset(p: Preset) {
     if (!live) return
     // Back to where you were in this band, if you have been there; otherwise the band's usual spot.
     const was = bandStackFor(p.label)
@@ -297,7 +297,7 @@ export default function KiwiTuner() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))', gap: 3 }}>
             {g.presets.filter(inRange).map(p => (
               <button key={p.label} style={{ ...presetBtn, opacity: live ? 1 : 0.4 }} disabled={!live}
-                      onClick={() => usePreset(p)} title={`${p.kHz} kHz ${p.mode}`}>{p.label}</button>
+                      onClick={() => applyPreset(p)} title={`${p.kHz} kHz ${p.mode}`}>{p.label}</button>
             ))}
           </div>
         </div>

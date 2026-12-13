@@ -1,0 +1,65 @@
+# Getting started
+
+## Use it
+
+Download `Radiance-win-Setup.exe` from the [releases page](https://github.com/SpareNickels/Radiance/releases) and run it.
+There are no questions to answer: it installs for your user into `%LocalAppData%\Radiance`, starts Radiance, and puts an icon
+in the system tray. Right-click the icon for the menu (open, settings, check for updates, quit). Settings has the port
+(default 4747), start with Windows, the update source and the data folder.
+
+Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
+module and choose a receiver, or **Local** if an SDRplay is connected (install the
+[SDRplay API](https://www.sdrplay.com/api/) first).
+
+Your settings, layouts and memories live in the browser; the Backup in Settings, Data saves them to a file. Logs and server data
+live in `%AppData%\Roaming\Radiance`.
+
+## Work on it
+
+You need [Node.js](https://nodejs.org) 22 or newer and the [.NET 10 SDK](https://dotnet.microsoft.com/download). Windows is needed
+for the tray app and the SDRplay driver; the UI and server also run elsewhere for web receivers.
+
+```powershell
+git clone https://github.com/SpareNickels/Radiance.git
+cd Radiance\radiance-ui
+npm ci
+cd ..
+dotnet run --project Radiance.Server --launch-profile http
+```
+
+Open http://localhost:4400. The server starts the Vite dev server (port 4401) itself and proxies to it, so UI edits reload live.
+In Visual Studio, open `Radiance.sln` and press F5 on `Radiance.Server`.
+
+To run the way the installed app does (built UI, no Vite): `.\run-prod.ps1` (port 4410).
+
+### Checks
+
+```powershell
+.\build\check.ps1          # lint, type check, tests, security audits, warning-free build (what CI runs)
+.\build\check.ps1 -Fix     # let eslint fix what it can first
+```
+
+It runs every step and lists what needs attention. The pieces, if you want one alone:
+
+| What | Command (from `radiance-ui` unless noted) |
+|---|---|
+| Lint | `npm run lint` |
+| Types | `npm run typecheck` |
+| UI and decoder tests | `npm test` |
+| .NET tests | `dotnet test tests/Radiance.Tests -c Release` (from the repo root) |
+| Dependency audit | `npm audit --omit=dev`, `dotnet list package --vulnerable --include-transitive` |
+
+### Build the installer
+
+```powershell
+.\build\pack.ps1                         # a dev build into artifacts\dev
+.\build\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-feed.md
+```
+
+A real release is built by the **Build** workflow on GitHub (Actions, Run workflow, tick "release", enter the version).
+Versions, tracks and signing are in [planning/release.md](planning/release.md).
+
+### Receiver catalog
+
+The app ships a snapshot of the receiver directory; the server refreshes it daily. `npm run catalog` takes a new snapshot,
+`npm run catalog:check` probes each receiver's status page.
