@@ -1,6 +1,9 @@
-@Radiance.Server_HostAddress = http://localhost:5120
+@Radiance.Server_HostAddress = http://localhost:4400
 
-GET {{Radiance.Server_HostAddress}}/weatherforecast/
+GET {{Radiance.Server_HostAddress}}/health
 Accept: application/json
 
 ###
+
+GET {{Radiance.Server_HostAddress}}/api/update
+Accept: application/json

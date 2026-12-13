@@ -13,6 +13,8 @@
     <Company>SpareNickels</Company>
     <Version>0.0.0-dev</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- WebView2's WPF assembly drags in two versions of WindowsBase; the tray never uses WPF, so the conflict is harmless. -->
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

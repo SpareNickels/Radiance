@@ -110,8 +110,8 @@ HTTPS is required for remote use, because the service worker and the wss relay n
 
 Built with Velopack, unsigned for now.
 - **Install:** per user into `%LocalAppData%\Radiance`, no admin rights. A Start menu and desktop shortcut and an entry in
-  Apps and features. The installer carries the server, the built UI, the tray app and the .NET runtime (about 145 MB,
-  mostly the 153 MB Math.NET MKL library; see the managed FFT item in Phase 2).
+  Apps and features. The installer carries the server, the built UI, the tray app and the .NET runtime ((the Intel MKL
+  library, which made it about 140 MB, was replaced by an in-house FFT).
 - **Data:** `%AppData%\Roaming\Radiance` (settings, logs, downloaded catalogs, the window's own saved layouts). It is outside
   the install folder, so updating and reinstalling never touch it. Uninstall keeps it unless the user ticks "delete my data".
 - **Serving:** the tray starts the server on `127.0.0.1` only, so there is no network exposure and no firewall prompt.
@@ -226,7 +226,7 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 - [ ] `IIqSource` refactor, SDRplay moved behind it.
 - [ ] Browser decoders on local radio audio.
 - [ ] RTL-SDR support and the first device pages.
-- [ ] Managed FFT fallback measured against MKL; drop MKL if it is not worth it.
+- [x] In-house FFT (`Radiance.Server/Dsp/Fft.cs`) replaced Math.NET and MKL. Measured at 2048 points: MKL 4.7 us, in-house 17 us, Math.NET managed 31 us, results agree to 3e-14.
 
 ### Phase 3: package it
 - [x] Self-contained Windows publish, tray app, Velopack installer (unsigned), update check and uninstall flow.
@@ -266,7 +266,7 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 
 1. Is Tailscale the recommended remote default? (Proposed above, needs a yes.)
 2. Code signing route: SignPath Foundation (free, generic publisher) or Azure Artifact Signing (validated name, about $10 a month)? Is the repository public?
-3. Is the managed FFT fast enough that MKL can be dropped entirely?
+3. (Answered: yes. MKL dropped.)
 4. What is the first set of devices to support beyond SDRplay and RTL-SDR?
 5. Does the project name and a download page need a home (a domain, GitHub Pages) before release?
 6. How should viewer logins work for a shared radio: one shared viewer password, or named users?

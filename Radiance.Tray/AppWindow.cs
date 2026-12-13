@@ -39,7 +39,7 @@ sealed class AppWindow : Form
         this.settings = settings; this.url = url;
         Text = "Radiance"; Icon = Program.AppIcon; BackColor = Back;
         Controls.Add(view);
-        RestoreBounds();
+        RestoreSavedBounds();
         Shown += async (_, _) => await InitAsync();
         FormClosing += (_, _) => SaveBounds();
     }
@@ -93,7 +93,7 @@ sealed class AppWindow : Form
 
     // ── Where the window sits ────────────────────────────────────────────────
 
-    void RestoreBounds()
+    void RestoreSavedBounds()
     {
         var b = settings.Window;
         if (b is { W: > 300, H: > 200 } && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(b.X, b.Y, b.W, b.H))))

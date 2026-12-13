@@ -1,5 +1,4 @@
-﻿using MathNet.Numerics.IntegralTransforms;
-using Radiance.Server.Native;
+﻿using Radiance.Server.Native;
 using Radiance.Shared;
 using System.Diagnostics;
 using System.Numerics;
@@ -330,6 +329,7 @@ public sealed class FftNode : DspNodeBase
     private readonly float[] _window;
     private readonly float[] _accumulator;  // interleaved IQ, length = fftSize * 2
     private readonly Complex[] _fftBuf;
+    private readonly Fft _fft;
     private int _accumCount;                  // floats currently in accumulator
 
     private readonly Stopwatch _emitTimer = Stopwatch.StartNew();
@@ -358,6 +358,7 @@ public sealed class FftNode : DspNodeBase
         _window = BuildHannWindow(fftSize);
         _accumulator = new float[fftSize * 2];
         _fftBuf = new Complex[fftSize];
+        _fft = new Fft(fftSize);
     }
 
     protected override void ProcessCore(IqBlock block)
@@ -409,7 +410,7 @@ public sealed class FftNode : DspNodeBase
                 _accumulator[j * 2 + 1] * _window[j]);
         }
 
-        Fourier.Forward(_fftBuf, FourierOptions.NoScaling);
+        _fft.Forward(_fftBuf);
 
         var result = new float[_fftSize];
         float scale = 1f / _fftSize;

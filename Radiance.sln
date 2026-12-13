@@ -3,13 +3,15 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.5.11723.231
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Web", "Radiance.Web\Radiance.Web.csproj", "{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Server", "Radiance.Server\Radiance.Server.csproj", "{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Shared", "Radiance.Shared\Radiance.Shared.csproj", "{7CB6BE70-FE58-4C46-9C3D-39B851F02728}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Tray", "Radiance.Tray\Radiance.Tray.csproj", "{398AE5B9-51BE-457E-8B12-1B242ADDDD60}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Tests", "tests\Radiance.Tests\Radiance.Tests.csproj", "{0DB7923B-7300-42E9-8F72-C58F9BD705EF}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -21,18 +23,6 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|x64.Build.0 = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Debug|x86.Build.0 = Debug|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|Any CPU.Build.0 = Release|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|x64.ActiveCfg = Release|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|x64.Build.0 = Release|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|x86.ActiveCfg = Release|Any CPU
-		{6716F1D6-1CA6-4A6F-B968-A50AC341ADD5}.Release|x86.Build.0 = Release|Any CPU
 		{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -69,9 +59,24 @@ Global
 		{398AE5B9-51BE-457E-8B12-1B242ADDDD60}.Release|x64.Build.0 = Release|Any CPU
 		{398AE5B9-51BE-457E-8B12-1B242ADDDD60}.Release|x86.ActiveCfg = Release|Any CPU
 		{398AE5B9-51BE-457E-8B12-1B242ADDDD60}.Release|x86.Build.0 = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|x64.Build.0 = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Debug|x86.Build.0 = Debug|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|x64.ActiveCfg = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|x64.Build.0 = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|x86.ActiveCfg = Release|Any CPU
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{0DB7923B-7300-42E9-8F72-C58F9BD705EF} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {BFA78E4B-77F6-4B83-803C-40EEE8F5E28A}

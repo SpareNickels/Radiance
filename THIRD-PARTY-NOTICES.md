@@ -41,3 +41,39 @@ including within third-party software. Radiance.Server fetches the current seaso
 (`Radiance.Server/Services/EibiService.cs`); a copy is kept in `radiance-ui/public/catalog/eibi.csv` as the fallback.
 The language, country and target-area names and the transmitter site coordinates in `eibi-codes.json` are taken from
 the same README by `radiance-ui/scripts/build-eibi-codes.mjs`.
+
+## Software from NuGet and npm (permissive licenses)
+
+Each of these requires its copyright notice to be kept; the licenses are in the packages and are summarized here.
+
+| Package | License | Used for |
+|---|---|---|
+| YARP (Yarp.ReverseProxy) | MIT | reverse proxy for receiver streams |
+| Velopack | MIT | installer and updates |
+| Microsoft.Web.WebView2 | BSD-3-Clause (text in `licenses/WebView2-license.txt`) | the tray app's window |
+| System.IO.Hashing | MIT | hashing (server) |
+| React, React DOM | MIT | UI |
+| zustand | MIT | UI state |
+| @microsoft/signalr | MIT | live connection to the server |
+| topojson-client, world-atlas | ISC | map outlines |
+| @huggingface/transformers | Apache-2.0 | speech-to-text in the browser |
+| onnxruntime-web | MIT | runs the speech models (its WebAssembly runtime ships in the UI) |
+
+The MIT-licensed packages above are © their respective authors (Microsoft Corporation; Velopack Ltd;
+Meta Platforms, Inc. for React; the zustand authors; and so on). The MIT license text is the same as the one reproduced
+for ft8_lib above, with each package's own copyright line; the original texts are in each package.
+
+npm also lists LGPL-licensed image libraries (`sharp` and its `libvips` binaries) as dependencies of
+`@huggingface/transformers`. They are for Node.js only and are not part of the browser build that ships in the app.
+
+## Speech models (downloaded on demand)
+
+The optional speech-to-text feature downloads Whisper models (`onnx-community/whisper-tiny|base|small`, ONNX
+conversions of OpenAI's Whisper, MIT License) from Hugging Face into the user's browser when first used. They are not
+part of the installer.
+
+## Receiver catalogs
+
+`radiance-ui/public/catalog/` holds snapshots of public receiver directories (KiwiSDR, and others fetched by
+`scripts/fetch-catalog.mjs`) so the receiver list works offline. They are listings of publicly advertised receivers;
+check each directory's terms before redistributing a release that includes a fresh snapshot.

@@ -62,6 +62,12 @@ $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', '-o', $publish
 dotnet publish Radiance.Server @common '-p:SkipFrontend=true'; if ($LASTEXITCODE) { throw 'Server publish failed.' }
 dotnet publish Radiance.Tray @common; if ($LASTEXITCODE) { throw 'Tray publish failed.' }
 
+# License texts travel with the app (Apache 2.0 for Radiance, plus the notices third-party licenses require).
+$lic = Join-Path $publish 'licenses'
+New-Item -ItemType Directory -Force $lic | Out-Null
+Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'NOTICE'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $lic
+Copy-Item (Join-Path $root 'build\licenses\*') $lic
+
 # The newest changelog entry becomes the release notes shown in the update dialog.
 $notes = Join-Path $root 'artifacts\release-notes.md'
 $first = [regex]::Match($changelog, '(?ms)^## .*?(?=^## |\z)').Value.Trim()

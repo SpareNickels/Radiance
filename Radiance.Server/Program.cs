@@ -1,5 +1,4 @@
-using Microsoft.AspNetCore.StaticFiles;
-using MathNet.Numerics;
+﻿using Microsoft.AspNetCore.StaticFiles;
 using Radiance.Server;
 using Radiance.Server.Hubs;
 using Radiance.Server.Native;
@@ -16,10 +15,6 @@ var builder = WebApplication.CreateBuilder(args);
 // Optional: a hosted instance (no SDRplay hardware/driver) still serves the Kiwi-only UI.
 try { SdrPlayLoader.Load(builder.Configuration["SdrPlay:ApiPath"]); }
 catch (Exception e) { Console.WriteLine($"SDRplay API unavailable ({e.Message}); local-hardware features disabled."); }
-
-// ── MathNet native acceleration ───────────────────────────────────────────────
-// Enables MKL for FFT — significant speedup over the managed fallback.
-Control.UseNativeMKL();
 
 // ── Services ──────────────────────────────────────────────────────────────────
 builder.Services.AddSignalR(o =>

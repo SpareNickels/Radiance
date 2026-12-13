@@ -1,0 +1,88 @@
+name: Build
+
+# Run by hand from the Actions tab. "release" also packs the installer and publishes a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Pack the installer and publish a GitHub release'
+        type: boolean
+        default: false
+      version:
+        description: 'Release version, e.g. 0.11.0 (only used when "release" is checked)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: radiance-ui/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the UI
+        working-directory: radiance-ui
+        run: |
+          npm ci
+          npm run build
+      - name: Build the server and tray
+        run: |
+          dotnet build Radiance.Server -c Release -p:SkipFrontend=true
+          dotnet build Radiance.Tray -c Release
+
+  release:
+    if: ${{ inputs.release }}
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write   # creates the GitHub release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: radiance-ui/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check the version
+        shell: pwsh
+        run: |
+          $v = '${{ inputs.version }}'
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Enter a version like 0.11.0 (got '$v')." }
+          if (-not (Select-String -Path radiance-ui/src/content/changelog.md -Pattern "^## v$([regex]::Escape($v)) ")) { throw "The changelog has no entry for v$v." }
+      - name: Fetch the previous release (for small delta updates)
+        shell: pwsh
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool restore
+          dotnet vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token $env:GITHUB_TOKEN -o artifacts/releases
+      - name: Pack
+        shell: pwsh
+        run: ./build/pack.ps1 -Version '${{ inputs.version }}'
+      # Unsigned for now: signing will be added here (in CI only) before a public release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Radiance-${{ inputs.version }}
+          path: artifacts/releases/*
+      - name: Publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ inputs.version }}'
+          $notes = Get-Content artifacts/release-notes.md -Raw -Encoding UTF8
+          Set-Content artifacts/notes-gh.md $notes -Encoding UTF8
+          gh release create "v$v" (Get-ChildItem artifacts/releases -File).FullName --target $env:GITHUB_SHA --title "Radiance $v" --notes-file artifacts/notes-gh.md
