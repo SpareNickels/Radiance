@@ -39,14 +39,14 @@ sealed class TrayContext : ApplicationContext
             new ToolStripMenuItem("View server log", null, (_, _) => ShowLog()),
             new ToolStripSeparator(),
             update,
-            new ToolStripMenuItem("Check for updates…", null, (_, _) => ShowSettings(1, true)),
-            new ToolStripMenuItem("Settings…", null, (_, _) => ShowSettings()),
+            new ToolStripMenuItem("Check for updates…", null, (_, _) => ShowAdmin("updates", true)),
+            new ToolStripMenuItem("Settings…", null, (_, _) => ShowAdmin("general")),
             new ToolStripMenuItem($"Radiance {updater.Version}") { Enabled = false },
             new ToolStripSeparator(),
             uninstall,
             new ToolStripMenuItem("Quit Radiance", null, (_, _) => Quit()),
         ]);
-        update.Click += (_, _) => ShowSettings(1, false);
+        update.Click += (_, _) => ShowAdmin("updates");
         uninstall.Click += (_, _) => Uninstall();
         uninstall.Visible = updater.Installed;
 
@@ -66,6 +66,8 @@ sealed class TrayContext : ApplicationContext
 
         ApplyAutostart();
         Refresh();
+        // Opens the sign-in database before the server starts, so an older install's people and options are brought in first.
+        try { people.Settings(); } catch (Exception e) { TrayLog.Write("The sign-in database could not be opened: " + e.Message); }
         _ = StartServerAsync(!background);
         SayIfUpdated();
     }
@@ -151,11 +153,119 @@ sealed class TrayContext : ApplicationContext
 
     // ── Settings ──────────────────────────────────────────────────────────────
 
-    void ShowSettings(int tab = 0, bool checkNow = false)
+    AdminWindow? admin;
+    readonly Radiance.Shared.Auth.AuthManager people = new(Path.Combine(AppPaths.Data, "server"));
+
+    /// <summary>
+    /// The server settings window: the web app's own page, loaded from the install folder and opened only from here. It works
+    /// whether or not the server is running. If it cannot be shown (no WebView2) the basic Windows settings window is used.
+    /// </summary>
+    void ShowAdmin(string tab, bool check = false)
+    {
+        if (admin is { IsDisposed: false })
+        {
+            admin.NavigateTo(AdminWindow.PageUrl(tab, check));
+            if (admin.WindowState == FormWindowState.Minimized) admin.WindowState = FormWindowState.Normal;
+            admin.Activate();
+            return;
+        }
+        var w = new AdminWindow(AdminWindow.PageUrl(tab, check), AdminCommand);
+        w.Unavailable += why => { Balloon("Radiance could not open its server settings", why + " Using the basic settings window instead."); ShowClassicSettings(tab == "updates" ? 1 : 0, check); };
+        w.FormClosed += (_, _) => { if (ReferenceEquals(admin, w)) admin = null; w.Dispose(); };
+        admin = w;
+        w.Show();
+        w.Activate();
+    }
+
+    // What the admin page may ask of the tray, by name. Anything else is refused.
+    async Task<object?> AdminCommand(string cmd, System.Text.Json.JsonElement args, Action<object> emit)
+    {
+        switch (cmd)
+        {
+            case "state": return AdminState();
+            case "save":
+            {
+                int oldPort = settings.Port; bool oldAlias = settings.UseAlias;
+                if (args.TryGetProperty("port", out var p) && p.TryGetInt32(out var np)) settings.Port = Math.Clamp(np, 1024, 65000);
+                if (args.TryGetProperty("openMode", out var m) && m.GetString() is "window" or "app" or "browser") settings.OpenMode = m.GetString()!;
+                if (args.TryGetProperty("useAlias", out var al)) settings.UseAlias = al.GetBoolean();
+                if (args.TryGetProperty("startWithWindows", out var sw)) settings.StartWithWindows = sw.GetBoolean();
+                if (args.TryGetProperty("checkForUpdates", out var cu)) settings.CheckForUpdates = cu.GetBoolean();
+                if (args.TryGetProperty("prerelease", out var pr)) settings.Prerelease = pr.GetBoolean();
+                settings.Save(); ApplyAutostart();
+                if (settings.Port != oldPort) _ = StartServerAsync(false);
+                else if (settings.UseAlias != oldAlias) { Refresh(); OpenUi(); }
+                else Refresh();
+                return AdminState();
+            }
+            case "check":
+            {
+                if (!updater.Installed) throw new InvalidOperationException("This copy was not installed with the installer, so it cannot update itself.");
+                var info = await updater.CheckAsync();
+                Found(info);
+                return AdminState();
+            }
+            case "update":
+            {
+                if (pending is not { } info) throw new InvalidOperationException("There is no update to install. Check for updates first.");
+                await updater.DownloadAsync(info, pct => emit(new { @event = "progress", value = Math.Clamp(pct, 0, 100) }));
+                window?.Close(); server.Stop(); icon.Visible = false;
+                updater.ApplyAndRestart(info);
+                return null;
+            }
+            // People and sign-in: this tray writes the files, and the server reads them (within a couple of seconds).
+            case "people": return PeopleState();
+            case "personAdd":
+                people.Create(Str(args, "username"), Str(args, "displayName"), Str(args, "email"), Str(args, "role"), Str(args, "password"));
+                return PeopleState();
+            case "personEdit":
+                people.Update(Str(args, "id") ?? "", Str(args, "displayName"), Str(args, "email"), Str(args, "role"), Str(args, "password"),
+                    args.TryGetProperty("disabled", out var dis) && dis.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False ? dis.GetBoolean() : null);
+                return PeopleState();
+            case "personRemove": people.Delete(Str(args, "id") ?? ""); return PeopleState();
+            case "authSave":
+                people.UpdateSettings(Bool(args, "allowGuests"), Bool(args, "googleEnabled"), Str(args, "googleClientId"), Str(args, "googleClientSecret"),
+                    args.TryGetProperty("allowedDomains", out var dm) && dm.ValueKind == System.Text.Json.JsonValueKind.Array ? dm.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : null);
+                return PeopleState();
+            case "restartServer": _ = StartServerAsync(false); return null;
+            case "openData": try { Directory.CreateDirectory(AppPaths.Data); Process.Start(new ProcessStartInfo(AppPaths.Data) { UseShellExecute = true }); } catch { } return null;
+            case "openLog": ShowLog(); return null;
+            case "uninstall": BeginInvoke(Uninstall); return null;
+            default: throw new InvalidOperationException("Unknown request: " + cmd);
+        }
+    }
+
+    static string? Str(System.Text.Json.JsonElement a, string name) =>
+        a.ValueKind == System.Text.Json.JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+    static bool? Bool(System.Text.Json.JsonElement a, string name) =>
+        a.ValueKind == System.Text.Json.JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False ? v.GetBoolean() : null;
+
+    object PeopleState()
+    {
+        var s = people.Settings();
+        return new
+        {
+            users = people.Users().Select(u => new { u.Id, u.Username, u.DisplayName, u.Email, u.Role, u.Disabled, hasPassword = u.PasswordHash is not null, u.LastLoginUtc, u.AddedBy }),
+            members = people.Members().Select(m => new { m.Email, m.Name, m.LastLoginUtc }),
+            settings = new { s.AllowGuests, s.GoogleEnabled, s.GoogleClientId, googleHasSecret = !string.IsNullOrEmpty(s.GoogleClientSecret), s.AllowedDomains },
+        };
+    }
+
+    void BeginInvoke(Action a) { if (ui.IsHandleCreated) ui.BeginInvoke(a); }
+
+    object AdminState() => new
+    {
+        port = settings.Port, openMode = settings.OpenMode, useAlias = settings.UseAlias, startWithWindows = settings.StartWithWindows,
+        checkForUpdates = settings.CheckForUpdates, prerelease = settings.Prerelease, updateSource = settings.UpdateSource,
+        version = updater.Version, installed = updater.Installed, dataPath = AppPaths.Data,
+        address = settings.UrlFor(server.Port), serverPort = server.Port,
+        pending = pending is null ? null : new { version = pending.TargetFullRelease.Version.ToString(), notes = pending.TargetFullRelease.NotesMarkdown ?? "" },
+    };
+
+    void ShowClassicSettings(int tab = 0, bool checkNow = false)
     {
         int port = settings.Port; bool alias = settings.UseAlias;
-        using var people = server.State == ServerState.Running ? new PeopleClient(server.Port, server.ControlKey) : null;
-        using var f = new SettingsForm(settings, updater, pending, Found, () => { window?.Close(); server.Stop(); icon.Visible = false; }, Uninstall, people, tab, checkNow);
+        using var f = new SettingsForm(settings, updater, pending, Found, () => { window?.Close(); server.Stop(); icon.Visible = false; }, Uninstall, tab, checkNow);
         if (f.ShowDialog() != DialogResult.OK) return;
         settings.Save(); ApplyAutostart();
         if (settings.Port != port) _ = StartServerAsync(true);
@@ -215,7 +325,7 @@ sealed class TrayContext : ApplicationContext
             if (info is null) return;
             pending = info; update.Text = $"Update to {info.TargetFullRelease.Version}…"; update.Visible = true; PublishPending();
             var v = info.TargetFullRelease.Version.ToString();
-            if (notified != v) { notified = v; Balloon("Radiance " + v + " is available", "Click to see what is new and update.", () => ShowSettings(1, false)); }
+            if (notified != v) { notified = v; Balloon("Radiance " + v + " is available", "Click to see what is new and update.", () => ShowAdmin("updates")); }
         }
         catch { /* offline or no feed: try again later */ }
     }
@@ -237,7 +347,7 @@ sealed class TrayContext : ApplicationContext
 
     void Quit()
     {
-        window?.Close();
+        window?.Close(); admin?.Close();
         server.Stop();
         icon.Visible = false;
         ExitThread();

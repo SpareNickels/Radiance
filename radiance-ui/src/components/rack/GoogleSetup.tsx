@@ -1,15 +1,6 @@
 import { useState } from 'react'
-import { api } from '../../lib/auth'
+import { saveAuth, type AuthSettings } from '../../lib/manage'
 import { Toggle } from '../ui/Controls'
-
-export interface AuthSettings {
-  remoteAdmin: boolean
-  allowGuests: boolean
-  googleEnabled: boolean
-  googleClientId: string | null
-  googleHasSecret: boolean
-  allowedDomains: string[]
-}
 
 /** Step-by-step: make a Google sign-in client, paste its ID and secret, choose who may use it. */
 export default function GoogleSetup({ settings, onChange, onClose }: { settings: AuthSettings; onChange: (s: AuthSettings) => void; onClose: () => void }) {
@@ -26,12 +17,12 @@ export default function GoogleSetup({ settings, onChange, onClose }: { settings:
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setSaved(false)
-    const r = await api<AuthSettings>('PUT', '/api/auth/settings', {
+    const r = await saveAuth({
       googleClientId: id, googleClientSecret: secret || undefined, googleEnabled: on,
       allowedDomains: domains.split(/[\s,;]+/).filter(Boolean),
     })
     if (r.error) { setErr(r.error); return }
-    onChange(r.data!); setSecret(''); setSaved(true)
+    onChange(r.data!.settings); setSecret(''); setSaved(true)
   }
 
   return (

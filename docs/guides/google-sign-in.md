@@ -1,7 +1,7 @@
 # Sign in with Google
 
 Radiance can let people sign in with a Google account instead of a password. You set it up once, in
-the Radiance tray icon, under **Settings → Sign-in** on Windows (on other systems, **Settings → Users → Set up Google…** in the web page, which has the same steps with a copy button). Passwords keep working, and
+the Radiance tray icon, under **Settings → People & sign-in** on Windows (on a machine with no tray, use `Radiance.Server users google set <client id>` and `google on`; see below). Passwords keep working, and
 you can turn Google off again at any time.
 
 ## Before you start
@@ -28,7 +28,7 @@ you can turn Google off again at any time.
 - **Named people.** On the **People** tab, add someone with their Google address (a password is optional). They sign in with
   Google and get the role you chose.
 - **A whole domain.** In the Google settings, list a domain you control (a club or company). Anyone with a verified
-  address there joins as a **viewer** the first time and shows up in People, where you can change or remove them.
+  address there joins as a **viewer** the first time and is listed under "Joined through a Google domain" in People. To keep one of them out, add them as a person and disable them.
   Public services such as gmail.com are refused, since anyone could sign in.
 - **Everyone else** is turned back with a message. A Google account that is not on the list gets nothing.
 
@@ -39,5 +39,18 @@ back on, and Google-only people simply cannot sign in until you do (give them a 
 
 ## Where it is kept
 
-The client ID and the sealed client secret are in `<data>\server\auth\settings.json`; the secret is encrypted with a key
+The client ID and the sealed client secret are in `<data>\server\auth\auth.db`; the secret is encrypted with a key
 kept beside it, so copying that file to another computer does not carry the secret over.
+
+## Without the tray (Linux, Docker)
+
+Everything above can be done from a terminal, in the folder the server runs from (or with `--data <folder>`). The running
+server notices within a couple of seconds.
+
+```
+Radiance.Server users google set <client id>     # asks for the secret
+Radiance.Server users domains club.example
+Radiance.Server users google on
+Radiance.Server users add pat --email pat@club.example --role viewer
+Radiance.Server users list
+```

@@ -105,21 +105,30 @@ covers it, switches, and then tunes.
 On Windows, Radiance is installed as a small desktop app. `Radiance.Tray` is what you start: it launches
 `Radiance.Server` on your own machine, shows its window (a WebView2 browser pointed at the server) and a tray icon, and
 looks after updates. The server only listens on `127.0.0.1`; other devices reach it through whatever you set up
-yourself (a tunnel, a VPN), and for now there is no sign-in, so do not expose it to the open internet.
+yourself (a tunnel, a VPN). Anyone who is not at the computer must sign in (see [Who may use it](#who-may-use-it)), but
+there is no HTTPS yet, so do not expose it to the open internet.
 
 ```mermaid
 flowchart LR
     subgraph PC["Your PC (installed under %LocalAppData%\Radiance)"]
-        Tray["Radiance.Tray<br/>tray icon, app window, updates"]
-        Server["Radiance.Server<br/>http://127.0.0.1:PORT"]
-        Data[("%AppData%\Roaming\Radiance<br/>settings.json, logs, server data")]
+        Tray["Radiance.Tray (process 1)<br/>tray icon, windows, updates,<br/>the manager (AuthManager)"]
+        Server["Radiance.Server (process 2)<br/>http://127.0.0.1:PORT"]
+        Data[("%AppData%\Roaming\Radiance<br/>settings.json, logs")]
+        Auth[("server\auth\auth.db (SQLite)<br/>people, sign-in options")]
         Tray -->|"starts, stops (job object)"| Server
         Tray -->|"reads / writes"| Data
-        Server -->|"catalog, update note"| Data
+        Tray ==>|"writes"| Auth
+        Server -.->|"read-only, reloads on change"| Auth
+        Server -->|"catalog, update note, seen.json"| Data
     end
-    Win["App window (WebView2)"]
+    Win["Radiance window (WebView2)"]
+    Admin["Radiance server window<br/>(WebView2, install folder, no server)"]
     Browser["Any browser<br/>http://radiance.localhost:PORT"]
+    CLI["Radiance.Server users ...<br/>(terminal, no tray)"]
     Tray --> Win --> Server
+    Tray --> Admin
+    CLI ==>|"writes"| Auth
+    Cloud["Other devices<br/>(sign in)"] --> Server
     Browser --> Server
     Feed["Update source<br/>GitHub releases, or a folder<br/>(RADIANCE_UPDATE_SOURCE)"]
     Tray -->|"check, download"| Feed
@@ -127,7 +136,8 @@ flowchart LR
 
 - **Install and update** use [Velopack](https://velopack.io): a per-user install, no administrator rights, small delta
   updates. `build/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
-- **Your data** lives in `%AppData%\Roaming\Radiance` and survives updates and reinstalling. Uninstall keeps it unless you ask.
+- **Your data** lives in `%AppData%\Roaming\Radiance` (people and sign-in options in `server\auth`) and survives updates and reinstalling. Uninstall keeps it unless you ask.
+- **Two programs, three ways in.** The tray and the server are separate processes. The one that may change who can sign in is the manager, which runs inside the tray (the server window) or as `Radiance.Server users …` in a terminal. The server only reads.
 - **`*.localhost`** addresses count as a secure context in the browsers, so `http://radiance.localhost:PORT` works without https.
 
 ### How an update reaches the page
@@ -150,8 +160,8 @@ sequenceDiagram
     B->>B: After the restart the page offers a refresh, then shows What's new once
 ```
 
-Installing restarts the server and drops every connection, so the page only points at the tray icon. A web
-"install" button is still left out: a signed-in session is not allowed to restart the server.
+Installing restarts the server and drops every connection, so the page only points at the tray icon. There is no web
+"install" button on purpose: nothing reachable over the network may restart the server.
 
 ## Who may use it
 
@@ -166,14 +176,14 @@ flowchart TD
     Cookie -->|yes| Role{"Role"}
     Cookie -->|no| Login["Sign in: username and password,<br/>or Google"]
     Login -->|ok| Cookie
-    Role -->|owner| Tune["Tune the radio, manage people"]
+    Role -->|owner| Tune["Tune the radio"]
     Role -->|viewer| Listen["Listen and watch"]
 ```
 
 - **A tunnel is not "this computer".** Tailscale serve and Cloudflare Tunnel connect from 127.0.0.1, so a loopback
   address alone proves nothing. `LocalRequest` also requires a local host name and no proxy headers, so a request that
   came through a tunnel must sign in, and a rebinding page naming a foreign host is refused.
-- **Users** live in `<data>/server/auth/users.json`: salted PBKDF2 hashes, a role, an optional Google address. A
+- **Users** live in the SQLite file `<data>/server/auth/auth.db`: salted PBKDF2 hashes, a role, an optional Google address. A
   per-user stamp changes with the password, role or access, which ends that person's open sessions. Five wrong tries
   lock a name for a minute, and the login route is rate limited per address.
 - **Sessions** are an `HttpOnly`, `SameSite=Lax` cookie sealed with keys kept in `<data>/server/auth/keys`. Writes and
@@ -182,17 +192,29 @@ flowchart TD
   and the public catalog files are open. The hub, the audio socket, the relay and every other `/api` route need a session.
 - **Viewer or owner.** Retuning is shared hardware: connecting, tuning, gain, antenna and sample rate need an owner.
   Viewers can create and move their own demodulators, but nothing yet stops one viewer from closing another's.
-- **Managing people** is for owners, and only at this computer. On Windows only the tray can do it: it starts the server
-  with a random key (`Control:Key`) that only it knows, and the People and Sign-in tabs of its settings window call the
-  server's user routes with that key. While a key is set, the web page's Users tab is hidden and the routes refuse
-  everyone else. Without a key (Linux, Docker, development) the web Settings has the Users tab, for an owner at this
-  computer or, if they turn on "manage from anywhere", from anywhere.
+- **The server cannot change who may sign in.** It has no route that adds, edits or removes a person or an option, and
+  no password change. People and sign-in options are written by a separate **manager** (`Radiance.Shared/Auth`,
+  `AuthManager`) into `auth.db`. Two processes share that one file on the same computer, which SQLite is built for: the
+  database is in write-ahead-log mode, so the server can read while the manager writes, and writers queue behind each
+  other. The server opens it **read-only**, so the database itself (not only the code) stops the server changing it. Every
+  change bumps a revision number in the same transaction; the server checks that number every couple of seconds and
+  re-reads when it moves, and a database it cannot read keeps the last good copy. (It must be on a local disk, not a
+  network share, which SQLite's locking does not suit.) The only thing the server writes is `seen.json`, when each person last signed in. The manager is two things
+  that share the one `AuthManager`: the tray's **Radiance server** window on Windows, and `Radiance.Server users …` in a
+  terminal for a machine with no tray (Linux, Docker). Neither talks to the server.
+- **The server window** is the web app's own page, loaded by WebView2 straight from the install folder under a private
+  name (`radiance-admin.example`), never from the server, so it works while the server is stopped and cannot be opened from
+  a browser. It does everything by asking the tray over the window's message channel (`chrome.webview`), which exists
+  nowhere else and is accepted only from that private name: who may sign in, the port, start with Windows, updates,
+  uninstall. The Google client secret is sealed with the data-protection keys in `<data>/server/auth/keys`, which the
+  server and the manager share. Both run as your Windows user, so a program running as you could still edit the files;
+  what is gone is any way to do it from the network.
 - **Guests** are off by default. When the owner turns them on, a request that is not local and has no session becomes a
-  viewer called Guest, with no sign-in; it can listen and watch but not tune, and cannot manage anything or change a
-  password. A guest can still choose "Sign in…" in Settings. Meant for a private address (home network, Tailscale).
+  viewer called Guest, with no sign-in; it can listen and watch but not tune. A guest can still choose "Sign in…" in Settings. Meant for a private address (home network, Tailscale).
 - **Google** is the standard OpenID Connect code flow, with the owner's own Google client (see
   [guides/google-sign-in.md](guides/google-sign-in.md)). A Google sign-in succeeds only when Google says the address is
-  verified and it is on the list, or on a listed domain (those join as viewers).
+  verified and it is on the list, or on a listed domain (those are viewers with no entry of their own: they stay valid while
+  the domain is listed, and an entry for their address governs instead).
 
 ## Releases and checks
 

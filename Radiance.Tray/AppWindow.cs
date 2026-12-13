@@ -18,21 +18,7 @@ sealed class AppWindow : Form
     /// <summary>Raised when the window cannot be used (no WebView2 runtime, say) so the caller can open the page another way.</summary>
     public event Action<string>? Unavailable;
 
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
-
-    /// <summary>
-    /// Makes the title bar match the app's dark theme (#0b1215) instead of Windows' default white. The dark-mode switch works on
-    /// Windows 10 and 11; the exact caption color is Windows 11 only and is ignored elsewhere.
-    /// </summary>
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        int dark = 1, caption = 0x15120B, text = 0xDCD4C8;              // colors are 0x00BBGGRR
-        if (DwmSetWindowAttribute(Handle, 20, ref dark, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref dark, 4);
-        DwmSetWindowAttribute(Handle, 35, ref caption, 4);               // title bar
-        DwmSetWindowAttribute(Handle, 34, ref caption, 4);               // border
-        DwmSetWindowAttribute(Handle, 36, ref text, 4);                  // title text
-    }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DarkTitle.Apply(Handle); }
 
     public AppWindow(AppSettings settings, string url)
     {
@@ -55,12 +41,11 @@ sealed class AppWindow : Form
     {
         try
         {
-            var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");   // audio should start when asked, as in an app
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.Data, "webview"), options);
-            await view.EnsureCoreWebView2Async(env);
+            await view.EnsureCoreWebView2Async(await WebViewHost.EnvironmentAsync());
         }
         catch (Exception e)
         {
+            TrayLog.Write("The Radiance window could not open: " + e);
             Unavailable?.Invoke(e is WebView2RuntimeNotFoundException ? "The Microsoft WebView2 runtime is not installed." : e.Message);
             Close();
             return;

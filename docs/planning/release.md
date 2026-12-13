@@ -31,7 +31,7 @@ Radiance is released under **Apache 2.0**.
 | Run mode | **Decided** | Tray app plus "start with Windows". No Windows service for now. Quitting the tray stops the server. The server is a separate process the tray starts, so a service can be added later without a redesign. |
 | Window | **Decided** | Radiance's own window (WebView2). Fallbacks: an Edge or Chrome app window, then a plain browser tab. Address `http://radiance.localhost:PORT`, default port 4747. |
 | No Microsoft Store | **Decided** | |
-| Management UI is a **hybrid** | **Decided** | Tray settings window for the server, install and updates (built). A web Admin page comes later, after authentication. See below. |
+| Management UI | **Decided** | The tray's **Radiance server** window (people, sign-in, port, updates, data), built. Everything that can change who may sign in is written only by the manager (tray window or `Radiance.Server users`), never over the network. A web Admin page is not planned for security settings. See below. |
 | Code signing | **Open** | Unsigned for now. Candidates: SignPath Foundation (free, publisher shows as "SignPath Foundation", needs a public repo and CI builds) or Azure Artifact Signing (about $10 a month, shows your validated name). Signing happens only in CI. |
 | Tailscale is the recommended remote default | **Proposed** | Cloudflare Tunnel second, port forward plus DDNS for confident users. |
 | SoapySDR as the device layer | **Open** | Will decide after testing real devices. Per-radio instructions are fine either way. |
@@ -49,39 +49,49 @@ The installer contains the server, the built UI (`wwwroot`), the tray app, and t
 contain the SDRplay API (proprietary, cannot be redistributed). Radio drivers are detected and explained, not
 silently bundled.
 
-## Managing the server: tray settings plus web Admin
+## Managing the server: the tray's server window
 
 **Tray app (built).** The tray menu shows the state and address, and opens Radiance, restarts the server, shows the log,
-and quits. Its **Radiance settings** window has five tabs:
+and quits. **Settings…** opens the **Radiance server** window, which is a page of the web app in the same look as the rest
+of Radiance, loaded from the install folder by a window only the tray can open (see "Who may use it" in
+[architecture](../architecture.md)). The server has no route to change who may sign in: the manager writes the SQLite file
+(`auth.db`) that the server opens read-only. On a machine with no tray, `Radiance.Server users` does the same from a terminal.
+Its tabs:
 - **General:** port, how Radiance opens (own window, Edge or Chrome app window, browser tab), the `radiance.localhost`
-  address style, start with Windows.
+  address style, start with Windows, restart the server.
+- **People & sign-in:** add, edit, disable and remove the people who sign in from other devices, set passwords and roles;
+  guest access (anyone who can reach Radiance may listen and watch); Google sign-in (client ID and secret, allowed domains).
 - **Updates:** the version, check now, release notes, update and restart, automatic checks, pre-releases.
 - **Data:** where settings and data live, open the folder or the server log, uninstall (with a choice to keep or delete data).
-- **People:** add, edit, disable and remove the people who sign in from other devices, set passwords and roles.
-- **Sign-in:** guest access (anyone who can reach Radiance may listen and watch), Google sign-in (client ID and secret, allowed domains), and whether owners may manage people from the web page.
 
-**Web Admin page (later, owner only, needs authentication first).** Passwords and viewer access, the remote access
-wizard, radio devices, and logs, for use from a phone or another PC.
+If the window cannot be shown (no WebView2 runtime) the tray falls back to a plain Windows settings window with the
+General, Updates and Data tabs.
+
+**Web Admin page: not for security settings.** Radio devices, logs and the remote access wizard may get a web page later,
+for owners on another device, but anything that can lock you out or expose the machine stays in the manager.
 
 **Where each kind of setting lives.** The rule is who must be able to change it and what it can lock you out of.
 - **Web UI, per browser:** how it looks and behaves (appearance, layouts, modules, listen on connect).
 - **Web UI, owner role, after auth:** choosing the radio and its options, and which receivers and catalogs the server offers.
-- **Tray only, on the computer:** anything that can cut you off or expose the machine: port, who can connect (this
-  computer, home network, remote), passwords and recovery, installing, updating, uninstalling, start with Windows. A
+- **Per user on the server (not built yet):** layouts and preferences that should follow a person across devices. Written
+  by the server for the signed-in person only, in a store separate from `auth.db`. Guests keep theirs in the browser.
+- **Manager only, on the computer:** anything that can cut you off or expose the machine: port, who can connect (this
+  computer, home network, remote), people and passwords and recovery, installing, updating, uninstalling, start with Windows. A
   web session, possibly hijacked, must not be able to turn off its own protection. The tray also works when the
   server is broken, which is when a password reset is needed.
 - The web About tab may show the server version read-only, with "manage this in the tray".
 
-**Two settings files, not one.** An install file owned by the tray (today's `settings.json`: port, open mode, updates) and
-a server file owned by the server, edited through the web Admin. One file with two writers would race.
+**Files by owner.** `settings.json` in the data folder belongs to the tray (port, open mode, updates). `server\auth\auth.db`
+(SQLite, people and sign-in options) is written only by the manager and opened read-only by the server; `seen.json` is the
+only auth file the server writes. One writer per file, so nothing races.
 
-A command line also exists for the same actions: `radiance --reset-password`, `--port N`, `--status`. This is what
-Linux and Docker users use instead of the tray.
+A command line does the same for people and sign-in options: `Radiance.Server users list|add|passwd|role|email|disable|enable|remove|guests|google|domains`
+(with `--data <folder>`). This is what Linux and Docker users use instead of the tray; `--port` and `--status` are still to do.
 
 ## Security first
 
-The server currently has **no authentication**. Anyone who can reach the port can use the radio and the hub. Nothing
-below ships to non-localhost users until this is done.
+Authentication is built (below); what remains is HTTPS and `Secure` cookies for use beyond a home network, and the
+"who can connect" switch. Nothing ships for non-localhost users until those are done.
 
 - First-run setup creates an owner password. Stored as a salted hash in the data folder.
 - Anything beyond `localhost` needs a login. Login attempts are rate limited.
@@ -224,7 +234,7 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 - [ ] `Secure` cookies and HTTPS for anything beyond the home network (waits for the remote access wizard).
 - [ ] Bind to localhost by default, with a "home network" switch.
 - [ ] The tray's "who can connect" switch (the server only listens on this computer today) and the firewall rule.
-- [ ] A `--reset-password` command for Linux and Docker (on Windows an owner at the computer edits users in the web Settings).
+- [x] `Radiance.Server users` command for Linux and Docker (add, reset a password, roles, guests, Google); on Windows the tray's server window does it.
 
 ### Phase 2: make local radios real
 - [ ] `IIqSource` refactor, SDRplay moved behind it.
@@ -235,12 +245,12 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 ### Phase 3: package it
 - [x] Self-contained Windows publish, tray app, Velopack installer (unsigned), update check and uninstall flow.
 - [x] Radiance's own window (WebView2) and the `radiance.localhost` address.
-- [x] Tray settings window: General, Updates, Data.
+- [x] Tray server window: General, People & sign-in, Updates, Data.
 - [x] `build\pack.ps1` with dev builds and the `-Feed` local update feed.
 - [ ] Prove `Update.exe --uninstall` from the tray; test updates between dev builds from a folder feed.
 - [ ] Firewall rule and "allow other devices" switch (after Phase 1).
 - [ ] Driver checks (SDRplay API, WinUSB) with a fix-it card.
-- [ ] Admin page: access, auth, devices, logs (web, after Phase 1).
+- [ ] Web page for devices and logs (security settings stay in the manager).
 - [ ] mDNS name (`radiance.local`) and the QR code.
 - [ ] Code signing in CI.
 

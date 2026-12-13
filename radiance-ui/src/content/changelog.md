@@ -1,3 +1,29 @@
+## v0.12.0 · December 13, 2026
+
+### Summary
+Radiance now has **sign-in**. Anyone away from the computer signs in with a username and password or with Google, or listens as a guest if you allow it. You manage who can get in from a new **Radiance server** window in the tray, and the server itself cannot change it.
+
+### New
+- **Sign-in** — People who are not at the computer running Radiance must sign in. You at the computer never need to.
+  - Two roles: **owner** can tune the radio, **viewer** can listen and watch.
+  - Wrong passwords are slowed down, and changing someone's password, role or access signs them out everywhere.
+  - Sign out, or sign in as someone else, from **Settings, Account**.
+- **Sign in with Google** — Use your own Google client to let people in by their Google address, or let everyone at a domain you list (such as a club) listen. There is a step-by-step guide in the project's docs.
+- **Guest access** — Optional, off by default. Anyone who can reach Radiance can listen and watch without signing in, but not tune. Meant for a home network or a private tunnel.
+- **Radiance server window** — **Settings…** in the tray icon now opens a window in the same look as the rest of Radiance, with tabs for General, People & sign-in, Updates and Data.
+  - Add, edit, disable and remove people, set passwords and roles, turn on guests, and set up Google.
+  - It works even when the server is stopped, and it cannot be opened from a browser.
+- **`Radiance.Server users`** — The same people and sign-in options from a terminal, for a computer with no tray (Linux, Docker).
+
+### Improved
+- **Safer by design** — The server only reads who may sign in. Adding people and changing passwords or options happens only in the tray window or the terminal command, which write a local database (`auth.db`) the server opens read-only. Nothing that reaches the server over the network can change it.
+
+### Fixed
+- **Settings window** — It no longer falls back to a plain window when the Radiance window is open. Anything the tray cannot open is now written to `tray.log` in the logs folder.
+
+### Other
+- Radiance still has no HTTPS. Use it on your own computer, a home network or a private tunnel such as Tailscale, not the open internet.
+
 ## v0.11.0 · December 12, 2026
 
 ### Summary

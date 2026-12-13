@@ -8,6 +8,9 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Yarp.ReverseProxy.Configuration;
 
+// `Radiance.Server users …` manages people and sign-in from a terminal, then exits. It never starts the server.
+if (args.Length > 0 && args[0] == "users") return AuthCli.Run(args[1..]);
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Native SDRplay API ────────────────────────────────────────────────────────
@@ -224,6 +227,7 @@ else app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareRespon
 _ = app.Services.GetRequiredService<RadioService>();
 
 app.Run();
+return 0;
 
 // Built assets carry a content hash in their name, so they can be cached for good. Everything else
 // (index.html above all) must be revalidated each time, or a phone's home-screen app keeps showing the

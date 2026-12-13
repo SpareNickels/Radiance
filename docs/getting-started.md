@@ -4,8 +4,10 @@
 
 Download `Radiance-win-Setup.exe` from the [releases page](https://github.com/SpareNickels/Radiance/releases) and run it.
 There are no questions to answer: it installs for your user into `%LocalAppData%\Radiance`, starts Radiance, and puts an icon
-in the system tray. Right-click the icon for the menu (open, settings, check for updates, quit). Settings has the port
-(default 4747), start with Windows, the update source and the data folder.
+in the system tray. Right-click the icon for the menu (open, settings, check for updates, quit). **Settings** opens the
+Radiance server window: who may sign in (people, guests, Google), the port (default 4747), start with Windows, updates
+and your data. Someone at this computer never needs to sign in. On a machine with no tray, use `Radiance.Server users`
+in a terminal instead (see [Sign in with Google](guides/google-sign-in.md)).
 
 Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
 module and choose a receiver, or **Local** if an SDRplay is connected (install the

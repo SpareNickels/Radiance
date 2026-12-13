@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace Radiance.Server.Auth;
+namespace Radiance.Shared.Auth;
 
 /// <summary>Salted PBKDF2 password hashes in one self-describing string: <c>v1.iterations.salt.hash</c>.</summary>
 public static class Passwords

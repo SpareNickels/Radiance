@@ -588,6 +588,14 @@ html, body, #root {
   font-family: var(--font-mono); color: var(--text-primary);
   font-size: max(var(--fs-floor), calc(11px * var(--ts)));
 }
+.admin-wrap { min-height: 100vh; background: var(--bg-app, var(--bg-module)); display: flex; justify-content: center; }
+.admin-panel { width: min(680px, 100%); border-left: none; border-right: 1px solid var(--border-bright); height: auto; min-height: 100vh; }
+/* The server window is wide, not a narrow side panel: let labels take the room they need (the switch is pushed right by .ctl-spacer),
+   keep a fixed column only where a control follows the label. */
+.admin-panel .ctl-label { flex: 0 0 auto; max-width: 70%; white-space: normal; }
+.admin-panel .ctl-row:has(.ctl-spacer) .ctl-label { flex: 0 1 auto; }
+.admin-panel .ctl-row:has(.ctl-seg) .ctl-label { flex: 0 0 150px; }
+.adm-notes { white-space: pre-wrap; margin: 8px 0 0; padding: 8px; background: rgba(0,0,0,0.25); border: 1px solid var(--border); color: var(--text-dim); font: inherit; max-height: 220px; overflow: auto; }
 .st-head { display: flex; justify-content: space-between; align-items: center; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 8px; }
 .st-section { margin: 14px 0 6px; padding-top: 8px; border-top: 1px solid var(--border); letter-spacing: 2px; text-transform: uppercase; color: var(--text-secondary); font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
 .st-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }

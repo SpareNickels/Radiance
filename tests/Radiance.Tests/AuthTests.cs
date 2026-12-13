@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Radiance.Server.Auth;
+using Radiance.Shared.Auth;
 using System.Net;
 
 namespace Radiance.Tests;
@@ -29,13 +30,16 @@ public class PasswordTests
     }
 }
 
-public class UserStoreTests : IDisposable
+/// <summary>The manager writes people and sign-in options to auth.db; the server's store only reads it. Tests use one data folder for both.</summary>
+public class AuthFilesTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "radiance-auth-" + Guid.NewGuid().ToString("N"));
+    readonly IDataProtectionProvider _dp = new EphemeralDataProtectionProvider();
 
-    UserStore Open() => new(
+    AuthManager Manager() => new(_dir, _dp);
+    UserStore Server() => new(
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Catalog:DataDir"] = _dir }).Build(),
-        new FakeEnv(), new EphemeralDataProtectionProvider(), NullLogger<UserStore>.Instance);
+        new FakeEnv(), _dp, NullLogger<UserStore>.Instance);
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* temp folder */ } }
 
@@ -48,12 +52,89 @@ public class UserStoreTests : IDisposable
     }
 
     [Fact]
-    public void People_are_saved_and_found_again_after_a_restart()
+    public void People_the_manager_adds_can_sign_in_on_the_server()
     {
-        Open().Create("Mike", "Mike", null, Roles.Owner, "correct horse", "owner");
-        var again = Open();
-        Assert.Equal("mike", again.ByUsername("MIKE")!.Username);
-        Assert.NotNull(again.CheckPassword("mike", "correct horse").User);
+        Manager().Create("Mike", "Mike", null, Roles.Owner, "correct horse");
+        var server = Server();
+        Assert.Equal("mike", server.ByUsername("MIKE")!.Username);
+        Assert.NotNull(server.CheckPassword("mike", "correct horse").User);
+        Assert.Null(server.CheckPassword("mike", "wrong password").User);
+    }
+
+    [Fact]
+    public void The_server_picks_up_a_change_and_ends_the_sessions_it_affects()
+    {
+        var m = Manager();
+        var u = m.Create("sam.s", null, null, Roles.Viewer, "longenough1");
+        var server = Server();
+        var before = server.ById(u.Id)!.Stamp;
+
+        m.Update(u.Id, null, null, null, "another-password", null);
+        Thread.Sleep(30);                                   // file times need to differ
+        server.Reload();
+        Assert.NotEqual(before, server.ById(u.Id)!.Stamp);  // a password change ends open sessions
+
+        m.Update(u.Id, null, null, null, null, true);
+        server.Reload();
+        Assert.True(server.ById(u.Id)!.Disabled);
+        Assert.Null(server.CheckPassword("sam.s", "another-password").User);
+
+        m.Delete(u.Id);
+        server.Reload();
+        Assert.Null(server.ById(u.Id));
+    }
+
+    [Fact]
+    public void A_database_that_cannot_be_read_keeps_the_last_good_people_on_the_server()
+    {
+        var m = Manager();
+        m.Create("kept.user", null, null, Roles.Viewer, "longenough1");
+        var server = Server();
+        foreach (var f in Directory.GetFiles(Path.Combine(_dir, "auth"), "auth.db*")) File.Delete(f);
+        File.WriteAllText(Path.Combine(_dir, "auth", "auth.db"), "this is not a database");
+        server.Reload();
+        Assert.NotNull(server.ByUsername("kept.user"));
+        Assert.ThrowsAny<Exception>(() => m.Create("another", null, null, Roles.Viewer, "longenough1"));
+    }
+
+    [Fact]
+    public void The_server_opens_the_database_read_only_so_it_cannot_change_who_may_sign_in()
+    {
+        Manager().Create("someone", null, null, Roles.Viewer, "longenough1");
+        using var c = AuthDb.OpenRead(new AuthFiles(_dir))!;
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO users (id, username, display_name, role, stamp, created_utc) VALUES ('x','evil','evil','owner','s','2026-01-01T00:00:00Z')";
+        Assert.ThrowsAny<Exception>(() => cmd.ExecuteNonQuery());
+        cmd.CommandText = "UPDATE users SET role = 'owner'";
+        Assert.ThrowsAny<Exception>(() => cmd.ExecuteNonQuery());
+    }
+
+    [Fact]
+    public async Task The_server_can_read_while_the_manager_is_writing()
+    {
+        var m = Manager();
+        m.Create("first.one", null, null, Roles.Viewer, "longenough1");
+        var server = Server();
+        var writer = Task.Run(() => { for (var i = 0; i < 25; i++) m.Create($"person{i}", null, $"p{i}@x.example", Roles.Viewer, null); });
+        while (!writer.IsCompleted) server.Reload();            // reads at the same time as the writes: neither side may fail
+        await writer;
+        server.Reload();
+        Assert.NotNull(server.ByUsername("person24"));
+        Assert.Equal(26, m.Users().Count);
+    }
+
+    [Fact]
+    public void People_from_the_first_version_files_are_brought_in_once()
+    {
+        var auth = Path.Combine(_dir, "auth"); Directory.CreateDirectory(auth);
+        File.WriteAllText(Path.Combine(auth, "users.json"), """[{"id":"u1","username":"old.timer","displayName":"Old","role":"owner","passwordHash":"v1.1000.AAAA.AAAA","disabled":false,"stamp":"s1","createdUtc":"2026-01-01T00:00:00Z"}]""");
+        File.WriteAllText(Path.Combine(auth, "settings.json"), """{"allowGuests":true,"allowedDomains":["club.example"]}""");
+        var m = Manager();
+        Assert.Equal("old.timer", m.Users().Single().Username);
+        Assert.True(m.Settings().AllowGuests);
+        Assert.False(File.Exists(Path.Combine(auth, "users.json")));            // set aside, not imported twice
+        Assert.True(File.Exists(Path.Combine(auth, "users.json.imported")));
+        Assert.Single(Manager().Users());
     }
 
     [Theory]
@@ -62,99 +143,90 @@ public class UserStoreTests : IDisposable
     [InlineData("okname", "short", "at least 8")]
     public void Bad_names_and_passwords_are_refused_in_plain_words(string name, string pw, string expect)
     {
-        var e = Assert.Throws<AuthException>(() => Open().Create(name, null, null, Roles.Viewer, pw, "owner"));
+        var e = Assert.Throws<AuthException>(() => Manager().Create(name, null, null, Roles.Viewer, pw));
         Assert.Contains(expect, e.Message);
     }
 
     [Fact]
     public void A_person_needs_a_password_or_a_google_address_and_names_are_unique()
     {
-        var s = Open();
-        Assert.Throws<AuthException>(() => s.Create("nobody", null, null, Roles.Viewer, null, "owner"));
-        s.Create("google.only", null, "g@club.example", Roles.Viewer, null, "owner");
-        Assert.Throws<AuthException>(() => s.Create("google.only", null, null, Roles.Viewer, "longenough1", "owner"));
-        Assert.Throws<AuthException>(() => s.Create("another", null, "G@CLUB.EXAMPLE", Roles.Viewer, null, "owner"));
-        Assert.Equal("google.only", s.ByEmail("G@club.example")!.Username);
+        var m = Manager();
+        Assert.Throws<AuthException>(() => m.Create("nobody", null, null, Roles.Viewer, null));
+        m.Create("google.only", null, "g@club.example", Roles.Viewer, null);
+        Assert.Throws<AuthException>(() => m.Create("google.only", null, null, Roles.Viewer, "longenough1"));
+        Assert.Throws<AuthException>(() => m.Create("someone", null, "G@Club.Example", Roles.Viewer, null));   // address already used
     }
 
     [Fact]
-    public void A_google_only_person_has_no_password_to_guess()
+    public void Nobody_is_left_with_no_way_to_sign_in()
     {
-        var s = Open();
-        s.Create("gonly", null, "g@club.example", Roles.Viewer, null, "owner");
-        Assert.Null(s.CheckPassword("gonly", "anything at all").User);
+        var m = Manager();
+        var g = m.Create("gonly", null, "g@x.example", Roles.Viewer, null);
+        Assert.Throws<AuthException>(() => m.Update(g.Id, null, "", null, null, null));
     }
 
     [Fact]
-    public void Five_wrong_tries_lock_the_name_even_against_the_right_password()
+    public void A_google_domain_member_is_a_viewer_who_is_not_a_user_and_a_listed_address_governs()
     {
-        var s = Open();
-        s.Create("locked", null, null, Roles.Viewer, "longenough1", "owner");
-        for (var i = 0; i < 5; i++) Assert.Null(s.CheckPassword("locked", "wrong").User);
-        var (user, problem) = s.CheckPassword("locked", "longenough1");
-        Assert.Null(user);
-        Assert.Contains("Too many", problem);
-    }
+        var m = Manager();
+        m.UpdateSettings(null, true, "id", "secret", ["club.example"]);
+        var server = Server();
+        var member = server.Member("Pat@Club.Example", "Pat")!;
+        Assert.Equal(Roles.Viewer, member.Role);
+        Assert.Null(server.Member("someone@other.example", null));                       // domain not allowed
+        Assert.NotNull(server.ById(member.Id));                                         // the session stays valid while the domain is allowed
 
-    [Fact]
-    public void Changing_a_password_role_or_access_ends_open_sessions_by_changing_the_stamp()
-    {
-        var s = Open();
-        var u = s.Create("someone", null, null, Roles.Viewer, "longenough1", "owner");
-        var stamp = u.Stamp;
-        s.Update(u.Id, null, null, null, "another-longer-1", null, "other");
-        Assert.NotEqual(stamp, s.ById(u.Id)!.Stamp);
-        stamp = s.ById(u.Id)!.Stamp;
-        s.Update(u.Id, "New Name", null, null, null, null, "other");     // a name change is not an access change
-        Assert.Equal(stamp, s.ById(u.Id)!.Stamp);
-        s.Update(u.Id, null, null, null, null, true, "other");
-        Assert.NotEqual(stamp, s.ById(u.Id)!.Stamp);
-        Assert.Null(s.CheckPassword("someone", "another-longer-1").User);   // disabled
-    }
-
-    [Fact]
-    public void Nobody_can_lock_themselves_out()
-    {
-        var s = Open();
-        var me = s.Create("owner1", null, null, Roles.Owner, "longenough1", "owner");
-        Assert.Throws<AuthException>(() => s.Update(me.Id, null, null, Roles.Viewer, null, null, me.Id));
-        Assert.Throws<AuthException>(() => s.Update(me.Id, null, null, null, null, true, me.Id));
-        Assert.Throws<AuthException>(() => s.Delete(me.Id, me.Id));
-        var g = s.Create("gonly", null, "g@x.example", Roles.Viewer, null, "owner");
-        Assert.Throws<AuthException>(() => s.Update(g.Id, null, "", null, null, null, "x"));   // would leave no way to sign in
+        m.Create("pat.p", null, "pat@club.example", Roles.Viewer, null);                  // now Pat has an entry of their own
+        server.Reload();
+        Assert.Null(server.ById(member.Id));                                            // the old member session ends; they sign in again as that entry
+        m.UpdateSettings(null, null, null, null, []);
+        server.Reload();
+        Assert.Null(server.Member("pat@club.example", null));
     }
 
     [Fact]
     public void Guests_are_off_until_turned_on_and_the_choice_is_kept()
     {
-        var s = Open();
-        Assert.False(s.Settings.AllowGuests);
-        s.UpdateSettings(null, null, null, null, null, allowGuests: true);
-        Assert.True(Open().Settings.AllowGuests);          // a fresh store reads it back from disk
-        s.UpdateSettings(true, null, null, null, null);    // other changes leave it alone
-        Assert.True(s.Settings.AllowGuests);
+        var m = Manager();
+        Assert.False(m.Settings().AllowGuests);
+        m.UpdateSettings(true, null, null, null, null);
+        Assert.True(Manager().Settings().AllowGuests);
+        Assert.True(Server().Settings.AllowGuests);
+        m.UpdateSettings(null, null, null, null, ["club.example"]);                       // other changes leave it alone
+        Assert.True(m.Settings().AllowGuests);
     }
 
     [Fact]
     public void Google_settings_need_a_client_first_and_refuse_public_mail_domains()
     {
-        var s = Open();
-        Assert.Throws<AuthException>(() => s.UpdateSettings(null, true, null, null, null));
-        Assert.Throws<AuthException>(() => s.UpdateSettings(null, null, null, null, ["gmail.com"]));
-        Assert.Throws<AuthException>(() => s.UpdateSettings(null, null, null, null, ["not a domain"]));
-        s.UpdateSettings(null, true, " id.apps.googleusercontent.com ", "GOCSPX-secret", ["@Club.Example"]);
-        Assert.True(s.GoogleReady());
-        Assert.Equal("id.apps.googleusercontent.com", s.Settings.GoogleClientId);
-        Assert.Equal(["club.example"], s.Settings.AllowedDomains);
-        Assert.Equal("GOCSPX-secret", s.GoogleSecret());
+        var m = Manager();
+        Assert.Throws<AuthException>(() => m.UpdateSettings(null, true, null, null, null));
+        Assert.Throws<AuthException>(() => m.UpdateSettings(null, null, null, null, ["gmail.com"]));
+        Assert.Throws<AuthException>(() => m.UpdateSettings(null, null, null, null, ["not a domain"]));
+        m.UpdateSettings(null, true, " id.apps.googleusercontent.com ", "GOCSPX-secret", ["@Club.Example"]);
+        var server = Server();
+        Assert.True(server.GoogleReady());
+        Assert.Equal("id.apps.googleusercontent.com", server.Settings.GoogleClientId);
+        Assert.Equal(["club.example"], server.Settings.AllowedDomains);
+        Assert.Equal("GOCSPX-secret", server.GoogleSecret());      // the server opens what the manager sealed
     }
 
     [Fact]
     public void The_google_secret_is_not_written_to_disk_as_plain_text()
     {
-        var s = Open();
-        s.UpdateSettings(null, null, "id", "GOCSPX-plain-secret", null);
-        Assert.DoesNotContain("GOCSPX-plain-secret", File.ReadAllText(Path.Combine(_dir, "auth", "settings.json")));
+        Manager().UpdateSettings(null, null, "id", "GOCSPX-plain-secret", null);
+        foreach (var f in Directory.GetFiles(Path.Combine(_dir, "auth"), "auth.db*"))
+            Assert.DoesNotContain("GOCSPX-plain-secret", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(f)));
+    }
+
+    [Fact]
+    public void The_server_records_sign_ins_in_its_own_file_and_the_manager_shows_them()
+    {
+        var m = Manager();
+        var u = m.Create("seen.user", null, null, Roles.Viewer, "longenough1");
+        Server().RecordLogin(u);
+        Assert.NotNull(m.Users().Single(x => x.Id == u.Id).LastLoginUtc);
+        Assert.True(File.Exists(Path.Combine(_dir, "auth", "seen.json")));     // the server's own file, not the database
     }
 }
 
@@ -190,26 +262,4 @@ public class LocalRequestTests
     [InlineData("Tailscale-User-Login")]
     public void A_tunnel_on_this_computer_is_not_local_even_over_loopback(string header) =>
         Assert.False(LocalRequest.Is(Ctx("127.0.0.1", "localhost:4747", (header, "203.0.113.9"))));
-}
-
-public class ControlKeyTests
-{
-    static HttpContext Ctx(string? configured, string? sent, string ip = "127.0.0.1")
-    {
-        var cfg = new ConfigurationBuilder().AddInMemoryCollection(configured is null ? [] : new Dictionary<string, string?> { ["Control:Key"] = configured }).Build();
-        var c = new DefaultHttpContext { RequestServices = new ServiceCollection().AddSingleton<IConfiguration>(cfg).BuildServiceProvider() };
-        c.Connection.RemoteIpAddress = IPAddress.Parse(ip);
-        c.Request.Host = new HostString("127.0.0.1:4747");
-        if (sent is not null) c.Request.Headers[ControlKey.Header] = sent;
-        LocalRequest.Mark(c);
-        return c;
-    }
-
-    const string Key = "0123456789abcdef0123";
-
-    [Fact] public void No_key_set_means_the_web_page_manages_people() => Assert.False(ControlKey.Required(Ctx(null, null)));
-    [Fact] public void A_short_key_is_ignored() => Assert.False(ControlKey.Required(Ctx("short", "short")));
-    [Fact] public void The_right_key_from_this_computer_is_accepted() { var c = Ctx(Key, Key); Assert.True(ControlKey.Required(c)); Assert.True(ControlKey.Valid(c)); }
-    [Fact] public void A_wrong_or_missing_key_is_refused() { Assert.False(ControlKey.Valid(Ctx(Key, "nope"))); Assert.False(ControlKey.Valid(Ctx(Key, null))); }
-    [Fact] public void The_right_key_from_another_computer_is_refused() => Assert.False(ControlKey.Valid(Ctx(Key, Key, "192.168.1.9")));
 }

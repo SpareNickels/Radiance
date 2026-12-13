@@ -36,7 +36,7 @@ sealed class SettingsForm : Form
     readonly MarkdownBox notes = new() { Left = 16, Top = 128, Width = 480, Height = 150, Visible = false };
 
     public SettingsForm(AppSettings s, Updater updater, UpdateInfo? pending, Action<UpdateInfo?> onFound, Action beforeRestart,
-                        Action uninstall, PeopleClient? people, int startTab = 0, bool checkNow = false)
+                        Action uninstall, int startTab = 0, bool checkNow = false)
     {
         this.s = s; this.onFound = onFound; this.beforeRestart = beforeRestart;
         Font = Ui.Font; Text = "Radiance settings"; ClientSize = new Size(540, 470); StartPosition = FormStartPosition.CenterScreen;
@@ -46,7 +46,6 @@ sealed class SettingsForm : Form
         var tabs = new TabControl { Left = 10, Top = 10, Width = 520, Height = 408 };
         var general = new TabPage("General"); var updates = new TabPage("Updates"); var data = new TabPage("Data");
         tabs.TabPages.AddRange([general, updates, data]);
-        tabs.TabPages.AddRange(PeopleTabs.Build(people));
 
         // General
         port = new NumericUpDown { Left = 136, Top = 18, Width = 80, Minimum = 1024, Maximum = 65000, Value = Math.Clamp(s.Port, 1024, 65000) };
@@ -60,7 +59,9 @@ sealed class SettingsForm : Form
             Text = "Saved layouts belong to an address and to where Radiance opens (its own window and each browser keep theirs). Changing the port or address starts fresh there.",
         };
         start = new CheckBox { Text = "Start Radiance when I sign in to Windows", Left = 16, Top = 248, Width = 480, Checked = s.StartWithWindows };
-        general.Controls.AddRange([Ui.Text("Port", 16, 20, 110, 22), port, Ui.Text("Open Radiance", 16, 56, 110, 22), own, appWin, tab, alias, note, start]);
+        var peopleNote = Ui.Text("This is the basic settings window. People and sign-in are managed in the Radiance server window (it needs the Microsoft WebView2 runtime), or from a terminal with: Radiance.Server users", 16, 290, 480, 60);
+        peopleNote.ForeColor = SystemColors.GrayText;
+        general.Controls.AddRange([peopleNote, Ui.Text("Port", 16, 20, 110, 22), port, Ui.Text("Open Radiance", 16, 56, 110, 22), own, appWin, tab, alias, note, start]);
 
         // Updates
         var version = new Label { Left = 16, Top = 16, Width = 480, Height = 24, Text = "Radiance " + updater.Version, Font = new Font(Ui.Font, FontStyle.Bold) };

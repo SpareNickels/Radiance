@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Radiance.Server.Services;
+using Radiance.Shared.Auth;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -23,10 +24,9 @@ public static class AuthSetup
     public static void AddRadianceAuth(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
-        var dir = Path.Combine(DataFolder.Resolve(builder.Configuration, builder.Environment), "auth");
-        Directory.CreateDirectory(dir);
+        var files = new AuthFiles(DataFolder.Resolve(builder.Configuration, builder.Environment));
         // Keep the keys that seal sessions and the Google secret with the data, so a restart does not sign everyone out.
-        services.AddDataProtection().SetApplicationName("Radiance").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dir, "keys")));
+        services.AddDataProtection().SetApplicationName("Radiance").PersistKeysToFileSystem(new DirectoryInfo(files.Keys));
         services.AddSingleton<UserStore>();
 
         services.AddAuthentication(Session)

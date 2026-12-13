@@ -10,7 +10,7 @@ On top of either, Radiance gives you a rack of modules you arrange yourself: wat
 a "what is on the air" guide from the shortwave schedules, propagation views, and decoders for FT8, FT4, CW, RTTY,
 PSK31, SSTV and weather fax that run in your browser, plus signal analysis that suggests what a signal is.
 
-> Early software. There is no sign-in yet, so run it on your own machine and do not put it on the open internet.
+> Early software. People away from the computer must sign in (username and password, or Google), but there is no HTTPS yet, so use it on your own machine, a home network or a private tunnel (such as Tailscale), not the open internet.
 
 ## Get it
 
@@ -23,9 +23,12 @@ PSK31, SSTV and weather fax that run in your browser, plus signal analysis that 
 ```mermaid
 flowchart LR
     subgraph PC["Your PC"]
-        Tray["Radiance.Tray<br/>tray icon, window, updates"]
+        Tray["Radiance.Tray<br/>tray icon, windows, updates,<br/>manager of people and sign-in"]
         Server["Radiance.Server<br/>serves the app, relay, local radio"]
+        Auth[("auth.db<br/>people, sign-in options")]
         Tray -->|"starts"| Server
+        Tray ==>|"writes"| Auth
+        Server -.->|"read-only"| Auth
         Radio["SDRplay radio (optional)"] <-->|"SDRplay API"| Server
     end
     Browser["Browser or the app window<br/>React UI, audio, decoders"] <-->|"HTTP + SignalR"| Server
@@ -43,8 +46,8 @@ signals. Details, with diagrams of every flow, are in [docs/architecture.md](doc
 |---|---|
 | `radiance-ui/` | The web app: React, TypeScript, Vite. Modules, receiver protocols, decoders. |
 | `Radiance.Server/` | ASP.NET server: serves the UI, receiver catalog, relay, local radio hub and DSP. |
-| `Radiance.Tray/` | The Windows desktop app: tray icon, window, updates. |
-| `Radiance.Shared/` | Types shared by the server and its clients. |
+| `Radiance.Tray/` | The Windows desktop app: tray icon, windows, updates, and the server window that manages people and sign-in. |
+| `Radiance.Shared/` | Types shared by the server and its clients, and the manager that writes people and sign-in options (`Auth/`). |
 | `tests/` | .NET tests (the UI's tests live in `radiance-ui/scripts/`). |
 | `build/` | `pack.ps1` (installer), `check.ps1` (lint, tests, audits), shared license texts. |
 | `tools/` | Build tools for generated assets (the FT8 decoder in WebAssembly). |

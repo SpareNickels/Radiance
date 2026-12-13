@@ -50,6 +50,8 @@ Each of these requires its copyright notice to be kept; the licenses are in the 
 |---|---|---|
 | YARP (Yarp.ReverseProxy) | MIT | reverse proxy for receiver streams |
 | Microsoft.AspNetCore.Authentication.Google | MIT | Google sign-in (server) |
+| Microsoft.Data.Sqlite | MIT | the people and sign-in database |
+| SQLitePCLRaw (with SQLite, public domain) | Apache-2.0 | SQLite library behind it |
 | Velopack | MIT | installer and updates |
 | Microsoft.Web.WebView2 | BSD-3-Clause (text in `licenses/WebView2-license.txt`) | the tray app's window |
 | System.IO.Hashing | MIT | hashing (server) |

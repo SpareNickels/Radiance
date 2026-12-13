@@ -10,7 +10,6 @@ export interface Me {
   /** Using Radiance without signing in, because the owner allows guests. */
   guest: boolean
   user: { id: string; name: string; role: 'owner' | 'viewer' } | null
-  canManage: boolean
   needsSetup: boolean
   google: boolean
 }

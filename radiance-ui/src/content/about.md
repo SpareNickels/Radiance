@@ -15,7 +15,7 @@ I live in Brooklyn, NY and he lives in East Texas. There are many miles between,
 - **Radio** picks where you're listening: a radio plugged in at home (Local), or a receiver out on the internet (Web).
 - **Tabs** at the top hold different setups, such as Listen, Digital and Propagation. Make your own in Layout.
 - **The ⚙ on each module** changes its size and options.
-- **Settings** has Appearance (text size, the look of the title plates), Behavior, Data (Backup, which saves everything to a file) and About (what changed in each version). On Windows, people and Google sign-in are managed from the Radiance tray icon (Settings, People and Sign-in); elsewhere owners get Users here; people signed in from another device get Account.
+- **Settings** has Appearance (text size, the look of the title plates), Behavior, Data (Backup, which saves everything to a file) and About (what changed in each version). People signed in from another device (or a guest) get Account. Who may sign in is managed from the Radiance tray icon (Settings, People & sign-in), or with `Radiance.Server users` in a terminal, not from this page.
 - **Ctrl+Z** undoes a tuning change, and **History** lists where you've been.
 
 ## How it works

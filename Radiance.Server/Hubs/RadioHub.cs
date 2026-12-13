@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Radiance.Server.Auth;
+using Radiance.Shared.Auth;
 using Radiance.Server.Services;
 using Radiance.Shared;
 using System.Runtime.CompilerServices;

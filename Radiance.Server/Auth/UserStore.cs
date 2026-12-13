@@ -1,117 +1,121 @@
 using Microsoft.AspNetCore.DataProtection;
 using Radiance.Server.Services;
+using Radiance.Shared.Auth;
 using System.Collections.Concurrent;
-using System.Text.Json;
 
 namespace Radiance.Server.Auth;
 
-public static class Roles
+/// <summary>
+/// Who may sign in, read from the database the manager writes (auth.db) and re-read when it changes. The server opens it
+/// read-only, so it has no way to add, edit or remove a person or an option. The only thing it writes is seen.json, a separate
+/// file recording when each person last signed in.
+/// </summary>
+public sealed class UserStore : IDisposable
 {
-    public const string Owner = "owner";    // retunes hardware, changes settings, manages users
-    public const string Viewer = "viewer";  // listens and watches
-    public static bool Valid(string? r) => r is Owner or Viewer;
-}
-
-public sealed class User
-{
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string Username { get; set; } = "";
-    public string DisplayName { get; set; } = "";
-    /// <summary>The Google address allowed to sign in as this user. Empty means password only.</summary>
-    public string? Email { get; set; }
-    public string Role { get; set; } = Roles.Viewer;
-    /// <summary>Empty for someone who signs in with Google only.</summary>
-    public string? PasswordHash { get; set; }
-    public bool Disabled { get; set; }
-    /// <summary>Changes whenever the password, role or access changes, which ends that person's open sessions.</summary>
-    public string Stamp { get; set; } = Guid.NewGuid().ToString("N");
-    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
-    public DateTime? LastLoginUtc { get; set; }
-    /// <summary>"password", "google" (added by an allowed domain) or "owner" (added by an owner).</summary>
-    public string? AddedBy { get; set; }
-}
-
-public sealed class AuthSettings
-{
-    /// <summary>Whether people other than the owner at this computer may manage users. Off unless the owner turns it on.</summary>
-    public bool RemoteAdmin { get; set; }
-    /// <summary>Anyone who can reach this Radiance may listen and watch as a viewer without signing in. Off unless the owner turns it on.</summary>
-    public bool AllowGuests { get; set; }
-    public bool GoogleEnabled { get; set; }
-    public string? GoogleClientId { get; set; }
-    /// <summary>Protected with the server's data-protection key, never stored as plain text.</summary>
-    public string? GoogleClientSecret { get; set; }
-    /// <summary>Anyone with a verified Google address on one of these domains may sign in as a viewer.</summary>
-    public List<string> AllowedDomains { get; set; } = [];
-}
-
-public sealed class AuthException(string message) : Exception(message);
-
-/// <summary>People who may sign in, and the sign-in options, in two small files in the server's data folder.</summary>
-public sealed class UserStore
-{
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    static readonly HashSet<string> PublicDomains = new(StringComparer.OrdinalIgnoreCase)
-        { "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "aol.com" };
-
-    readonly string _dir, _usersFile, _settingsFile;
+    readonly AuthFiles _files;
     readonly IDataProtector _secrets;
     readonly ILogger<UserStore> _log;
     readonly object _gate = new();
     readonly ConcurrentDictionary<string, (int Fails, DateTime Until)> _throttle = new();
-    List<User> _users;
-    AuthSettings _settings;
+    readonly Timer _poll;
+    List<User> _users = [];
+    AuthSettings _settings = new();
+    Dictionary<string, SeenEntry> _seen = [];
+    long _revision = -2;
 
     public event Action? SettingsChanged;
 
     public UserStore(IConfiguration config, IHostEnvironment env, IDataProtectionProvider dp, ILogger<UserStore> log)
     {
         _log = log;
-        _dir = Path.Combine(DataFolder.Resolve(config, env), "auth");
-        Directory.CreateDirectory(_dir);
-        _usersFile = Path.Combine(_dir, "users.json");
-        _settingsFile = Path.Combine(_dir, "settings.json");
-        _secrets = dp.CreateProtector("Radiance.Auth.GoogleClientSecret");
-        _users = Load<List<User>>(_usersFile) ?? [];
-        _settings = Load<AuthSettings>(_settingsFile) ?? new();
+        _files = new AuthFiles(DataFolder.Resolve(config, env));
+        _secrets = AuthFiles.Protector(dp);
+        lock (_gate) { try { _seen = _files.Load<Dictionary<string, SeenEntry>>(_files.Seen) ?? []; } catch (Exception e) { _log.LogWarning(e, "seen.json could not be read"); } }
+        Reload();
+        // A change made by the manager is picked up within a couple of seconds. (Polling the files' times is plainer and more reliable than a watcher.)
+        _poll = new Timer(_ => Reload(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
-    T? Load<T>(string file)
+    /// <summary>Reads the database again if its revision changed. A database that cannot be read is logged and the last good copy is kept.</summary>
+    public void Reload()
     {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<T>(File.ReadAllText(file), Json) : default; }
-        catch (Exception e) { _log.LogError(e, "Could not read {File}; starting without it", file); return default; }
+        AuthDb.Snapshot? snap;
+        try
+        {
+            var rev = AuthDb.CurrentRevision(_files);
+            if (rev == _revision) return;
+            snap = AuthDb.Read(_files);
+        }
+        catch (Exception e) { _log.LogError(e, "auth.db could not be read; keeping the people and options already loaded"); return; }
+
+        bool settingsChanged;
+        lock (_gate)
+        {
+            if (snap is null) { _revision = -1; _users = []; settingsChanged = _settings is not { AllowGuests: false, GoogleEnabled: false }; _settings = new(); }
+            else
+            {
+                settingsChanged = !SameSettings(_settings, snap.Settings);
+                _users = snap.Users; _settings = snap.Settings; _revision = snap.Revision;
+            }
+        }
+        if (settingsChanged) SettingsChanged?.Invoke();
     }
 
-    void Save<T>(string file, T value)
-    {
-        var tmp = file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
-        File.Move(tmp, file, overwrite: true);
-    }
+    static bool SameSettings(AuthSettings a, AuthSettings b) =>
+        a.AllowGuests == b.AllowGuests && a.GoogleEnabled == b.GoogleEnabled && a.GoogleClientId == b.GoogleClientId
+        && a.GoogleClientSecret == b.GoogleClientSecret && a.AllowedDomains.SequenceEqual(b.AllowedDomains);
 
     // ── Reading ──────────────────────────────────────────────────────────────
 
-    public IReadOnlyList<User> All() { lock (_gate) return _users.OrderBy(u => u.Username).ToList(); }
     public bool HasUsers() { lock (_gate) return _users.Any(u => !u.Disabled); }
-    public User? ById(string? id) { lock (_gate) return _users.FirstOrDefault(u => u.Id == id); }
-    public User? ByUsername(string? name) { lock (_gate) return _users.FirstOrDefault(u => string.Equals(u.Username, Norm(name), StringComparison.Ordinal)); }
+    public User? ByUsername(string? name) { lock (_gate) return _users.FirstOrDefault(u => string.Equals(u.Username, AuthRules.Norm(name), StringComparison.Ordinal)); }
     public User? ByEmail(string? email) { lock (_gate) return string.IsNullOrWhiteSpace(email) ? null : _users.FirstOrDefault(u => string.Equals(u.Email, email.Trim(), StringComparison.OrdinalIgnoreCase)); }
     public AuthSettings Settings { get { lock (_gate) return _settings; } }
-    public string? GoogleSecret() { lock (_gate) return Unprotect(_settings.GoogleClientSecret); }
     public bool GoogleReady() { lock (_gate) return _settings is { GoogleEnabled: true, GoogleClientId.Length: > 0, GoogleClientSecret.Length: > 0 }; }
 
-    string? Unprotect(string? s)
+    public string? GoogleSecret()
     {
-        if (string.IsNullOrEmpty(s)) return null;
-        try { return _secrets.Unprotect(s); } catch { return null; }
+        string? sealedSecret;
+        lock (_gate) sealedSecret = _settings.GoogleClientSecret;
+        if (string.IsNullOrEmpty(sealedSecret)) return null;
+        try { return _secrets.Unprotect(sealedSecret); } catch { return null; }
     }
+
+    /// <summary>
+    /// The person behind a session. A person from an allowed Google domain has no entry of their own: they are a viewer for as long
+    /// as the domain stays on the list and no entry for that address says otherwise.
+    /// </summary>
+    public User? ById(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        if (!id.StartsWith(MemberPrefix, StringComparison.Ordinal)) { lock (_gate) return _users.FirstOrDefault(u => u.Id == id); }
+        var email = id[MemberPrefix.Length..];
+        return ByEmail(email) is null ? Member(email, null) : null;
+    }
+
+    const string MemberPrefix = "g:";
+
+    /// <summary>A viewer for a Google address on an allowed domain, or null if its domain is not allowed.</summary>
+    public User? Member(string email, string? name)
+    {
+        email = email.Trim();
+        var domain = email[(email.LastIndexOf('@') + 1)..].ToLowerInvariant();
+        lock (_gate)
+        {
+            if (!GoogleReadyLocked() || !_settings.AllowedDomains.Contains(domain)) return null;
+            var shown = name is { Length: > 0 } n ? n : _seen.TryGetValue(MemberPrefix + email.ToLowerInvariant(), out var s) && s.Name is { Length: > 0 } sn ? sn : email;
+            return new User { Id = MemberPrefix + email.ToLowerInvariant(), Username = email.ToLowerInvariant(), DisplayName = shown, Email = email, Role = Roles.Viewer, AddedBy = "google", Stamp = "g" };
+        }
+    }
+
+    bool GoogleReadyLocked() => _settings is { GoogleEnabled: true, GoogleClientId.Length: > 0, GoogleClientSecret.Length: > 0 };
 
     // ── Signing in ───────────────────────────────────────────────────────────
 
     /// <summary>Checks a password. Five wrong tries in a row lock that name for a minute, whoever is trying.</summary>
     public (User? User, string? Problem) CheckPassword(string? username, string? password)
     {
-        var name = Norm(username);
+        var name = AuthRules.Norm(username);
         if (_throttle.TryGetValue(name, out var t) && t.Until > DateTime.UtcNow)
             return (null, "Too many wrong tries. Wait a minute and try again.");
 
@@ -129,161 +133,19 @@ public sealed class UserStore
         return (u, null);
     }
 
-    public void RecordLogin(User u) { lock (_gate) { u.LastLoginUtc = DateTime.UtcNow; Save(_usersFile, _users); } }
-
-    // ── Changing users ───────────────────────────────────────────────────────
-
-    public static string Norm(string? s) => (s ?? "").Trim().ToLowerInvariant();
-
-    public User Create(string? username, string? displayName, string? email, string? role, string? password, string addedBy)
+    /// <summary>Notes when someone signed in, in the server's own file. Failing to is never a reason to refuse them.</summary>
+    public void RecordLogin(User u)
     {
-        var name = Norm(username);
-        ValidateName(name);
-        if (!Roles.Valid(role)) throw new AuthException("Choose a role: owner or viewer.");
-        email = CleanEmail(email);
-        if (string.IsNullOrEmpty(password) && email is null) throw new AuthException("Give a password, a Google address, or both.");
-        if (!string.IsNullOrEmpty(password)) CheckPasswordRules(password);
-        lock (_gate)
+        try
         {
-            if (_users.Any(u => u.Username == name)) throw new AuthException("That username is already taken.");
-            if (email is not null && _users.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
-                throw new AuthException("That Google address already belongs to another user.");
-            var user = new User
+            lock (_gate)
             {
-                Username = name, DisplayName = (displayName ?? "").Trim() is { Length: > 0 } d ? d : name, Email = email, Role = role!,
-                PasswordHash = string.IsNullOrEmpty(password) ? null : Passwords.Hash(password), AddedBy = addedBy,
-            };
-            _users.Add(user);
-            Save(_usersFile, _users);
-            return user;
-        }
-    }
-
-    /// <summary>Change a user. Anything left null stays as it was; an empty email removes Google access.</summary>
-    public User Update(string id, string? displayName, string? email, string? role, string? newPassword, bool? disabled, string actingUserId)
-    {
-        lock (_gate)
-        {
-            var u = _users.FirstOrDefault(x => x.Id == id) ?? throw new AuthException("That user no longer exists.");
-            var stamp = false;
-            if (displayName is not null) u.DisplayName = displayName.Trim() is { Length: > 0 } d ? d : u.Username;
-            if (email is not null)
-            {
-                var e = CleanEmail(email);
-                if (e is not null && _users.Any(x => x.Id != id && string.Equals(x.Email, e, StringComparison.OrdinalIgnoreCase)))
-                    throw new AuthException("That Google address already belongs to another user.");
-                if (!string.Equals(u.Email, e, StringComparison.OrdinalIgnoreCase)) { u.Email = e; stamp = true; }
-                if (e is null && u.PasswordHash is null) throw new AuthException("This user would have no way to sign in. Give them a password first.");
+                _seen[u.Id] = new SeenEntry { Name = u.DisplayName, Email = u.Email, LastLoginUtc = DateTime.UtcNow, Member = u.AddedBy == "google" && u.Id.StartsWith(MemberPrefix, StringComparison.Ordinal) };
+                _files.Save(_files.Seen, _seen);
             }
-            if (role is not null && role != u.Role)
-            {
-                if (!Roles.Valid(role)) throw new AuthException("Choose a role: owner or viewer.");
-                if (id == actingUserId) throw new AuthException("You cannot change your own role.");
-                u.Role = role; stamp = true;
-            }
-            if (!string.IsNullOrEmpty(newPassword)) { CheckPasswordRules(newPassword); u.PasswordHash = Passwords.Hash(newPassword); stamp = true; }
-            if (disabled is { } dis && dis != u.Disabled)
-            {
-                if (id == actingUserId && dis) throw new AuthException("You cannot disable your own account.");
-                u.Disabled = dis; stamp = true;
-            }
-            if (stamp) u.Stamp = Guid.NewGuid().ToString("N");
-            Save(_usersFile, _users);
-            return u;
         }
+        catch (Exception e) { _log.LogWarning(e, "Could not note a sign-in"); }
     }
 
-    public void Delete(string id, string actingUserId)
-    {
-        lock (_gate)
-        {
-            if (id == actingUserId) throw new AuthException("You cannot delete your own account.");
-            if (_users.RemoveAll(u => u.Id == id) == 0) throw new AuthException("That user no longer exists.");
-            Save(_usersFile, _users);
-        }
-    }
-
-    /// <summary>Someone changing their own password. Needs the current one, and ends their other sessions.</summary>
-    public User ChangeOwnPassword(string id, string? current, string? next)
-    {
-        lock (_gate)
-        {
-            var u = _users.FirstOrDefault(x => x.Id == id) ?? throw new AuthException("That user no longer exists.");
-            if (u.PasswordHash is not null && !Passwords.Verify(current ?? "", u.PasswordHash)) throw new AuthException("The current password is not right.");
-            CheckPasswordRules(next);
-            u.PasswordHash = Passwords.Hash(next!);
-            u.Stamp = Guid.NewGuid().ToString("N");
-            Save(_usersFile, _users);
-            return u;
-        }
-    }
-
-    /// <summary>A Google sign-in from an allowed domain creates a viewer the first time, so the owner can see and remove them.</summary>
-    public User AddFromDomain(string email, string? name)
-    {
-        lock (_gate)
-        {
-            var u = new User { Username = Norm(email), DisplayName = string.IsNullOrWhiteSpace(name) ? email : name.Trim(), Email = email.Trim(), Role = Roles.Viewer, AddedBy = "google" };
-            if (_users.Any(x => x.Username == u.Username)) throw new AuthException("That address is already in use.");
-            _users.Add(u);
-            Save(_usersFile, _users);
-            return u;
-        }
-    }
-
-    // ── Sign-in options ──────────────────────────────────────────────────────
-
-    public AuthSettings UpdateSettings(bool? remoteAdmin, bool? googleEnabled, string? clientId, string? clientSecret, IEnumerable<string>? domains, bool? allowGuests = null)
-    {
-        lock (_gate)
-        {
-            if (remoteAdmin is { } ra) _settings.RemoteAdmin = ra;
-            if (allowGuests is { } ag) _settings.AllowGuests = ag;
-            if (clientId is not null) _settings.GoogleClientId = clientId.Trim() is { Length: > 0 } c ? c : null;
-            if (!string.IsNullOrEmpty(clientSecret)) _settings.GoogleClientSecret = _secrets.Protect(clientSecret.Trim());
-            if (domains is not null)
-            {
-                var clean = domains.Select(d => d.Trim().TrimStart('@').ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();
-                foreach (var d in clean)
-                {
-                    if (!d.Contains('.') || d.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-'))) throw new AuthException($"“{d}” is not a domain name.");
-                    if (PublicDomains.Contains(d)) throw new AuthException($"{d} is a public mail service: anyone could sign in. List individual addresses instead.");
-                }
-                _settings.AllowedDomains = clean;
-            }
-            if (googleEnabled is { } ge)
-            {
-                if (ge && (string.IsNullOrEmpty(_settings.GoogleClientId) || string.IsNullOrEmpty(_settings.GoogleClientSecret)))
-                    throw new AuthException("Add the client ID and secret from Google first.");
-                _settings.GoogleEnabled = ge;
-            }
-            Save(_settingsFile, _settings);
-        }
-        SettingsChanged?.Invoke();
-        return _settings;
-    }
-
-    // ── Rules ────────────────────────────────────────────────────────────────
-
-    static void ValidateName(string name)
-    {
-        if (name.Length is < 3 or > 80) throw new AuthException("A username needs 3 to 80 characters.");
-        if (name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '@' or '+')))
-            throw new AuthException("A username can use letters, numbers and . _ - @ +");
-    }
-
-    static void CheckPasswordRules(string? p)
-    {
-        if (p is null || p.Length < Passwords.MinLength) throw new AuthException($"A password needs at least {Passwords.MinLength} characters.");
-        if (p.Length > Passwords.MaxLength) throw new AuthException("That password is too long.");
-    }
-
-    static string? CleanEmail(string? e)
-    {
-        e = e?.Trim();
-        if (string.IsNullOrEmpty(e)) return null;
-        var at = e.IndexOf('@');
-        if (at < 1 || at != e.LastIndexOf('@') || !e[(at + 1)..].Contains('.') || e.Any(char.IsWhiteSpace)) throw new AuthException($"“{e}” is not an email address.");
-        return e;
-    }
+    public void Dispose() => _poll.Dispose();
 }
