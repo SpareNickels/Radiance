@@ -103,18 +103,15 @@ Authentication is built (below); what remains is HTTPS and `Secure` cookies for 
 - Admin and the control endpoint accept connections from this computer only, unless remote admin is explicitly allowed.
 - Security headers, secure cookies, HTTPS required for anything not on the home network.
 
-## Remote access wizard
+## Remote access
 
-In Admin, a "Reach Radiance from elsewhere" section. It never asks the user to edit a config file.
+**Decided (December 2026): guides, not built in.** Radiance does not bundle or run a tunnel. A bundled `cloudflared` would add size, a security-sensitive
+program to keep patched, and Windows warnings; Cloudflare's quick tunnels have no lasting address (so no Google sign-in) and do not work with a
+`config.yaml`. Instead [guides/remote-access.md](../guides/remote-access.md) compares **Tailscale** (private, needs its app on each device) with **Cloudflare Tunnel**
+(public link, needs a domain) and walks through both. Port forwarding with dynamic DNS is not recommended.
 
-| Option | Best for | How it works | Needs |
-|---|---|---|---|
-| **Tailscale** (default) | Using your own devices | Install Tailscale on the server and on your devices. Radiance can use Tailscale's HTTPS. No router changes, works behind CGNAT. | A free Tailscale account |
-| **Cloudflare Tunnel** | Sharing a link | Outbound tunnel gives a public HTTPS name. Radiance guides the setup. | Cloudflare account, ideally a domain |
-| **Port forward + DDNS** | Confident users | Router forwards a port, a DDNS name tracks the IP, Caddy or built-in ACME provides a certificate. | Router access, a DDNS account |
-
-For every option the wizard has a **"can I reach it?" test**, shows the result in plain language, and has a
-"turn this off" button. UPnP automatic forwarding is possible but optional and warned about.
+Possible later: a read-only page in the server window showing the port and the guide's steps, a reachability self-test, and a "who can connect"
+switch for a home network.
 
 HTTPS is required for remote use, because the service worker and the wss relay need it.
 
@@ -231,7 +228,7 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 
 ### Phase 1: make it safe
 - [x] Authentication (users with passwords, Google sign-in with an email allow list), owner and viewer roles, rate limiting; the hub, audio socket, relay and APIs all need a session. See `docs/architecture.md`, "Who may use it".
-- [ ] `Secure` cookies and HTTPS for anything beyond the home network (waits for the remote access wizard).
+- [x] `Secure` cookies when the forwarded scheme is https; https itself comes from the user's tunnel (see the remote access guide).
 - [ ] Bind to localhost by default, with a "home network" switch.
 - [ ] The tray's "who can connect" switch (the server only listens on this computer today) and the firewall rule.
 - [x] `Radiance.Server users` command for Linux and Docker (add, reset a password, roles, guests, Google); on Windows the tray's server window does it.
@@ -255,9 +252,8 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 - [ ] Code signing in CI.
 
 ### Phase 4: reach it from elsewhere
-- [ ] Remote access wizard, Tailscale first, then Cloudflare Tunnel.
+- [x] Remote access guide: Tailscale and Cloudflare Tunnel, with trade-offs (no built-in tunnel).
 - [ ] Reachability self-test.
-- [ ] Port forward and DDNS guide.
 
 ### Phase 5: release
 - [ ] CI release pipeline, checksums, GitHub release notes.

@@ -10,7 +10,7 @@ On top of either, Radiance gives you a rack of modules you arrange yourself: wat
 a "what is on the air" guide from the shortwave schedules, propagation views, and decoders for FT8, FT4, CW, RTTY,
 PSK31, SSTV and weather fax that run in your browser, plus signal analysis that suggests what a signal is.
 
-> Early software. People away from the computer must sign in (username and password, or Google), but there is no HTTPS yet, so use it on your own machine, a home network or a private tunnel (such as Tailscale), not the open internet.
+> Early software. People away from the computer must sign in (username and password, or Google), but Radiance has no https of its own. To reach it from other devices use a [Tailscale or Cloudflare tunnel](docs/guides/remote-access.md), and do not open its port to the internet yourself.
 
 ## Get it
 
@@ -58,6 +58,7 @@ signals. Details, with diagrams of every flow, are in [docs/architecture.md](doc
 - [Getting started](docs/getting-started.md): install, run from source, build, test.
 - [Architecture](docs/architecture.md): what runs where, and the flows, with diagrams.
 - [UI design decisions](docs/design.md): modules, radios and capabilities, layout, settings, adding a radio.
+- [Reach it from another device](docs/guides/remote-access.md): Tailscale or Cloudflare Tunnel, with the trade-offs.
 - [Sign in with Google](docs/guides/google-sign-in.md): set up Google sign-in for the people you let in.
 - [Release plan](docs/planning/release.md): installer, updates, signing, the road to a public release.
 - [Developer notes](docs/dev/): [local update feed](docs/dev/local-feed.md), [changelog format](docs/dev/changelog-format.md).

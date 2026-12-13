@@ -128,7 +128,8 @@ flowchart LR
     Tray --> Win --> Server
     Tray --> Admin
     CLI ==>|"writes"| Auth
-    Cloud["Other devices<br/>(sign in)"] --> Server
+    Tunnel["Your own tunnel<br/>(Tailscale or cloudflared, not part of Radiance)"] --> Server
+    Cloud["Other devices<br/>(sign in, https)"] --> Tunnel
     Browser --> Server
     Feed["Update source<br/>GitHub releases, or a folder<br/>(RADIANCE_UPDATE_SOURCE)"]
     Tray -->|"check, download"| Feed
@@ -137,6 +138,9 @@ flowchart LR
 - **Install and update** use [Velopack](https://velopack.io): a per-user install, no administrator rights, small delta
   updates. `build/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
 - **Your data** lives in `%AppData%\Roaming\Radiance` (people and sign-in options in `server\auth`) and survives updates and reinstalling. Uninstall keeps it unless you ask.
+- **Remote access** is not built in. Another device reaches Radiance through a tunnel the user runs beside it (Tailscale or Cloudflare Tunnel; see
+  [guides/remote-access.md](guides/remote-access.md)). Radiance does not bundle or start one. A tunnel connects from this computer, so its requests carry
+  proxy headers and must sign in, and the session cookie is `Secure` when the forwarded scheme is https.
 - **Two programs, three ways in.** The tray and the server are separate processes. The one that may change who can sign in is the manager, which runs inside the tray (the server window) or as `Radiance.Server users …` in a terminal. The server only reads.
 - **`*.localhost`** addresses count as a secure context in the browsers, so `http://radiance.localhost:PORT` works without https.
 
