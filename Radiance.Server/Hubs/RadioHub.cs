@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.SignalR;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+using Radiance.Server.Auth;
 using Radiance.Server.Services;
 using Radiance.Shared;
 using System.Runtime.CompilerServices;
@@ -19,6 +21,7 @@ namespace Radiance.Server.Hubs;
 /// All decisions (whether a retune is needed, whether a demod ID is valid, etc.)
 /// are made in RadioService. The hub only translates and routes.
 /// </summary>
+[Authorize]
 public class RadioHub : Hub<IRadioClient>
 {
     private readonly RadioService _radio;
@@ -78,6 +81,7 @@ public class RadioHub : Hub<IRadioClient>
     /// Selects and initializes a device, then broadcasts the new state.
     /// On failure the state is still broadcast so clients reflect the (unchanged) reality.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task Connect(ConnectCmd cmd)
     {
         try
@@ -95,6 +99,7 @@ public class RadioHub : Hub<IRadioClient>
     /// <summary>
     /// Stops streaming and releases the device, then broadcasts the new state.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task Disconnect()
     {
         _radio.Disconnect();
@@ -110,6 +115,7 @@ public class RadioHub : Hub<IRadioClient>
     /// Only call this when you genuinely need to move outside the current span;
     /// repositioning a demodulator within the span uses UpdateDemod instead.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task SetHwCenter(SetHwCenterCmd cmd)
     {
         try
@@ -128,6 +134,7 @@ public class RadioHub : Hub<IRadioClient>
     /// Changes the hardware sample rate, which also changes the span width.
     /// Active demodulators outside the new span are removed.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task SetSampleRate(SetSampleRateCmd cmd)
     {
         try
@@ -146,6 +153,7 @@ public class RadioHub : Hub<IRadioClient>
     /// Adjusts hardware gain. When AGC is disabled, Db is passed to the service
     /// which converts it to the appropriate LNA state for the connected hardware.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task SetGain(SetGainCmd cmd)
     {
         try
@@ -161,6 +169,7 @@ public class RadioHub : Hub<IRadioClient>
     }
 
     /// <summary>Selects the physical antenna port on the hardware.</summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task SetAntenna(SetAntennaCmd cmd)
     {
         try
@@ -241,6 +250,7 @@ public class RadioHub : Hub<IRadioClient>
     /// Useful for administrative cleanup when demods have been left lingering
     /// by disconnected clients, or to reset to a clean state before reconnecting.
     /// </summary>
+    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
     public async Task DestroyAllDemods()
     {
         try

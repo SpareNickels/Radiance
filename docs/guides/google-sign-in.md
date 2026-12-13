@@ -1,0 +1,43 @@
+# Sign in with Google
+
+Radiance can let people sign in with a Google account instead of a password. You set it up once, in
+the Radiance tray icon, under **Settings → Sign-in** on Windows (on other systems, **Settings → Users → Set up Google…** in the web page, which has the same steps with a copy button). Passwords keep working, and
+you can turn Google off again at any time.
+
+## Before you start
+
+- **Google only accepts https addresses** (and `localhost`). A plain home-network address such as `http://192.168.1.20:4747`
+  cannot be used. Reach Radiance through Tailscale (`tailscale serve`) or a Cloudflare Tunnel and use that https name.
+- You do this **at the computer running Radiance**, unless an owner allowed managing from other devices.
+- It is free and takes about five minutes. Nothing about your people is sent to us: they sign in with Google straight
+  to your own Radiance, using a client you own.
+
+## Steps
+
+1. **Pick the address people will use**, for example `https://radiance.my-tailnet.ts.net`. Your redirect address is that
+   with `/signin-google` on the end.
+2. Open [Google Cloud, Auth platform](https://console.cloud.google.com/auth/overview) and create a project (any name).
+   - **Branding:** name it "Radiance" and give your email.
+   - **Audience:** choose **External**, or **Internal** if everyone is in your Google Workspace. Press **Publish app**. Sign-in
+     only asks for email and name, so Google needs no review.
+3. In **Clients**, create a client of type **Web application**. Under **Authorized redirect URIs** add your redirect address.
+4. Copy the **Client ID** and **Client secret** into Radiance, tick **Show "Sign in with Google"**, and Save.
+
+## Who may sign in
+
+- **Named people.** On the **People** tab, add someone with their Google address (a password is optional). They sign in with
+  Google and get the role you chose.
+- **A whole domain.** In the Google settings, list a domain you control (a club or company). Anyone with a verified
+  address there joins as a **viewer** the first time and shows up in People, where you can change or remove them.
+  Public services such as gmail.com are refused, since anyone could sign in.
+- **Everyone else** is turned back with a message. A Google account that is not on the list gets nothing.
+
+## Turning it off
+
+Untick **Show "Sign in with Google"**. The button goes away at once, the client details are kept in case you turn it
+back on, and Google-only people simply cannot sign in until you do (give them a password to keep them in).
+
+## Where it is kept
+
+The client ID and the sealed client secret are in `<data>\server\auth\settings.json`; the secret is encrypted with a key
+kept beside it, so copying that file to another computer does not carry the secret over.

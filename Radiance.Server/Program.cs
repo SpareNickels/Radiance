@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.StaticFiles;
+using Radiance.Server.Auth;
 using Radiance.Server;
 using Radiance.Server.Hubs;
 using Radiance.Server.Native;
@@ -17,6 +18,7 @@ try { SdrPlayLoader.Load(builder.Configuration["SdrPlay:ApiPath"]); }
 catch (Exception e) { Console.WriteLine($"SDRplay API unavailable ({e.Message}); local-hardware features disabled."); }
 
 // ── Services ──────────────────────────────────────────────────────────────────
+builder.AddRadianceAuth();
 builder.Services.AddSignalR(o =>
 {
     o.MaximumReceiveMessageSize = 1024 * 1024;
@@ -61,6 +63,7 @@ if (isDev)
 var app = builder.Build();
 
 // ── Middleware ────────────────────────────────────────────────────────────────
+app.UseRadianceEdge();
 app.UseWebSockets();
 
 // The refreshed catalog files win over the copies baked into the UI build (those stay as the fallback).
@@ -87,6 +90,13 @@ if (!isDev)
     app.UseDefaultFiles();
     app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
 }
+
+// ── Who may do what: sign-in comes after the page itself and the public catalogs, before any API or socket. ──
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseLocalOwner();
+app.UseAuthorization();
+app.MapRadianceAuth();
 
 // ── Is a newer Radiance waiting? The tray app finds out and leaves a note in the data folder; the page shows a badge. ──
 app.MapGet("/api/update", (CatalogService catalog) =>
@@ -199,13 +209,13 @@ app.MapGet("/health", () => Results.Ok(new
     status = "ok",
     time = DateTime.UtcNow,
     version = AppVersion.Current
-}));
+})).AllowAnonymous();
 
 // ── Frontend ──────────────────────────────────────────────────────────────────
 // Dev: everything not matched above is proxied to Vite (HMR websocket included).
 // Prod: serve the built UI from wwwroot with SPA fallback.
-if (isDev) app.MapReverseProxy();
-else app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
+if (isDev) app.MapReverseProxy().AllowAnonymous();
+else app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = SetCacheHeaders }).AllowAnonymous();
 
 // Eagerly resolve RadioService so the singleton is constructed at startup
 // rather than on the first request. This surfaces any native library load

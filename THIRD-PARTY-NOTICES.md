@@ -49,6 +49,7 @@ Each of these requires its copyright notice to be kept; the licenses are in the 
 | Package | License | Used for |
 |---|---|---|
 | YARP (Yarp.ReverseProxy) | MIT | reverse proxy for receiver streams |
+| Microsoft.AspNetCore.Authentication.Google | MIT | Google sign-in (server) |
 | Velopack | MIT | installer and updates |
 | Microsoft.Web.WebView2 | BSD-3-Clause (text in `licenses/WebView2-license.txt`) | the tray app's window |
 | System.IO.Hashing | MIT | hashing (server) |

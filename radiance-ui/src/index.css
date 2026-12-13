@@ -1098,3 +1098,28 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 }
 .update-badge:hover { border-color: var(--accent); }
 @media (max-width: 480px) { .update-badge__text { display: none; } .update-badge { padding: 2px 7px; } }
+
+/* ── Sign in and people ───────────────────────────────────────────────────── */
+.login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg-base); font-family: var(--font-mono); color: var(--text-primary); }
+.login-card { width: min(340px, 100%); padding: 22px 20px; background: var(--bg-module); border: 1px solid var(--border-bright); }
+.login-brand { letter-spacing: 6px; text-align: center; margin-bottom: 16px; font-size: 15px; }
+.login-text { color: var(--text-secondary); line-height: 1.5; margin: 0; }
+.login-field, .usr-field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; color: var(--text-secondary); letter-spacing: 1px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.st-input { font: inherit; letter-spacing: 0; text-transform: none; color: var(--text-primary); background: var(--bg-deep); border: 1px solid var(--border-bright); border-radius: 2px; padding: 7px 8px; min-width: 0; width: 100%; box-sizing: border-box; }
+.st-input:focus { outline: 1px solid var(--accent); }
+.login-card input { font: inherit; letter-spacing: 0; text-transform: none; color: var(--text-primary); background: var(--bg-deep); border: 1px solid var(--border-bright); border-radius: 2px; padding: 9px 8px; }
+.login-card input:focus { outline: 1px solid var(--accent); }
+.login-go { display: block; width: 100%; box-sizing: border-box; text-align: center; margin-top: 12px; padding: 9px 8px; text-decoration: none; }
+.login-error { margin: 8px 0; color: #ff9a8a; line-height: 1.4; }
+.login-or { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; color: var(--text-dim); }
+.login-or::before, .login-or::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.usr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.usr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.usr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usr-meta { color: var(--text-dim); }
+.usr-edit { flex: 0 0 100%; margin: 4px 0; }
+.gsu-steps { margin: 8px 0; padding-left: 18px; color: var(--text-secondary); line-height: 1.5; }
+.gsu-steps li { margin: 8px 0; }
+.gsu-steps a { color: var(--accent); }
+.gsu-copy { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.gsu-copy code, .gsu-steps code { word-break: break-all; color: var(--text-primary); }

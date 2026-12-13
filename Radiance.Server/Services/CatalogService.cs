@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -20,7 +20,7 @@ sealed class CatalogService(IConfiguration config, IWebHostEnvironment env, ILog
         { Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>Folder that holds catalog/kiwisdr.json and catalog/health.json (also read by the relay's allowlist).</summary>
-    public string DataDir => config["Catalog:DataDir"] is { Length: > 0 } d ? d : Path.Combine(env.ContentRootPath, "catalog-data");
+    public string DataDir => DataFolder.Resolve(config, env);
     string CatDir => Path.Combine(DataDir, "catalog");
     string ListFile => Path.Combine(CatDir, "kiwisdr.json");
     string HealthFile => Path.Combine(CatDir, "health.json");

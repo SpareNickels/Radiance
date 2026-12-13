@@ -36,7 +36,7 @@ sealed class SettingsForm : Form
     readonly MarkdownBox notes = new() { Left = 16, Top = 128, Width = 480, Height = 150, Visible = false };
 
     public SettingsForm(AppSettings s, Updater updater, UpdateInfo? pending, Action<UpdateInfo?> onFound, Action beforeRestart,
-                        Action uninstall, int startTab = 0, bool checkNow = false)
+                        Action uninstall, PeopleClient? people, int startTab = 0, bool checkNow = false)
     {
         this.s = s; this.onFound = onFound; this.beforeRestart = beforeRestart;
         Font = Ui.Font; Text = "Radiance settings"; ClientSize = new Size(540, 470); StartPosition = FormStartPosition.CenterScreen;
@@ -46,6 +46,7 @@ sealed class SettingsForm : Form
         var tabs = new TabControl { Left = 10, Top = 10, Width = 520, Height = 408 };
         var general = new TabPage("General"); var updates = new TabPage("Updates"); var data = new TabPage("Data");
         tabs.TabPages.AddRange([general, updates, data]);
+        tabs.TabPages.AddRange(PeopleTabs.Build(people));
 
         // General
         port = new NumericUpDown { Left = 136, Top = 18, Width = 80, Minimum = 1024, Maximum = 65000, Value = Math.Clamp(s.Port, 1024, 65000) };
@@ -90,7 +91,7 @@ sealed class SettingsForm : Form
         var cancel = new Button { Text = "Close", Left = 450, Top = 430, Width = 80, DialogResult = DialogResult.Cancel };
         Controls.AddRange([tabs, ok, cancel]);
         AcceptButton = ok; CancelButton = cancel;
-        tabs.SelectedIndex = Math.Clamp(startTab, 0, 2);
+        tabs.SelectedIndex = Math.Clamp(startTab, 0, tabs.TabCount - 1);
 
         FormClosing += (_, _) =>
         {

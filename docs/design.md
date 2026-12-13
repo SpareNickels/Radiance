@@ -122,7 +122,7 @@ One persisted snapshot, `radiance.settings.v1`, with two scopes:
 
 - **global** (`GlobalSettings`): app-wide appearance and behavior (text scale, minimum text size, brightness, title
   plate look, "show what's new after updates", and so on). Applied live as CSS variables (`--ts`, `--fs-floor`, `--text-*`).
-  The Settings panel has four tabs: Appearance, Behavior, Data (backup) and About (the changelog).
+  The Settings panel has Appearance, Behavior, Data (backup) and About (the changelog), plus two that depend on who is signed in: Account (someone signed in from another device: password, sign out) and Users (an owner, when no Windows tray is managing people: people, roles, Google sign-in).
 - **modules**: free-form per-module values keyed by module id (`size.<viewport>`, options, UI memory).
 
 Rules:

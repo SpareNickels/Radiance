@@ -55,6 +55,7 @@ signals. Details, with diagrams of every flow, are in [docs/architecture.md](doc
 - [Getting started](docs/getting-started.md): install, run from source, build, test.
 - [Architecture](docs/architecture.md): what runs where, and the flows, with diagrams.
 - [UI design decisions](docs/design.md): modules, radios and capabilities, layout, settings, adding a radio.
+- [Sign in with Google](docs/guides/google-sign-in.md): set up Google sign-in for the people you let in.
 - [Release plan](docs/planning/release.md): installer, updates, signing, the road to a public release.
 - [Developer notes](docs/dev/): [local update feed](docs/dev/local-feed.md), [changelog format](docs/dev/changelog-format.md).
 - [Signal analysis corpus](docs/analysis-corpus.md) and [research notes](docs/notes/).

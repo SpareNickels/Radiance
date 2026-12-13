@@ -20,6 +20,8 @@ sealed class ServerHost : IDisposable
     public ServerState State { get; private set; } = ServerState.Stopped;
     public int Port { get; private set; }
     public string? Problem { get; private set; }
+    /// <summary>Known only to us and the server we start: lets this tray, and nothing else, manage people and sign-in.</summary>
+    public string ControlKey { get; private set; } = "";
     public event Action? Changed;
 
     void Set(ServerState s, string? problem = null) { State = s; Problem = problem; Changed?.Invoke(); }
@@ -56,6 +58,8 @@ sealed class ServerHost : IDisposable
         };
         psi.ArgumentList.Add("--urls"); psi.ArgumentList.Add($"http://127.0.0.1:{port}");
         psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        ControlKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        psi.Environment["Control__Key"] = ControlKey;
         psi.Environment["Catalog__DataDir"] = Path.Combine(AppPaths.Data, "server");
 
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };

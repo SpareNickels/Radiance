@@ -2,6 +2,9 @@ import { useSettings, GLOBAL_DEFAULTS, PLATES, BAR_COLORS, type PlateStyle, type
 import { useState } from 'react'
 import BackupPanel from './BackupPanel'
 import ResetPanel from './ResetPanel'
+import UsersPanel from './UsersPanel'
+import AccountPanel from './AccountPanel'
+import { useAuth } from '../../lib/auth'
 import AboutPanel from './AboutPanel'
 import { APP_VERSION } from '../../lib/appInfo'
 import { useWhatsNewEnabled, setWhatsNewEnabled } from '../../lib/whatsNew'
@@ -23,8 +26,8 @@ const BRIGHT_PRESETS: [string, number][] = [['Standard', 0], ['Bright', 0.35], [
 const nearest = (opts: [string, number][], v: number) => opts.find(([, x]) => Math.abs(x - v) < 0.02)?.[1] ?? null
 const asOpts = (opts: [string, number][]) => opts.map(([l, v]) => [v, l] as [number, string])
 
-type Tab = 'appearance' | 'behavior' | 'data' | 'about'
-const TABS: [Tab, string][] = [['appearance', 'Appearance'], ['behavior', 'Behavior'], ['data', 'Data'], ['about', 'About']]
+type Tab = 'appearance' | 'behavior' | 'data' | 'account' | 'users' | 'about'
+const TABS: [Tab, string][] = [['appearance', 'Appearance'], ['behavior', 'Behavior'], ['data', 'Data'], ['account', 'Account'], ['users', 'Users'], ['about', 'About']]
 
 /** A small module that follows the settings above it: title plate and bar, readout look, and the three text colors. */
 function Preview() {
@@ -52,7 +55,11 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const setGlobal = useSettings(s => s.setGlobal)
   const showNew = useWhatsNewEnabled()
   const [about, setAbout] = useState<'about' | 'new' | null>(null)
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('radiance.settingsTab.v1') as Tab | null) ?? 'appearance')
+  const me = useAuth(s => s.me)
+  // Account is for someone signed in from another device; Users for an owner who may manage people.
+  const tabs = TABS.filter(([id]) => id === 'account' ? !!me && !me.local && me.signedIn : id === 'users' ? !!me?.canManage : true)
+  const [stored, setTab] = useState<Tab>(() => (localStorage.getItem('radiance.settingsTab.v1') as Tab | null) ?? 'appearance')
+  const tab: Tab = tabs.some(([id]) => id === stored) ? stored : 'appearance'
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem('radiance.settingsTab.v1', t) } catch { /* ignore */ } }
 
   return (
@@ -63,7 +70,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
           <button className="rack-tool-btn" onClick={onClose}>Close</button>
         </div>
         <div className="st-tabs" role="tablist">
-          {TABS.map(([id, label]) => (
+          {tabs.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`st-tab ${tab === id ? 'active' : ''}`} onClick={() => pick(id)}>{label}</button>
           ))}
         </div>
@@ -130,6 +137,9 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
             <div className="st-note">Everything is saved in this browser. A backup file lets you move it to another device or keep a copy.</div>
           </>
         )}
+
+        {tab === 'account' && <AccountPanel />}
+        {tab === 'users' && <UsersPanel />}
 
         {tab === 'about' && (
           <>

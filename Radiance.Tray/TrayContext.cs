@@ -154,7 +154,8 @@ sealed class TrayContext : ApplicationContext
     void ShowSettings(int tab = 0, bool checkNow = false)
     {
         int port = settings.Port; bool alias = settings.UseAlias;
-        using var f = new SettingsForm(settings, updater, pending, Found, () => { window?.Close(); server.Stop(); icon.Visible = false; }, Uninstall, tab, checkNow);
+        using var people = server.State == ServerState.Running ? new PeopleClient(server.Port, server.ControlKey) : null;
+        using var f = new SettingsForm(settings, updater, pending, Found, () => { window?.Close(); server.Stop(); icon.Visible = false; }, Uninstall, people, tab, checkNow);
         if (f.ShowDialog() != DialogResult.OK) return;
         settings.Save(); ApplyAutostart();
         if (settings.Port != port) _ = StartServerAsync(true);

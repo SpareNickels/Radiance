@@ -151,7 +151,48 @@ sequenceDiagram
 ```
 
 Installing restarts the server and drops every connection, so the page only points at the tray icon. A web
-"install" button waits until the server has sign-in.
+"install" button is still left out: a signed-in session is not allowed to restart the server.
+
+## Who may use it
+
+Every request goes through one decision. Someone at the computer running Radiance is the owner without signing in;
+anyone else must sign in, and an owner decides what each person can do.
+
+```mermaid
+flowchart TD
+    Req["Request"] --> Local{"From this computer?<br/>loopback address, local name,<br/>no proxy headers"}
+    Local -->|yes| Owner["Owner, no sign-in"]
+    Local -->|no| Cookie{"Valid session cookie?"}
+    Cookie -->|yes| Role{"Role"}
+    Cookie -->|no| Login["Sign in: username and password,<br/>or Google"]
+    Login -->|ok| Cookie
+    Role -->|owner| Tune["Tune the radio, manage people"]
+    Role -->|viewer| Listen["Listen and watch"]
+```
+
+- **A tunnel is not "this computer".** Tailscale serve and Cloudflare Tunnel connect from 127.0.0.1, so a loopback
+  address alone proves nothing. `LocalRequest` also requires a local host name and no proxy headers, so a request that
+  came through a tunnel must sign in, and a rebinding page naming a foreign host is refused.
+- **Users** live in `<data>/server/auth/users.json`: salted PBKDF2 hashes, a role, an optional Google address. A
+  per-user stamp changes with the password, role or access, which ends that person's open sessions. Five wrong tries
+  lock a name for a minute, and the login route is rate limited per address.
+- **Sessions** are an `HttpOnly`, `SameSite=Lax` cookie sealed with keys kept in `<data>/server/auth/keys`. Writes and
+  socket upgrades from another site's origin are refused.
+- **What is protected.** The default is "signed in". Only the page itself, `/health`, the `/api/auth/*` sign-in routes
+  and the public catalog files are open. The hub, the audio socket, the relay and every other `/api` route need a session.
+- **Viewer or owner.** Retuning is shared hardware: connecting, tuning, gain, antenna and sample rate need an owner.
+  Viewers can create and move their own demodulators, but nothing yet stops one viewer from closing another's.
+- **Managing people** is for owners, and only at this computer. On Windows only the tray can do it: it starts the server
+  with a random key (`Control:Key`) that only it knows, and the People and Sign-in tabs of its settings window call the
+  server's user routes with that key. While a key is set, the web page's Users tab is hidden and the routes refuse
+  everyone else. Without a key (Linux, Docker, development) the web Settings has the Users tab, for an owner at this
+  computer or, if they turn on "manage from anywhere", from anywhere.
+- **Guests** are off by default. When the owner turns them on, a request that is not local and has no session becomes a
+  viewer called Guest, with no sign-in; it can listen and watch but not tune, and cannot manage anything or change a
+  password. A guest can still choose "Sign in…" in Settings. Meant for a private address (home network, Tailscale).
+- **Google** is the standard OpenID Connect code flow, with the owner's own Google client (see
+  [guides/google-sign-in.md](guides/google-sign-in.md)). A Google sign-in succeeds only when Google says the address is
+  verified and it is on the list, or on a listed domain (those join as viewers).
 
 ## Releases and checks
 
@@ -242,6 +283,7 @@ A new backend would be modeled on `OwrxSession.ts`: connect, decode the stream, 
 | Relay | `Radiance.Server/KiwiRelay.cs` |
 | Local radio | `Radiance.Server/Hubs/RadioHub.cs`, `Dsp/` (`Fft.cs` is the in-house FFT), `Native/` |
 | Desktop app | `Radiance.Tray/` (`TrayContext`, `ServerHost`, `Updater`, `AppWindow`, `Dialogs`) |
+| Sign-in, users, roles | `Radiance.Server/Auth/` (`UserStore`, `AuthSetup`, `AuthEndpoints`, `LocalRequest`), `radiance-ui/src/lib/auth.ts`, `components/rack/LoginScreen.tsx`, `UsersPanel.tsx`, `GoogleSetup.tsx` |
 | Update note, version | `Radiance.Server/Services/AppVersion.cs`, `/api/update` in `Program.cs`, `radiance-ui/src/lib/appUpdate.ts` |
 | Installer, checks | `build/pack.ps1`, `build/check.ps1`, `.github/workflows/build.yml` |
 | Tests | `radiance-ui/scripts/modetests/`, `tools/ft8wasm/test.mjs`, `tests/Radiance.Tests/` |

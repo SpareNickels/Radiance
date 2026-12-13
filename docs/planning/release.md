@@ -52,11 +52,13 @@ silently bundled.
 ## Managing the server: tray settings plus web Admin
 
 **Tray app (built).** The tray menu shows the state and address, and opens Radiance, restarts the server, shows the log,
-and quits. Its **Radiance settings** window has three tabs:
+and quits. Its **Radiance settings** window has five tabs:
 - **General:** port, how Radiance opens (own window, Edge or Chrome app window, browser tab), the `radiance.localhost`
   address style, start with Windows.
 - **Updates:** the version, check now, release notes, update and restart, automatic checks, pre-releases.
 - **Data:** where settings and data live, open the folder or the server log, uninstall (with a choice to keep or delete data).
+- **People:** add, edit, disable and remove the people who sign in from other devices, set passwords and roles.
+- **Sign-in:** guest access (anyone who can reach Radiance may listen and watch), Google sign-in (client ID and secret, allowed domains), and whether owners may manage people from the web page.
 
 **Web Admin page (later, owner only, needs authentication first).** Passwords and viewer access, the remote access
 wizard, radio devices, and logs, for use from a phone or another PC.
@@ -218,9 +220,11 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 - [x] Decide installer tool after a short spike (Velopack).
 
 ### Phase 1: make it safe
-- [ ] Authentication, roles, rate limiting, secure cookies.
+- [x] Authentication (users with passwords, Google sign-in with an email allow list), owner and viewer roles, rate limiting; the hub, audio socket, relay and APIs all need a session. See `docs/architecture.md`, "Who may use it".
+- [ ] `Secure` cookies and HTTPS for anything beyond the home network (waits for the remote access wizard).
 - [ ] Bind to localhost by default, with a "home network" switch.
-- [ ] Local control endpoint on `127.0.0.1` and the `--reset-password` command.
+- [ ] The tray's "who can connect" switch (the server only listens on this computer today) and the firewall rule.
+- [ ] A `--reset-password` command for Linux and Docker (on Windows an owner at the computer edits users in the web Settings).
 
 ### Phase 2: make local radios real
 - [ ] `IIqSource` refactor, SDRplay moved behind it.
