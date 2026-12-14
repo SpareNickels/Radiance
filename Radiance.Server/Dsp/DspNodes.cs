@@ -1,4 +1,4 @@
-﻿using Radiance.Server.Native;
+using Radiance.Server.Native;
 using Radiance.Shared;
 using System.Diagnostics;
 using System.Numerics;
@@ -38,7 +38,7 @@ public interface IDspNode : IDisposable, IMetricsProvider
 {
     string Id { get; }
 
-    /// <summary>Process one IQ block. Called on the SDRplay callback thread.</summary>
+    /// <summary>Process one IQ block. Called on the radio's own thread.</summary>
     void Process(IqBlock block);
 
     /// <summary>When false the node skips ProcessCore entirely.</summary>
@@ -130,7 +130,7 @@ public abstract class DspNodeBase : IDspNode
 
 /// <summary>
 /// Entry point of the DSP graph.
-/// Receives raw int16 IQ samples from the SDRplay native callback, converts
+/// Receives I/Q blocks pushed by whichever radio is connected, and passes
 /// them to interleaved float32, stamps each block with the current hardware
 /// center and sample rate, and fires them downstream on the callback thread.
 ///
@@ -159,15 +159,10 @@ public sealed class IqSourceNode : IMetricsProvider, IDisposable
     public double SampleRateHz { get; set; }
 
     /// <summary>
-    /// Fires for each converted IqBlock on the SDRplay native callback thread.
+    /// Fires for each converted IqBlock on the radio's own thread.
     /// Subscribers must complete quickly and must not block.
     /// </summary>
     public event Action<IqBlock>? Output;
-
-    // Held as fields so the GC never collects them while the native API
-    // holds unmanaged function pointers to them.
-    private readonly StreamCallback _streamCb;
-    private readonly EventCallback _eventCb;
 
     // ── Metrics ───────────────────────────────────────────────────────────────
 
@@ -192,22 +187,17 @@ public sealed class IqSourceNode : IMetricsProvider, IDisposable
     {
         HwCenterHz = hwCenterHz;
         SampleRateHz = sampleRateHz;
-        _streamCb = OnStreamData;
-        _eventCb = OnEvent;
     }
 
-    internal StreamCallback StreamCallback => _streamCb;
-    internal EventCallback EventCallback => _eventCb;
+    // ── Samples from the radio ────────────────────────────────────────────────
 
-    // ── SDRplay callback ──────────────────────────────────────────────────────
-
-    private void OnStreamData(
-        IntPtr xi, IntPtr xq,
-        IntPtr cbParams,
-        uint numSamples,
-        uint reset,
-        IntPtr ctx)
+    /// <summary>
+    /// A radio hands over a block of interleaved float32 I/Q ([I0, Q0, I1, Q1, ...], full scale = 1.0). Any kind of radio calls this
+    /// from its own thread; everything downstream is the same whatever the radio was.
+    /// </summary>
+    public void Push(float[] interleaved, bool reset)
     {
+        int numSamples = interleaved.Length / 2;
         // Snapshot config so this block has a consistent view even if a hub
         // thread updates HwCenterHz or SampleRateHz mid-callback.
         double hwCenter = HwCenterHz;
@@ -226,30 +216,14 @@ public sealed class IqSourceNode : IMetricsProvider, IDisposable
         }
         _firstCallback = false;
 
-        // Convert int16 IQ → interleaved float32 [I₀,Q₀,I₁,Q₁,...]
-        int n = (int)numSamples;
-        var buf = new float[n * 2];
-        const float scale = 1f / 32768f;
-
-        var iShorts = new short[n];
-        var qShorts = new short[n];
-        Marshal.Copy(xi, iShorts, 0, n);
-        Marshal.Copy(xq, qShorts, 0, n);
-
-        for (int i = 0; i < n; i++)
-        {
-            buf[i * 2] = iShorts[i] * scale;
-            buf[i * 2 + 1] = qShorts[i] * scale;
-        }
-
         var block = new IqBlock
         {
             Seq = Interlocked.Increment(ref _seq),
             Timestamp = DateTime.UtcNow,
-            Samples = buf,
+            Samples = interleaved,
             HwCenterHz = hwCenter,
             SampleRateHz = sampleRate,
-            IsReset = reset != 0,
+            IsReset = reset,
         };
 
         try
@@ -289,12 +263,6 @@ public sealed class IqSourceNode : IMetricsProvider, IDisposable
         _maxGapMs = 0;
         _metricsClock.Restart();
         // _peakGapMs and _totalDropped intentionally never reset
-    }
-
-    private void OnEvent(SdrPlayEvent eventId, TunerSelect tuner, IntPtr cbParams, IntPtr ctx)
-    {
-        Console.WriteLine($"[{Id}] Event: {eventId} on tuner {tuner}");
-        // TODO: surface overload events to RadioService so it can back off gain
     }
 
     public void Dispose() { }
@@ -347,7 +315,7 @@ public sealed class FftNode : DspNodeBase
     /// Fires with a dBm magnitude array covering the full hardware span.
     /// FFT-shifted: index 0 = lowest frequency, index FftSize-1 = highest.
     /// The client maps bin index to Hz using HwCenterHz and SampleRateHz
-    /// from the latest DeviceState. Raised on the SDRplay callback thread.
+    /// from the latest DeviceState. Raised on the radio's own thread.
     /// </summary>
     public event Action<float[]>? WaterfallLineReady;
 
@@ -457,7 +425,7 @@ public sealed class FftNode : DspNodeBase
 /// Does not inherit DspNodeBase — PipelineManager calls Process() directly.
 ///
 /// Thread safety:
-///   Process() runs on the SDRplay callback thread.
+///   Process() runs on the radio's own thread.
 ///   Configure() / SetSampleRate() / SetSquelch() / SetAudioEnabled() are
 ///   called from hub handler threads. _cfgLock guards all configuration.
 ///   _audioEnabled and squelch flags are volatile for lock-free reads in Process().
@@ -478,13 +446,13 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
     /// Fires with encoded audio from this channel.
     /// string = demod ID; byte[] = mono 16-bit LE PCM at 48 kHz, 100 ms chunks.
     /// Suppressed when audio is disabled or squelch is closed.
-    /// Raised on the SDRplay callback thread.
+    /// Raised on the radio's own thread.
     /// </summary>
     public event Action<string, byte[]>? AudioReady;
 
     /// <summary>
     /// Fires with signal metrics ~4 Hz regardless of audio state.
-    /// string = demod ID. Raised on the SDRplay callback thread.
+    /// string = demod ID. Raised on the radio's own thread.
     /// </summary>
     public event Action<string, SignalMetrics>? MetricsReady;
 

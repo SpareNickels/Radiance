@@ -3,7 +3,7 @@ namespace Radiance.Shared.Auth;
 public static class Roles
 {
     public const string Owner = "owner";    // retunes hardware and changes settings
-    public const string Viewer = "viewer";  // listens and watches
+    public const string Viewer = "viewer";  // listens and watches (and may retune the radio if given CanTune)
     public static bool Valid(string? r) => r is Owner or Viewer;
 }
 
@@ -15,6 +15,8 @@ public sealed class User
     /// <summary>The Google address allowed to sign in as this user. Empty means password only.</summary>
     public string? Email { get; set; }
     public string Role { get; set; } = Roles.Viewer;
+    /// <summary>A viewer who may also retune the shared radio (move its span). Owners always may; this is for viewers only.</summary>
+    public bool CanTune { get; set; }
     /// <summary>Empty for someone who signs in with Google only.</summary>
     public string? PasswordHash { get; set; }
     public bool Disabled { get; set; }

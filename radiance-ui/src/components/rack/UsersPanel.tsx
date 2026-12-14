@@ -37,7 +37,7 @@ export default function UsersPanel() {
           <div className="usr-main">
             <span className="usr-name">{u.displayName !== u.username ? `${u.displayName} · ${u.username}` : u.username}</span>
             <span className="usr-meta">
-              {u.role === 'owner' ? 'Owner' : 'Viewer'}
+              {u.role === 'owner' ? 'Owner' : u.canTune ? 'Viewer, may retune' : 'Viewer'}
               {u.hasPassword ? ' · password' : ''}{u.email ? ` · Google ${u.email}` : ''}
               {u.disabled ? ' · disabled' : ` · last in ${when(u.lastLoginUtc)}`}
               {u.addedBy === 'google' ? ' · joined by domain' : ''}
@@ -84,7 +84,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function AddUser({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ username: '', displayName: '', email: '', password: '', role: 'viewer' })
+  const [f, setF] = useState({ username: '', displayName: '', email: '', password: '', role: 'viewer', canTune: false })
   const [err, setErr] = useState('')
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(p => ({ ...p, [k]: e.target.value }))
   const save = async (e: React.FormEvent) => {
@@ -105,6 +105,14 @@ function AddUser({ onDone }: { onDone: () => void }) {
           <option value="owner">Owner: tunes the radio and manages people</option>
         </select>
       </Field>
+      {f.role === 'viewer' && (
+        <label className="st-row" style={{ gap: 6 }}>
+          <input type="checkbox" checked={f.canTune} onChange={e => setF(p => ({ ...p, canTune: e.target.checked }))} />
+          <span>May retune the radio</span>
+        </label>
+      )}
+      {f.role === 'viewer' && <div className="bk-hint">Lets them move the radio's span (its center frequency and width) for everyone listening. Without it they can still listen anywhere inside the span.</div>
+      }
       <div className="bk-hint">Give a password, a Google address, or both.</div>
       {err && <div className="login-error" role="alert">{err}</div>}
       <div className="st-row" style={{ gap: 6 }}>
@@ -116,12 +124,12 @@ function AddUser({ onDone }: { onDone: () => void }) {
 }
 
 function EditUser({ user, onDone }: { user: PersonRow; onDone: () => void }) {
-  const [f, setF] = useState({ displayName: user.displayName, email: user.email ?? '', role: user.role, password: '' })
+  const [f, setF] = useState({ displayName: user.displayName, email: user.email ?? '', role: user.role, password: '', canTune: user.canTune })
   const [err, setErr] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(p => ({ ...p, [k]: e.target.value }))
   const send = async (body: Record<string, unknown>) => { const r = await editPerson(user.id, body); if (r.error) setErr(r.error); else onDone() }
-  const save = (e: React.FormEvent) => { e.preventDefault(); void send({ displayName: f.displayName, email: f.email, role: f.role, password: f.password || null }) }
+  const save = (e: React.FormEvent) => { e.preventDefault(); void send({ displayName: f.displayName, email: f.email, role: f.role, canTune: f.canTune, password: f.password || null }) }
   const remove = async () => { const r = await removePerson(user.id); if (r.error) setErr(r.error); else onDone() }
   return (
     <form className="bk-box usr-edit" onSubmit={save}>
@@ -132,6 +140,14 @@ function EditUser({ user, onDone }: { user: PersonRow; onDone: () => void }) {
           <option value="viewer">Viewer</option><option value="owner">Owner</option>
         </select>
       </Field>
+      {f.role === 'viewer' && (
+        <label className="st-row" style={{ gap: 6 }}>
+          <input type="checkbox" checked={f.canTune} onChange={e => setF(p => ({ ...p, canTune: e.target.checked }))} />
+          <span>May retune the radio</span>
+        </label>
+      )}
+      {f.role === 'viewer' && <div className="bk-hint">Lets them move the radio's span (its center frequency and width) for everyone listening. Without it they can still listen anywhere inside the span.</div>
+      }
       <Field label="New password"><input className="st-input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" placeholder="leave empty to keep" /></Field>
       <div className="bk-hint">Changing the password, role or Google address signs them out of their open sessions.</div>
       {err && <div className="login-error" role="alert">{err}</div>}

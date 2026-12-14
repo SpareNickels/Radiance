@@ -1,6 +1,6 @@
 # Local radio support: what exists, what to change
 
-Status: review, December 2026. Written after reading the SDRplay API 3.15 headers installed on the development PC and the
+Status: review, December 2026, **updated after the source rework** (see "What was done" below). Written after reading the SDRplay API 3.15 headers installed on the development PC and the
 server's radio code. **No radio was plugged in** (no RSP or RTL device showed on USB), so nothing here was tried on hardware.
 
 ## What is on the development PC
@@ -12,7 +12,31 @@ server's radio code. **No radio was plugged in** (no RSP or RTL device showed on
 | RTL-SDR tools / driver | None: no `rtl_test`, `rtl_tcp`, Zadig/WinUSB driver. The RTL-SDR Blog V4 was not plugged in. |
 | SoapySDR, SoapySDRPlay, SoapySDRPlay3 | Source checked out under `C:\git`, never built. |
 
-## How the server is built today
+## What was done (source rework)
+
+Built and tested with the simulated radio and unit tests. **Not tried on a real SDRplay**: none was plugged in.
+
+| Item | Where |
+|---|---|
+| `IRadioBackend` / `IRadioSource`: a radio describes itself (`RadioCapabilities`: range, sample rates, gain stages, AGC, options) and pushes float I/Q | `Radiance.Server/Radios/IRadioSource.cs`, `Radiance.Shared/RadioCapabilities.cs` |
+| `RadioService` is now the manager: lists radios from every backend, opens one, remembers each radio's settings, feeds the pipeline | `Radiance.Server/Services/RadioService.cs` |
+| `SdrPlayBackend` / `SdrPlaySource`: per-model gain stages (LNA state count by model plus IF gain reduction) and options (antenna, bias-T, FM/DAB/AM notches) | `Radiance.Server/Radios/SdrPlayRadio.cs` |
+| Simulated radio (noise, carriers every 100 kHz, an AM tone at 100.1 MHz), on with `Radio:Simulated=true` | `Radiance.Server/Radios/SimulatedRadio.cs` |
+| Struct offsets are **measured** by compiling a probe against the API headers; the old hand-counted table wrote AGC, gain, and the RSPdx notch into the wrong fields | `tools/sdrplay-offsets/` |
+| Hub: `SetGainStage`, `SetAgc`, `SetOption` (owner), `SetHwCenter` / `SetSampleRate` need the *tune* permission; a listener's demodulator that would need a retune gets a clear error | `RadioHub.cs` |
+| **May retune the radio**: a per-person permission for viewers (SQLite column, `users tune <name> on\|off`, a checkbox in the server window). Owners always may | `AuthDb`, `AuthManager`, `AuthSetup` |
+| `RadioControl` draws gain, options and rates from the radio's description; a missing serial now fails with a message; the hub claims `audioTap` and feeds the decoders from the active demodulator's audio | `RadioControl.tsx`, `useDemodAudio.ts`, `capabilities.ts` |
+
+Problems 1, 2, 3, 5, 6 and 7 above are addressed; 4 (decimation below 2 MS/s) is not: the radio now offers only 2 to 10 MS/s.
+
+### Server-side or browser demodulation
+
+Decided: **no browser demodulation.** The server must channelise anyway (many demodulators from one 2 to 10 MS/s stream cannot cross a network), and
+the decoders only need the audio, which the browser already receives. What matters for sharing is *who may do what*, so the work went into
+permissions (retune), not a second demodulator. Still open: a cap on demodulators per person, and audio compression (PCM16 at 48 kHz is about
+768 kbit/s per listener).
+
+## How the server was built (before the rework)
 
 ```
 SDRplay API ──callback (short I/Q)──> IqSourceNode ─┬─> FFT ──> waterfall lines ─┐
@@ -53,7 +77,7 @@ SDRplay API ──callback (short I/Q)──> IqSourceNode ─┬─> FFT ──
 - **Licensing:** `librtlsdr` is GPL. We do not bundle it. Two clean routes: talk to a user-run `rtl_tcp` over TCP (a separate program, no linking,
   and it works with a dongle on a Raspberry Pi too), or load the user's installed `rtlsdr.dll`. The Soapy RTL module is GPL as well.
 
-## What works with what
+## What works with what (the radios the design now allows for)
 
 | Radio | Route | Tuner range / notes | Verdict |
 |---|---|---|---|

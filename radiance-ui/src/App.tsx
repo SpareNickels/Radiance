@@ -31,7 +31,7 @@ export default function App() {
   // Only name a radio we have confirmed: the connected web receiver, or the local device that is in use.
   const kiwiHost   = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving' ? s.kiwiHost : null)
   const kiwiName   = useKiwiDetails(s => s.details.name)
-  const localName  = useReceiverStore(s => s.backend !== 'kiwi' && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.hwVer : undefined)
+  const localName  = useReceiverStore(s => s.backend !== 'kiwi' && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.name : undefined)
   const radioName  = kiwiHost ? (kiwiName || kiwiHost) : localName || null
 
   useShareHashSync()

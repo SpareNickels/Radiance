@@ -98,6 +98,45 @@ public class AuthFilesTests : IDisposable
     }
 
     [Fact]
+    public void Retuning_is_a_permission_a_viewer_can_be_given_and_it_ends_their_session_when_it_changes()
+    {
+        var m = Manager();
+        var u = m.Create("kim", "Kim", null, Roles.Viewer, "correct horse");
+        Assert.False(Server().ByUsername("kim")!.CanTune);                       // off unless granted
+        var stamp = Server().ByUsername("kim")!.Stamp;
+
+        m.Update(u.Id, null, null, null, null, null, canTune: true);
+        var kim = Server().ByUsername("kim")!;
+        Assert.True(kim.CanTune);
+        Assert.NotEqual(stamp, kim.Stamp);
+        Assert.True(AuthSetup.CanTune(AuthSetup.PrincipalFor(kim)));
+        Assert.False(AuthSetup.CanTune(AuthSetup.Guest));
+        Assert.False(AuthSetup.CanTune(AuthSetup.PrincipalFor(new User { Role = Roles.Viewer })));
+        Assert.True(AuthSetup.CanTune(AuthSetup.PrincipalFor(new User { Role = Roles.Owner })));   // owners always
+    }
+
+    [Fact]
+    public void A_database_from_before_the_retune_permission_is_upgraded_in_place()
+    {
+        Directory.CreateDirectory(_dir);
+        var files = new AuthFiles(_dir);
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={files.Db}"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, email TEXT, role TEXT NOT NULL,
+                  password_hash TEXT, disabled INTEGER NOT NULL DEFAULT 0, stamp TEXT NOT NULL, created_utc TEXT NOT NULL, added_by TEXT);
+                INSERT INTO users VALUES ('1','old','Old',NULL,'viewer',NULL,0,'s','2026-01-01T00:00:00.0000000Z','manager');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        var users = Manager().Users();
+        Assert.Equal("old", Assert.Single(users).Username);
+        Assert.False(users[0].CanTune);
+    }
+
+    [Fact]
     public void The_server_opens_the_database_read_only_so_it_cannot_change_who_may_sign_in()
     {
         Manager().Create("someone", null, null, Roles.Viewer, "longenough1");

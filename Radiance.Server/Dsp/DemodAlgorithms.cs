@@ -15,7 +15,7 @@ namespace Radiance.Server.Dsp;
 ///   - Process() may return an empty array if insufficient samples have
 ///     accumulated to produce output yet (e.g. mid-chunk accumulation).
 ///   - Implementations are stateful and not thread-safe. DemodNode owns one
-///     instance and calls it only from the SDRplay callback thread.
+///     instance and calls it only from the radio's own thread.
 /// </summary>
 public interface IDemodAlgorithm : IDisposable
 {

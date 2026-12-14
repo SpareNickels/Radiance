@@ -9,7 +9,7 @@ export interface Me {
   signedIn: boolean
   /** Using Radiance without signing in, because the owner allows guests. */
   guest: boolean
-  user: { id: string; name: string; role: 'owner' | 'viewer' } | null
+  user: { id: string; name: string; role: 'owner' | 'viewer'; canTune: boolean } | null
   needsSetup: boolean
   google: boolean
 }
@@ -73,4 +73,13 @@ export async function api<T = unknown>(method: string, url: string, body?: unkno
   } catch {
     return { error: 'Could not reach the server.' }
   }
+}
+
+/**
+ * May this person move the shared radio's span? Owners always; a viewer only if the owner allowed it ("May retune the radio" in the server window). A server without sign-in
+ * (static hosting, an older server) leaves the page as it was, so everything is allowed there.
+ */
+export function canRetune(): boolean {
+  const me = useAuth.getState().me
+  return me === null || me.user === null || me.user.role === 'owner' || me.user.canTune
 }

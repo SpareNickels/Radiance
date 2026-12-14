@@ -12,7 +12,7 @@ namespace Radiance.Shared.Auth;
 /// </summary>
 public static class AuthDb
 {
-    const int SchemaVersion = 1;
+    const int SchemaVersion = 2;
 
     public sealed record Snapshot(long Revision, List<User> Users, AuthSettings Settings);
 
@@ -34,6 +34,7 @@ public static class AuthDb
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
             INSERT OR IGNORE INTO meta (key, value) VALUES ('revision', '1');
             """);
+        AddColumnIfMissing(c, "users", "can_tune", "INTEGER NOT NULL DEFAULT 0");
         Exec(c, $"PRAGMA user_version = {SchemaVersion};");
         ImportLegacy(c, files);
         return c;
@@ -78,14 +79,14 @@ public static class AuthDb
     {
         var list = new List<User>();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id, username, display_name, email, role, password_hash, disabled, stamp, created_utc, added_by FROM users ORDER BY username";
+        cmd.CommandText = "SELECT id, username, display_name, email, role, password_hash, disabled, stamp, created_utc, added_by, can_tune FROM users ORDER BY username";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new User
             {
                 Id = r.GetString(0), Username = r.GetString(1), DisplayName = r.GetString(2), Email = r.IsDBNull(3) ? null : r.GetString(3), Role = r.GetString(4),
                 PasswordHash = r.IsDBNull(5) ? null : r.GetString(5), Disabled = r.GetInt32(6) != 0, Stamp = r.GetString(7),
-                CreatedUtc = DateTime.Parse(r.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), AddedBy = r.IsDBNull(9) ? null : r.GetString(9),
+                CreatedUtc = DateTime.Parse(r.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), AddedBy = r.IsDBNull(9) ? null : r.GetString(9), CanTune = r.GetInt32(10) != 0,
             });
         return list;
     }
@@ -115,7 +116,7 @@ public static class AuthDb
     public static void Insert(SqliteConnection c, User u)
     {
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO users (id, username, display_name, email, role, password_hash, disabled, stamp, created_utc, added_by) VALUES ($id,$un,$dn,$em,$ro,$ph,$di,$st,$cr,$ab)";
+        cmd.CommandText = "INSERT INTO users (id, username, display_name, email, role, password_hash, disabled, stamp, created_utc, added_by, can_tune) VALUES ($id,$un,$dn,$em,$ro,$ph,$di,$st,$cr,$ab,$ct)";
         Bind(cmd, u);
         cmd.ExecuteNonQuery();
     }
@@ -123,7 +124,7 @@ public static class AuthDb
     public static void Update(SqliteConnection c, User u)
     {
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE users SET username=$un, display_name=$dn, email=$em, role=$ro, password_hash=$ph, disabled=$di, stamp=$st, added_by=$ab WHERE id=$id";
+        cmd.CommandText = "UPDATE users SET username=$un, display_name=$dn, email=$em, role=$ro, password_hash=$ph, disabled=$di, stamp=$st, added_by=$ab, can_tune=$ct WHERE id=$id";
         Bind(cmd, u);
         cmd.ExecuteNonQuery();
     }
@@ -184,6 +185,18 @@ public static class AuthDb
         cmd.Parameters.AddWithValue("$st", u.Stamp);
         cmd.Parameters.AddWithValue("$cr", u.CreatedUtc.ToString("o", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$ab", (object?)u.AddedBy ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$ct", u.CanTune ? 1 : 0);
+    }
+
+    /// <summary>Upgrades an older database in place: adds a column an earlier version did not have.</summary>
+    static void AddColumnIfMissing(SqliteConnection c, string table, string column, string definition)
+    {
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = $"SELECT count(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
+            if (Convert.ToInt32(cmd.ExecuteScalar()) > 0) return;
+        }
+        Exec(c, $"ALTER TABLE {table} ADD COLUMN {column} {definition}");
     }
 
     static void Exec(SqliteConnection c, string sql)

@@ -6,7 +6,6 @@ export type DemodMode =
   | 'AM' | 'FM' | 'NFM' | 'WFM'
   | 'USB' | 'LSB' | 'CW' | 'DSBSC';
 
-export type AntennaPort = 'Antenna_A' | 'Antenna_B' | 'Hi_Z';
 
 export type ConnectionStatus =
   | 'Disconnected'
@@ -57,10 +56,6 @@ export interface DemodDescriptor {
 export interface HardwareState {
   hwCenterHz:   number;   // hardware LO frequency
   sampleRateHz: number;   // capture rate = span width
-  gainDb:       number;
-  agcEnabled:   boolean;
-  lnaState:     number;
-  antenna:      AntennaPort;
 
   // Convenience — derived from hwCenterHz and sampleRateHz
   spanLowHz:    number;   // hwCenterHz - sampleRateHz / 2
@@ -106,10 +101,6 @@ export interface ReceiverState {
 export const DEFAULT_HARDWARE_STATE: HardwareState = {
   hwCenterHz:   92_300_000,
   sampleRateHz: 2_000_000,
-  gainDb:       40,
-  agcEnabled:   true,
-  lnaState:     3,
-  antenna:      'Antenna_A',
   spanLowHz:    92_300_000 - 1_000_000,
   spanHighHz:   92_300_000 + 1_000_000,
 };
@@ -134,23 +125,57 @@ export const DEFAULT_RECEIVER_STATE: ReceiverState = {
 // ── Server push types ─────────────────────────────────────────────────────────
 // These mirror the C# record types in Radiance.Shared.
 
+/** A radio the server can open. `id` is what Connect takes. */
 export interface DeviceInfo {
-  serial: string;
-  hwVer:  string;
-  inUse:  boolean;
+  id:      string;
+  backend: string;
+  name:    string;
+  serial:  string;
+  inUse:   boolean;
+}
+
+/** One adjustable gain stage of the connected radio, in the radio's own units. */
+export interface GainStage {
+  id: string; label: string; min: number; max: number; step: number;
+  unit: 'dB' | 'state';
+  /** A higher value means less gain. */
+  attenuation: boolean;
+  default: number;
+  help?: string | null;
+}
+
+/** A switch or choice on the radio: an antenna port, bias-T, a notch filter. */
+export interface RadioOption {
+  id: string; label: string; kind: 'Toggle' | 'Choice';
+  default: string;
+  choices?: string[] | null;
+  help?: string | null;
+  /** Turning it on could harm something plugged in. */
+  caution: boolean;
+}
+
+/** What the connected radio can do. The controls are drawn from this; nothing else needs to know the radio's name. */
+export interface RadioCapabilities {
+  backend: string; model: string; serial: string;
+  minHz: number; maxHz: number;
+  sampleRates: number[];
+  hasAgc: boolean;
+  gains: GainStage[];
+  options: RadioOption[];
+  note?: string | null;
 }
 
 export interface DeviceState {
   connected:          boolean;
-  driverKey:          string;
-  hardwareKey:        string;
+  backend:            string;
+  model:              string;
   serial:             string;
-  hwCenterHz:         number;    // was frequencyHz
+  hwCenterHz:         number;
   sampleRateHz:       number;
-  gainDb:             number;
-  agcEnabled:         boolean;
-  antenna:            string;
-  availableAntennas:  string[];
+  agc:                boolean;
+  gains:              Record<string, number>;
+  options:            Record<string, string>;
+  capabilities:       RadioCapabilities | null;
   demods:             DemodDescriptor[];
 }
 

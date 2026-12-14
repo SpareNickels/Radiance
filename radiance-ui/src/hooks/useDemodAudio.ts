@@ -65,7 +65,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
 
   // ── Decode + schedule one PCM chunk ──────────────────────────────────────
 
-  function scheduleChunk(ctx: AudioContext, pcm: Uint8Array) {
+  function scheduleChunk(ctx: AudioContext, pcm: Uint8Array, id: string) {
     // Decode int16 little-endian → float32 [-1, 1]
     const samples = pcm.length / 2
     const buf     = ctx.createBuffer(1, samples, SAMPLE_RATE)
@@ -74,6 +74,8 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
     for (let i = 0; i < samples; i++) {
       data[i] = view.getInt16(i * 2, true) / INT16_MAX
     }
+    // Decoders and the waveform listen to the demodulator you are tuned to, whatever kind of radio it is.
+    if (useReceiverStore.getState().state.view.activeDemodId === id) kiwiAudio.tap(data.slice(), SAMPLE_RATE)
 
     const src = ctx.createBufferSource()
     src.buffer = buf
@@ -117,7 +119,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
           const bytes = typeof chunk.pcm === 'string'
             ? base64ToBytes(chunk.pcm)
             : new Uint8Array(chunk.pcm)
-          scheduleChunk(ctx, bytes)
+          scheduleChunk(ctx, bytes, demodId)
         },
         error: (e) => {
           if (!abort.signal.aborted) console.error(`[audio:${demodId}]`, e)

@@ -20,6 +20,11 @@ public static class AuthSetup
     public const string GoogleScheme = "google";
     public const string LoginLimit = "login";
     public const string OwnerPolicy = "owner";
+    /// <summary>May retune the shared radio: owners, and viewers the owner gave "May retune the radio".</summary>
+    public const string TunePolicy = "tune";
+    public const string TuneClaim = "can_tune";
+
+    public static bool CanTune(ClaimsPrincipal u) => u.IsInRole(Roles.Owner) || u.HasClaim(TuneClaim, "1");
 
     public static void AddRadianceAuth(this WebApplicationBuilder builder)
     {
@@ -73,7 +78,8 @@ public static class AuthSetup
         services.AddAuthorizationBuilder()
             // Everything needs a signed-in user unless it says otherwise (the page itself, sign-in, health).
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(OwnerPolicy, p => p.RequireRole(Roles.Owner));
+            .AddPolicy(OwnerPolicy, p => p.RequireRole(Roles.Owner))
+            .AddPolicy(TunePolicy, p => p.RequireAssertion(c => CanTune(c.User)));
 
         services.AddRateLimiter(o =>
         {
@@ -146,7 +152,7 @@ public static class AuthSetup
         "local", ClaimTypes.Name, ClaimTypes.Role));
 
     public static ClaimsPrincipal PrincipalFor(User u) => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.NameIdentifier, u.Id), new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role), new Claim("stamp", u.Stamp)],
+        [new Claim(ClaimTypes.NameIdentifier, u.Id), new Claim(ClaimTypes.Name, u.Username), new Claim(ClaimTypes.Role, u.Role), new Claim("stamp", u.Stamp), .. u.CanTune ? [new Claim(TuneClaim, "1")] : Array.Empty<Claim>()],
         Session, ClaimTypes.Name, ClaimTypes.Role));
 
     /// <summary>Drops the cached Google options when the owner changes them, so the new ID and secret are used at once.</summary>

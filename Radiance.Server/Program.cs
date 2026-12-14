@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.StaticFiles;
+using Radiance.Server.Radios;
+using Microsoft.AspNetCore.StaticFiles;
 using Radiance.Server.Auth;
 using Radiance.Server;
 using Radiance.Server.Hubs;
@@ -42,6 +43,10 @@ builder.Services.AddSignalR(o =>
 
 // RadioService is a singleton — it owns the hardware session and DSP pipeline
 // for the lifetime of the process.
+// Each kind of radio is a backend; add one here and it shows up in the device list. The simulated radio is for trying things
+// without hardware and is off unless "Radio:Simulated" is true.
+builder.Services.AddSingleton<IRadioBackend, SdrPlayBackend>();
+if (builder.Configuration.GetValue<bool>("Radio:Simulated")) builder.Services.AddSingleton<IRadioBackend, SimulatedBackend>();
 builder.Services.AddSingleton<RadioService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogService>());

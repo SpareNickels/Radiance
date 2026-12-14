@@ -4,18 +4,19 @@ import {
   selectStatus,
   selectDevices,
   selectHardware,
+  selectRadio,
   selectDemods,
   selectActiveDemod,
   selectMetrics,
 } from '../../store/receiverStore'
-import { type DemodMode, type AntennaPort, type ConnectionStatus, formatHz } from '../../types/radio'
+import { type DemodMode, type ConnectionStatus, formatHz } from '../../types/radio'
+import { useAuth, canRetune } from '../../lib/auth'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 
 interface LogEntry { ts: string; text: string; color: string }
 
 const DEMOD_MODES: DemodMode[]     = ['AM', 'FM', 'NFM', 'WFM', 'USB', 'LSB', 'CW', 'DSBSC']
-const ANTENNA_PORTS: AntennaPort[] = ['Antenna_A', 'Antenna_B', 'Hi_Z']
 
 const inputStyle: React.CSSProperties = {
   background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
@@ -40,6 +41,9 @@ export default function RadioControl() {
   const status          = useReceiverStore(selectStatus)
   const devices         = useReceiverStore(selectDevices)
   const hardware        = useReceiverStore(selectHardware)
+  const radio           = useReceiverStore(selectRadio)
+  const isOwner         = useAuth(a => a.me === null || a.me.user === null || a.me.user.role === 'owner')
+  const mayRetune       = useAuth(() => canRetune())
   const demods          = useReceiverStore(selectDemods)
   const activeDemod     = useReceiverStore(selectActiveDemod)
 
@@ -54,8 +58,9 @@ export default function RadioControl() {
   const disconnectHub     = useReceiverStore(s => s.disconnectHub)
   const setHwCenter       = useReceiverStore(s => s.setHwCenter)
   const setSampleRate     = useReceiverStore(s => s.setSampleRate)
-  const setGain           = useReceiverStore(s => s.setGain)
-  const setAntenna        = useReceiverStore(s => s.setAntenna)
+  const setGainStage      = useReceiverStore(s => s.setGainStage)
+  const setAgc            = useReceiverStore(s => s.setAgc)
+  const setOption          = useReceiverStore(s => s.setOption)
   const createDemod       = useReceiverStore(s => s.createDemod)
   const updateDemod       = useReceiverStore(s => s.updateDemod)
   const destroyDemod      = useReceiverStore(s => s.destroyDemod)
@@ -67,10 +72,6 @@ export default function RadioControl() {
 
   // Hardware inputs
   const [hwFreqMhz,   setHwFreqMhz]   = useState('92.3')
-  const [sampleRateMhz, setSampleRateMhz] = useState('2.0')
-  const [gainDb,      setGainDbLocal] = useState(40)
-  const [agc,         setAgc]         = useState(true)
-  const [antenna,     setAntennaL]    = useState<AntennaPort>('Antenna_A')
 
   // Demod inputs — pre-filled from active demod when one is selected
   const [demodFreqMhz, setDemodFreqMhz] = useState('92.3')
@@ -97,10 +98,7 @@ export default function RadioControl() {
   // Sync hardware inputs when hardware state changes
   useEffect(() => {
     setHwFreqMhz((hardware.hwCenterHz / 1e6).toFixed(4))
-    setSampleRateMhz((hardware.sampleRateHz / 1e6).toFixed(2))
-    setAgc(hardware.agcEnabled)
-    setGainDbLocal(hardware.gainDb)
-  }, [hardware.hwCenterHz, hardware.sampleRateHz, hardware.agcEnabled, hardware.gainDb])
+  }, [hardware.hwCenterHz])
 
   useEffect(() => {
     // Scroll only the log box. scrollIntoView would also scroll the page itself,
@@ -165,7 +163,7 @@ export default function RadioControl() {
           No devices found
         </div>
       ) : devices.map(d => (
-        <div key={d.serial} style={{
+        <div key={d.id} style={{
           display: 'flex', alignItems: 'center', gap: 6,
           marginBottom: 3, padding: '4px 6px', borderRadius: 2,
           background: '#0a0d0f',
@@ -174,7 +172,7 @@ export default function RadioControl() {
           <div className={`faceplate-led ${d.inUse ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>
-              {d.hwVer}
+              {d.name}
             </div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {d.serial}
@@ -187,7 +185,7 @@ export default function RadioControl() {
             </button>
           ) : (
             <button style={btnStyle} disabled={busy}
-                    onClick={() => run(`Connect ${d.serial}`, () => connectDevice(d.serial))}>
+                    onClick={() => run(`Connect ${d.name}`, () => connectDevice(d.id))}>
               Connect
             </button>
           )}
@@ -198,56 +196,89 @@ export default function RadioControl() {
         ⟳ Scan for Devices
       </button>
 
-      {/* ── Hardware ────────────────────────────────────────────────────── */}
-      {/* These commands move the hardware LO — use only when you need to   */}
-      {/* shift the entire captured span. For listening to a different       */}
-      {/* station within the current span, use the Demod section below.     */}
-      <div style={sectionLabel}>Hardware Span</div>
+      {/* ── The connected radio ─────────────────────────────────────────── */}
+      {/* Everything here is drawn from what the radio says it can do, so a new   */}
+      {/* kind of radio needs no change on this screen.                          */}
+      {radio && (
+        <>
+          <div style={sectionLabel}>{radio.capabilities.model}</div>
+          {radio.capabilities.note && (
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6, lineHeight: 1.5 }}>
+              {radio.capabilities.note}
+            </div>
+          )}
+          {!isOwner && (
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
+              The owner controls this radio's gain and antenna.
+            </div>
+          )}
 
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">LO (MHz)</span>
-        <input style={inputStyle} type="number" step={0.001}
-               value={hwFreqMhz} onChange={e => setHwFreqMhz(e.target.value)} />
-        <button style={btnStyle} disabled={busy}
-                onClick={() => run(`LO → ${hwFreqMhz} MHz`,
-                  () => setHwCenter(parseFloat(hwFreqMhz) * 1e6))}>
-          Set
-        </button>
-      </div>
+          <div style={sectionLabel}>Span</div>
+          <div className="ctrl-row" style={{ marginBottom: 4 }}>
+            <span className="ctrl-label">Center (MHz)</span>
+            <input style={inputStyle} type="number" step={0.001} disabled={!mayRetune}
+                   value={hwFreqMhz} onChange={e => setHwFreqMhz(e.target.value)} />
+            <button style={btnStyle} disabled={busy || !mayRetune}
+                    onClick={() => run(`Center → ${hwFreqMhz} MHz`, () => setHwCenter(parseFloat(hwFreqMhz) * 1e6))}>
+              Set
+            </button>
+          </div>
+          <div className="ctrl-row" style={{ marginBottom: 4 }}>
+            <span className="ctrl-label">Width</span>
+            <select style={inputStyle} disabled={busy || !mayRetune} value={hardware.sampleRateHz}
+                    onChange={e => void run(`Width → ${(+e.target.value / 1e6).toFixed(2)} MHz`, () => setSampleRate(+e.target.value))}>
+              {radio.capabilities.sampleRates.map(r => <option key={r} value={r}>{(r / 1e6).toFixed(2)} MHz</option>)}
+            </select>
+          </div>
+          {!mayRetune && (
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
+              Your account can listen anywhere in the current span, but not move it.
+            </div>
+          )}
 
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">Rate (MHz)</span>
-        <input style={inputStyle} type="number" step={0.5} min={0.2} max={10}
-               value={sampleRateMhz} onChange={e => setSampleRateMhz(e.target.value)} />
-        <button style={btnStyle} disabled={busy}
-                onClick={() => run(`Rate → ${sampleRateMhz} MSPS`,
-                  () => setSampleRate(parseFloat(sampleRateMhz) * 1e6))}>
-          Set
-        </button>
-      </div>
+          <div style={sectionLabel}>Gain</div>
+          {radio.capabilities.hasAgc && (
+            <div className="ctrl-row" style={{ marginBottom: 4 }}>
+              <span className="ctrl-label">AGC</span>
+              <input type="checkbox" checked={radio.agc} disabled={busy || !isOwner} style={{ margin: '0 4px' }}
+                     onChange={e => void run(`AGC ${e.target.checked ? 'on' : 'off'}`, () => setAgc(e.target.checked))} />
+            </div>
+          )}
+          {radio.capabilities.gains.map(g => (
+            <div key={g.id} className="ctrl-row" style={{ marginBottom: 4 }} title={g.help ?? undefined}>
+              <span className="ctrl-label">{g.label}</span>
+              <input type="range" min={g.min} max={g.max} step={g.step} disabled={!isOwner}
+                     value={radio.gains[g.id] ?? g.default} style={{ flex: 1 }}
+                     onChange={e => void run(`${g.label} ${e.target.value}`, () => setGainStage(g.id, +e.target.value))} />
+              <span className="ctrl-value" style={{ minWidth: 44, textAlign: 'right' }}>
+                {radio.gains[g.id] ?? g.default}{g.unit === 'dB' ? ' dB' : ''}
+              </span>
+            </div>
+          ))}
+          {radio.capabilities.gains.some(g => g.attenuation) && (
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
+              For these, a higher number means less gain. Raise them if strong stations overload the radio.
+            </div>
+          )}
 
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">Antenna</span>
-        <select style={inputStyle} value={antenna} onChange={e => setAntennaL(e.target.value as AntennaPort)}>
-          {ANTENNA_PORTS.map(a => <option key={a} value={a}>{a.replace('_', ' ')}</option>)}
-        </select>
-        <button style={btnStyle} disabled={busy}
-                onClick={() => run(`Antenna → ${antenna}`, () => setAntenna(antenna))}>
-          Set
-        </button>
-      </div>
-
-      <div className="ctrl-row" style={{ marginBottom: 10 }}>
-        <span className="ctrl-label">AGC</span>
-        <input type="checkbox" checked={agc} onChange={e => setAgc(e.target.checked)} style={{ margin: '0 4px' }} />
-        <span className="ctrl-label">Gain</span>
-        <input style={{ ...inputStyle, width: 44, flex: 'none' }} type="number"
-               value={gainDb} disabled={agc} onChange={e => setGainDbLocal(parseInt(e.target.value))} />
-        <button style={btnStyle} disabled={busy}
-                onClick={() => run(`Gain ${agc ? 'AGC' : gainDb + 'dB'}`, () => setGain(gainDb, agc))}>
-          Set
-        </button>
-      </div>
+          {radio.capabilities.options.length > 0 && <div style={sectionLabel}>Options</div>}
+          {radio.capabilities.options.map(o => (
+            <div key={o.id} className="ctrl-row" style={{ marginBottom: 4 }} title={o.help ?? undefined}>
+              <span className="ctrl-label">{o.label}</span>
+              {o.kind === 'Toggle' ? (
+                <input type="checkbox" checked={(radio.options[o.id] ?? o.default) === 'on'} disabled={busy || !isOwner} style={{ margin: '0 4px' }}
+                       onChange={e => void run(`${o.label} ${e.target.checked ? 'on' : 'off'}`, () => setOption(o.id, e.target.checked ? 'on' : 'off'))} />
+              ) : (
+                <select style={inputStyle} disabled={busy || !isOwner} value={radio.options[o.id] ?? o.default}
+                        onChange={e => void run(`${o.label} → ${e.target.value}`, () => setOption(o.id, e.target.value))}>
+                  {(o.choices ?? []).map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              )}
+            </div>
+          ))}
+          <div style={{ marginBottom: 10 }} />
+        </>
+      )}
 
       {/* ── Demodulators ─────────────────────────────────────────────────── */}
       <div style={sectionLabel}>Demodulators</div>

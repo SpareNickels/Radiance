@@ -1,4 +1,4 @@
-﻿using Radiance.Server.Native;
+using Radiance.Server.Native;
 using Radiance.Shared;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -8,7 +8,7 @@ namespace Radiance.Server.Dsp;
 /// <summary>
 /// Owns the DSP graph for one hardware streaming session.
 /// Wires nodes together, manages the demodulator collection lifecycle,
-/// and routes IQ blocks to all active nodes on the SDRplay callback thread.
+/// and routes IQ blocks to all active nodes on the radio's own thread.
 ///
 /// Graph topology:
 ///
@@ -29,7 +29,7 @@ namespace Radiance.Server.Dsp;
 /// output is always available regardless of demod state.
 ///
 /// Thread safety:
-///   IQ blocks arrive on the SDRplay native callback thread.
+///   IQ blocks arrive on the radio's own thread.
 ///   Demod create/update/destroy arrive on hub handler threads.
 ///   _demods is a ConcurrentDictionary — safe for concurrent read/write.
 ///   Per-demod mutable state (squelch, audio enabled) is owned by each
@@ -50,7 +50,7 @@ public sealed class PipelineManager : IDisposable
     /// Fires for each waterfall line covering the full hardware span.
     /// float[] bins: FFT-shifted dBm magnitudes, length = FftNode.FftSize.
     /// int seq: monotonic sequence number for dropped-frame detection.
-    /// Raised on the SDRplay callback thread.
+    /// Raised on the radio's own thread.
     /// </summary>
     public event Action<float[], int>? WaterfallLineReady;
 
@@ -58,14 +58,14 @@ public sealed class PipelineManager : IDisposable
     /// Fires for each encoded audio chunk from any active demodulator.
     /// string demodId: identifies the source demodulator.
     /// byte[] pcm: encoded audio ready for transmission to the client.
-    /// Raised on the SDRplay callback thread.
+    /// Raised on the radio's own thread.
     /// </summary>
     public event Action<string, byte[]>? AudioReady;
 
     /// <summary>
     /// Fires with signal metrics for a specific demodulator, ~4 Hz.
     /// string demodId: identifies the source demodulator.
-    /// Raised on the SDRplay callback thread.
+    /// Raised on the radio's own thread.
     /// </summary>
     public event Action<string, SignalMetrics>? MetricsReady;
 
@@ -230,19 +230,16 @@ public sealed class PipelineManager : IDisposable
             .Select(n => n.Metrics)
             .OfType<NodeMetrics>();
 
-    // ── SDRplay callback accessors ────────────────────────────────────────────
+    // ── Samples from the radio ────────────────────────────────────────────────
 
-    /// <summary>The stream callback to pass to sdrplay_api_Init.</summary>
-    internal StreamCallback StreamCallback => _source.StreamCallback;
-
-    /// <summary>The event callback to pass to sdrplay_api_Init.</summary>
-    internal EventCallback EventCallback => _source.EventCallback;
+    /// <summary>The radio's sink: every kind of radio pushes its I/Q blocks here.</summary>
+    internal void Push(float[] interleaved, bool reset) => _source.Push(interleaved, reset);
 
     // ── IQ routing ───────────────────────────────────────────────────────────
 
     /// <summary>
     /// Receives every IQ block from IqSourceNode and fans out to all active
-    /// demod nodes. Called on the SDRplay native callback thread.
+    /// demod nodes. Called on the radio's own thread.
     ///
     /// ConcurrentDictionary enumeration is snapshot-safe — nodes added or
     /// removed concurrently will appear or disappear on the next block.

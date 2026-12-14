@@ -1,4 +1,4 @@
-﻿/// <summary>
+/// <summary>
 /// P/Invoke bindings for sdrplay_api.dll v3.15
 /// Generated directly from SDRplay API header files.
 ///
@@ -186,6 +186,18 @@ enum ReasonForUpdate : uint
     Ctrl_Agc = 0x01000000, // AGC settings changed
     Ctrl_AdsbMode = 0x02000000,
     Ctrl_OverloadMsgAck = 0x04000000,
+    Rsp1a_BiasT = 0x00000010,
+    Rsp1a_RfNotch = 0x00000020,
+    Rsp1a_RfDabNotch = 0x00000040,
+    Rsp2_BiasT = 0x00000080,
+    Rsp2_AmPort = 0x00000100,
+    Rsp2_Antenna = 0x00000200,
+    Rsp2_RfNotch = 0x00000400,
+    RspDuo_BiasT = 0x08000000,
+    RspDuo_AmPort = 0x10000000,
+    RspDuo_Tuner1AmNotch = 0x20000000,
+    RspDuo_RfNotch = 0x40000000,
+    RspDuo_RfDabNotch = 0x80000000,
 }
 
 // ── Extended update reason flags — for RSPdx specific settings ───────────────
@@ -456,46 +468,51 @@ static class SdrPlay
 // ── Parameter layout helpers ──────────────────────────────────────────────────
 // Rather than mapping every nested struct (fragile across minor API versions),
 // we read/write specific fields by their byte offset.
-// Offsets derived from the header struct layouts, 64-bit, default packing.
+//
+// THESE OFFSETS WERE MEASURED, NOT COUNTED: tools/sdrplay-offsets/probe.cpp compiles against the SDRplay API 3.15 headers
+// (MSVC x64) and prints offsetof() for each field. Re-run it when the API is upgraded. An earlier hand-counted table was wrong
+// for gain, LNA state, AGC and the RSPdx notch (it wrote into other fields), which is why this is generated.
+//
+//   sdrplay_api_DeviceParamsT: devParams* at 0, rxChannelA* at 8, rxChannelB* at 16.
 
 static class SdrPlayParamOffsets
 {
-    // ── sdrplay_api_DevParamsT offsets (pointed to by deviceParams[0]) ──
-    // struct layout: fsHz(8) + syncUpdate(1) + reCal(1) + pad(6)
-    //              + ppm(8) + syncUpdate struct(8) + resetFlags(3) + pad
-    //              + mode(4) + samplesPerPkt(4)
-    //              + rsp1aParams + rsp2Params + rspDuoParams + rspDxParams
+    // ── sdrplay_api_DevParamsT (pointed to by deviceParams[0]) ──
+    public const int DevParams_Ppm = 0;                  // double
+    public const int DevParams_FsHz = 8;                 // double: sample rate
+    public const int DevParams_Rsp1aRfNotch = 44;        // byte: broadcast FM notch
+    public const int DevParams_Rsp1aDabNotch = 45;       // byte
+    public const int DevParams_Rsp2ExtRefOut = 46;       // byte
+    public const int DevParams_RspDuoExtRefOut = 48;     // int
+    public const int DevParams_RspDxHdrEn = 52;          // byte
+    public const int DevParams_RspDxBiasT = 53;          // byte
+    public const int DevParams_RspDxAntenna = 56;        // int (RspDxAntenna)
+    public const int DevParams_RspDxRfNotch = 60;        // byte
+    public const int DevParams_RspDxDabNotch = 61;       // byte
 
-    public const int DevParams_FsHz = 8;   // double — sample rate Hz
-
-    // sdrplay_api_RspDxParamsT is last in DevParamsT
-    // Layout: hdrEnable(1) + biasTEnable(1) + pad(2) + antennaSel(4)
-    //       + rfNotchEnable(1) + rfDabNotchEnable(1)
-    // Offset within DevParamsT — empirically determined for 3.15:
-    public const int DevParams_RspDxAntenna = 56;  // int (RspDx_AntennaSelectT)
-    public const int DevParams_RspDxBiasT = 53;  // byte
-    public const int DevParams_RspDxRfNotch = 57;  // byte
-    public const int DevParams_RspDxHdrEn = 52;  // byte
-
-    // ── sdrplay_api_RxChannelParamsT offsets (pointed to by deviceParams[8]) ──
-    // First member is sdrplay_api_TunerParamsT:
-    //   bwType(4) + ifType(4) + loMode(4) + pad(4)
-    //   gain: gRdB(4) + LNAstate(1) + syncUpdate(1) + pad(2) + minGr(4)
-    //         gainVals: curr(4) + max(4) + min(4)
-    //   rfFreq: rfHz(8) + syncUpdate(1) + pad(7)
-    //   dcOffsetTuner: dcCal(1) + speedUp(1) + pad(2) + trackTime(4) + refreshRateTime(4)
-
-    public const int RxChan_BwType = 0;   // int (BwMHz)
-    public const int RxChan_IfType = 4;   // int (IfkHz)
-    public const int RxChan_LoMode = 8;   // int (LoMode)
-    public const int RxChan_GainRdB = 16;  // int — IF gain reduction (20-59 dB)
-    public const int RxChan_LnaState = 20;  // byte — LNA state (0=max gain)
-    public const int RxChan_RfHz = 40;  // double — RF frequency Hz
-
-    // sdrplay_api_ControlParamsT follows TunerParamsT (~56 bytes in)
-    // dcOffset(2) + decimation(3) + pad + agc struct + adsbMode
-    public const int RxChan_AgcEnable = 64;  // int (AgcControl)
-    public const int RxChan_AgcSetPoint = 68;  // int — setpoint dBfs (default -60)
+    // ── sdrplay_api_RxChannelParamsT (pointed to by deviceParams[8]) ──
+    public const int RxChan_BwType = 0;                  // int (BwMHz)
+    public const int RxChan_IfType = 4;                  // int (IfkHz)
+    public const int RxChan_LoMode = 8;                  // int (LoMode)
+    public const int RxChan_GainRdB = 12;                // int: IF gain reduction (20 to 59 dB)
+    public const int RxChan_LnaState = 16;               // byte: LNA state (0 = most gain)
+    public const int RxChan_MinGr = 20;                  // int: 0 (extended) or 20 (normal)
+    public const int RxChan_RfHz = 40;                   // double: RF frequency
+    public const int RxChan_DecimationEnable = 74;       // byte
+    public const int RxChan_DecimationFactor = 75;       // byte
+    public const int RxChan_AgcEnable = 80;              // int (AgcControl)
+    public const int RxChan_AgcSetPoint = 84;            // int: dBfs
+    public const int RxChan_Rsp1aBiasT = 104;            // byte
+    public const int RxChan_Rsp2BiasT = 108;             // byte
+    public const int RxChan_Rsp2AmPort = 112;            // int (1 = AM port 1 / Hi-Z, 0 = port 2)
+    public const int RxChan_Rsp2Antenna = 116;           // int (5 = A, 6 = B)
+    public const int RxChan_Rsp2RfNotch = 120;           // byte
+    public const int RxChan_RspDuoBiasT = 124;           // byte
+    public const int RxChan_RspDuoAmPort = 128;          // int (1 = AM port 1 / Hi-Z, 0 = port 2)
+    public const int RxChan_RspDuoAmNotch = 132;         // byte
+    public const int RxChan_RspDuoRfNotch = 133;         // byte
+    public const int RxChan_RspDuoDabNotch = 134;        // byte
+    public const int RxChan_RspDxHdrBw = 140;            // int
 
     // Helper methods
 

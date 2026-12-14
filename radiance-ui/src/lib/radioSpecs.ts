@@ -31,7 +31,7 @@ const SPECS: Record<string, RadioSpec> = {
 /** Specs for a hardware name as the server reports it ("RSPdxR2", "RSPdx-R2", ...). */
 export function localSpec(hwVer: string | undefined): RadioSpec | undefined {
   if (!hwVer) return undefined
-  return SPECS[hwVer.toLowerCase().replace(/[^a-z0-9]/g, '')]
+  return SPECS[hwVer.toLowerCase().replace(/^sdrplay\s*/, '').replace(/[^a-z0-9]/g, '')]
 }
 
 /** What every KiwiSDR offers, regardless of who hosts it. */

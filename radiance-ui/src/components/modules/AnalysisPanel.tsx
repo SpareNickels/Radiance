@@ -104,19 +104,26 @@ export default function AnalysisPanel() {
 
       {tab === 'id' && (!live ? <div style={hint}>Connect to a radio and tune a signal.</div> : !r ? <div style={hint}>Listening… (a few seconds)</div> : (
         <div>
-          {r.guesses.map((g, i) => (
-            <div key={g.kind} style={{ padding: '6px 8px', marginBottom: 4, background: i === 0 ? 'linear-gradient(180deg, #14252d 0%, #0b1a22 100%)' : '#0a0d0f', border: `1px solid ${i === 0 ? 'var(--accent-dim)' : 'var(--border)'}` }}>
-              <div style={{ ...mono, display: 'flex', alignItems: 'center', gap: 8, fontSize: fs(i === 0 ? 12 : 10), color: i === 0 ? 'var(--accent)' : 'var(--text-secondary)' }}>
-                <span style={{ flex: 1 }}>{g.label}</span>
-                <span style={{ width: 54, height: 5, background: '#11181c', display: 'inline-block' }}><span style={{ display: 'block', height: '100%', width: `${Math.round(g.score * 100)}%`, background: 'var(--accent)' }} /></span>
+          {/* Fixed-size slots: the guesses change every second, and the module must not grow or shrink with them. */}
+          {[0, 1, 2].map(i => {
+            const g = r.guesses[i]
+            const first = i === 0
+            return (
+              <div key={i} style={{ padding: '6px 8px', marginBottom: 4, boxSizing: 'border-box', height: first ? 78 : 50, overflow: 'hidden', background: first ? 'linear-gradient(180deg, #14252d 0%, #0b1a22 100%)' : '#0a0d0f', border: `1px solid ${first ? 'var(--accent-dim)' : 'var(--border)'}`, visibility: g ? 'visible' : 'hidden' }}>
+                {g && <>
+                  <div style={{ ...mono, display: 'flex', alignItems: 'center', gap: 8, fontSize: fs(first ? 12 : 10), color: first ? 'var(--accent)' : 'var(--text-secondary)' }}>
+                    <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.label}</span>
+                    <span style={{ width: 54, height: 5, background: '#11181c', display: 'inline-block', flex: 'none' }}><span style={{ display: 'block', height: '100%', width: `${Math.round(g.score * 100)}%`, background: 'var(--accent)' }} /></span>
+                  </div>
+                  <div title={g.why} style={{ ...hint, margin: '3px 0 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{g.why}</div>
+                  {g.decoder && first && (
+                    <button style={{ ...chipBtn(false), marginTop: 5, padding: '4px 10px' }} onClick={() => openDecoder(g.decoder!)}>Open {g.decoder} decoder</button>
+                  )}
+                </>}
               </div>
-              <div style={{ ...hint, margin: '3px 0 0' }}>{g.why}</div>
-              {g.decoder && i === 0 && (
-                <button style={{ ...chipBtn(false), marginTop: 5, padding: '4px 10px' }} onClick={() => openDecoder(g.decoder!)}>Open {g.decoder} decoder</button>
-              )}
-            </div>
-          ))}
-          <div style={{ ...hint, marginTop: 6 }}>
+            )
+          })}
+          <div style={{ ...hint, marginTop: 6, minHeight: 36 }}>
             A guess from what the audio looks like, not a certainty. Some signals need 30 seconds or more of listening{mode === 'AM' && top?.kind === 'carrier' ? '; for AM, a steady tone may just be the carrier' : ''}.
           </div>
         </div>

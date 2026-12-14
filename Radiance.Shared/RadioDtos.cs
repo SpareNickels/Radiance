@@ -1,20 +1,24 @@
-﻿namespace Radiance.Shared;
+namespace Radiance.Shared;
 
 // ── Client → Server commands ───────────────────────────────────────────────────
 
 // Hardware
 public record SetHwCenterCmd(double Hz);
 public record SetSampleRateCmd(double Sps);
-public record SetGainCmd(double Db, bool Agc);
-public record SetAntennaCmd(AntennaPort Port);
+/// <summary>Set one gain stage (see <see cref="RadioCapabilities.Gains"/>) to a value in that stage's own units.</summary>
+public record SetGainStageCmd(string Stage, double Value);
+public record SetAgcCmd(bool Enabled);
+/// <summary>Set one radio option (antenna, bias-T, notch, ...) by the id the radio lists in its capabilities.</summary>
+public record SetOptionCmd(string Id, string Value);
 
+/// <summary>
+/// Open a radio. DeviceId is the Id from <see cref="DeviceInfo"/> (empty for the first one found). Frequency and sample rate of 0
+/// keep what the server last used.
+/// </summary>
 public record ConnectCmd(
-    string Serial,
+    string DeviceId,
     double FrequencyHz,
-    double SampleRateHz,
-    int LnaState,
-    bool Agc,
-    int Antenna);
+    double SampleRateHz);
 
 // Demodulators
 public record CreateDemodCmd(
@@ -75,19 +79,24 @@ public record SignalMetrics(
 /// </summary>
 public record DeviceState(
     bool Connected,
-    string DriverKey,
-    string HardwareKey,
+    /// <summary>Which kind of radio ("sdrplay", "simulated", ...).</summary>
+    string Backend,
+    /// <summary>The radio's model name, for display.</summary>
+    string Model,
     string Serial,
     double HwCenterHz,
     double SampleRateHz,
-    double GainDb,
-    bool AgcEnabled,
-    string Antenna,
-    string[] AvailableAntennas,
+    bool Agc,
+    /// <summary>Current value of each gain stage, by stage id.</summary>
+    Dictionary<string, double> Gains,
+    /// <summary>Current value of each option, by option id ("on"/"off" for toggles, the chosen label for choices).</summary>
+    Dictionary<string, string> Options,
+    /// <summary>What the connected radio can do. Null when nothing is connected. The UI draws its controls from this.</summary>
+    RadioCapabilities? Capabilities,
     DemodDescriptor[] Demods);
 
-/// <summary>Lightweight device descriptor returned by ListDevices.</summary>
-public record DeviceInfo(string Serial, string HwVer, bool InUse);
+/// <summary>A radio the server can open. Id is "backend:serial" and is what Connect takes.</summary>
+public record DeviceInfo(string Id, string Backend, string Name, string Serial, bool InUse);
 
 /// <summary>
 /// Immutable snapshot of one demodulator's configuration.
@@ -122,4 +131,3 @@ public record DemodDescriptor(
 // ── Enumerations ───────────────────────────────────────────────────────────────
 
 public enum DemodMode { AM, FM, NFM, WFM, USB, LSB, CW, DSBSC }
-public enum AntennaPort { Antenna_A, Antenna_B, Hi_Z }

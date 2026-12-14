@@ -16,6 +16,7 @@ public static class AuthCli
           add <name> [--role owner|viewer] [--email <google address>] [--password <pw>]
           passwd <name> [--password <pw>]        Set a new password (asked for if not given)
           role <name> owner|viewer
+          tune <name> on|off          let a viewer retune the radio
           email <name> <address>                 Set the Google address ("" removes it)
           disable <name> | enable <name> | remove <name>
           guests on|off                          Let anyone who can reach Radiance listen and watch
@@ -54,7 +55,7 @@ public static class AuthCli
         {
             case "list":
                 foreach (var u in m.Users())
-                    Console.WriteLine($"{u.Username,-24} {u.Role,-7} {(u.Disabled ? "disabled" : "active"),-9} {(u.PasswordHash is not null ? "password" : ""),-9} {u.Email}");
+                    Console.WriteLine($"{u.Username,-24} {u.Role,-7} {(u.Role == Roles.Owner ? "tunes" : u.CanTune ? "tunes" : "listens"),-8} {(u.Disabled ? "disabled" : "active"),-9} {(u.PasswordHash is not null ? "password" : ""),-9} {u.Email}");
                 foreach (var g in m.Members()) Console.WriteLine($"{g.Email,-24} viewer  domain    (joined through an allowed Google domain)");
                 var s = m.Settings();
                 Console.WriteLine($"\nGuests: {(s.AllowGuests ? "allowed" : "off")}   Google: {(s.GoogleEnabled ? "on" : "off")}   Domains: {(s.AllowedDomains.Count == 0 ? "none" : string.Join(", ", s.AllowedDomains))}");
@@ -68,6 +69,9 @@ public static class AuthCli
                 Console.WriteLine("Password changed. Their open sessions end."); return 0;
             case "role":
                 m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, Arg(2, "role"), null, null); Console.WriteLine("Done."); return 0;
+            case "tune":
+                m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, null, null, null, Arg(2, "on|off") == "on");
+                Console.WriteLine("Done. Their open sessions end."); return 0;
             case "email":
                 m.Update(m.ByUsername(Arg(1, "username")).Id, null, Arg(2, "address"), null, null, null); Console.WriteLine("Done."); return 0;
             case "disable": case "enable":

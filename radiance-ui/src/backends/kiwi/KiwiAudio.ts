@@ -139,6 +139,12 @@ class KiwiAudio {
       this.gain.gain.setTargetAtTime(this.muted || this.ducked ? 0 : this.volume, this.ctx.currentTime, 0.02)
   }
 
+  /** Audio that is played somewhere else (a local radio's demodulator) offered to the same listeners: decoders, the waveform,
+   *  the recorder. Nothing is played from here. */
+  tap(samples: Float32Array, rate: number) {
+    this.listeners.forEach(fn => fn(samples, rate, 0))
+  }
+
   push(samples: Float32Array, rate: number, gapPackets = 0) {
     this.listeners.forEach(fn => fn(samples, rate, gapPackets))
     if (!this.enabled || !this.node) return

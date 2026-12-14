@@ -5,7 +5,7 @@ import type { ApiResult } from './auth'
 // These calls go over that window's message channel (see host.ts), so they only work there.
 
 export interface PersonRow {
-  id: string; username: string; displayName: string; email: string | null; role: 'owner' | 'viewer'
+  id: string; username: string; displayName: string; email: string | null; role: 'owner' | 'viewer'; canTune: boolean
   disabled: boolean; hasPassword: boolean; lastLoginUtc: string | null; addedBy: string | null
 }
 

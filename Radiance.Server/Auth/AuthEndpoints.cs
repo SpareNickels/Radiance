@@ -27,7 +27,7 @@ public static class AuthEndpoints
                 local,
                 signedIn,
                 guest = signedIn && Id(ctx) == AuthSetup.GuestId,
-                user = signedIn ? new { id = Id(ctx), name = ctx.User.Identity!.Name, role = Role(ctx) } : null,
+                user = signedIn ? new { id = Id(ctx), name = ctx.User.Identity!.Name, role = Role(ctx), canTune = AuthSetup.CanTune(ctx.User) } : null,
                 // A server nobody has been added to cannot be signed in to from elsewhere: setting up happens at the computer.
                 needsSetup = !signedIn && !store.HasUsers(),
                 google = store.GoogleReady(),

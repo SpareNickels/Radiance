@@ -19,7 +19,7 @@ flowchart LR
         Static["Serves the app"]
         Catalog["Catalog service<br/>list, health, regions"]
         Relay["Relay<br/>ws:// to wss://"]
-        Hub["Local radio hub (SignalR)<br/>SDRplay + DSP"]
+        Hub["Local radio hub (SignalR)<br/>radio backends (SDRplay, simulated) + DSP"]
     end
 
     subgraph Remote["Receiver on the internet"]
@@ -261,7 +261,7 @@ sequenceDiagram
     participant B as Browser
     participant H as RadioHub (SignalR)
     participant D as DSP + driver
-    participant R as Radio (SDRplay)
+    participant R as Radio (any backend)
 
     B->>H: Connect, set center frequency, add demodulators
     H->>D: Configure

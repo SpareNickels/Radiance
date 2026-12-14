@@ -216,11 +216,11 @@ sealed class TrayContext : ApplicationContext
             // People and sign-in: this tray writes the files, and the server reads them (within a couple of seconds).
             case "people": return PeopleState();
             case "personAdd":
-                people.Create(Str(args, "username"), Str(args, "displayName"), Str(args, "email"), Str(args, "role"), Str(args, "password"));
+                people.Create(Str(args, "username"), Str(args, "displayName"), Str(args, "email"), Str(args, "role"), Str(args, "password"), Bool(args, "canTune") ?? false);
                 return PeopleState();
             case "personEdit":
                 people.Update(Str(args, "id") ?? "", Str(args, "displayName"), Str(args, "email"), Str(args, "role"), Str(args, "password"),
-                    args.TryGetProperty("disabled", out var dis) && dis.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False ? dis.GetBoolean() : null);
+                    args.TryGetProperty("disabled", out var dis) && dis.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False ? dis.GetBoolean() : null, Bool(args, "canTune"));
                 return PeopleState();
             case "personRemove": people.Delete(Str(args, "id") ?? ""); return PeopleState();
             case "authSave":
@@ -245,7 +245,7 @@ sealed class TrayContext : ApplicationContext
         var s = people.Settings();
         return new
         {
-            users = people.Users().Select(u => new { u.Id, u.Username, u.DisplayName, u.Email, u.Role, u.Disabled, hasPassword = u.PasswordHash is not null, u.LastLoginUtc, u.AddedBy }),
+            users = people.Users().Select(u => new { u.Id, u.Username, u.DisplayName, u.Email, u.Role, u.CanTune, u.Disabled, hasPassword = u.PasswordHash is not null, u.LastLoginUtc, u.AddedBy }),
             members = people.Members().Select(m => new { m.Email, m.Name, m.LastLoginUtc }),
             settings = new { s.AllowGuests, s.GoogleEnabled, s.GoogleClientId, googleHasSecret = !string.IsNullOrEmpty(s.GoogleClientSecret), s.AllowedDomains },
         };

@@ -21,7 +21,7 @@ export type SourceKind = 'kiwi' | 'hub'
 
 export const SOURCE_CAPABILITIES: Record<SourceKind, ReadonlySet<Capability>> = {
   kiwi: new Set<Capability>(['tune', 'serverZoom', 'remoteAgc', 'audioTap']),
-  hub:  new Set<Capability>(['tune', 'multiDemod', 'hardwareControl']),
+  hub:  new Set<Capability>(['tune', 'multiDemod', 'hardwareControl', 'audioTap']),
 }
 
 export const CAPABILITY_LABEL: Record<Capability, string> = {

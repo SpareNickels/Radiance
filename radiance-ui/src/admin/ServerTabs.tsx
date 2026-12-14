@@ -68,14 +68,20 @@ export function UpdatesTab({ checkNow }: { checkNow: boolean }) {
   const install = async () => { setBusy(true); setProgress(0); await call('update'); setBusy(false); setProgress(null) }
   return (
     <>
-      <div className="st-section st-section--first">Radiance {state.version}</div>
+      <div className="st-section st-section--first">Version</div>
+      <div className={`adm-versions${state.pending ? ' has-update' : ''}`}>
+        <div><span className="adm-ver-k">Current version</span><span className="adm-ver-v">{state.version}</span></div>
+        {state.pending
+          ? <div className="adm-ver-new"><span className="adm-ver-k">New version available</span><span className="adm-ver-v">{state.pending.version}</span></div>
+          : <div><span className="adm-ver-k">Status</span><span className="adm-ver-v">{checked && !error ? 'Up to date' : 'Not checked yet'}</span></div>}
+      </div>
       {!state.installed && <div className="st-note">This copy was not installed with the installer, so it cannot update itself.</div>}
       <div className="st-row">
         <button className="rack-tool-btn" disabled={busy || !state.installed} onClick={() => void check()}>{busy && progress === null ? 'Checking…' : 'Check for updates'}</button>
         {state.pending && <button className="rack-tool-btn" disabled={busy} onClick={() => void install()}>Update to {state.pending.version} and restart</button>}
       </div>
       {progress !== null && <div className="st-note">Downloading… {progress}%</div>}
-      {checked && !state.pending && !error && <div className="st-note">You have the latest version.</div>}
+      {state.pending && <div className="st-section">What's new</div>}
       {state.pending && <pre className="adm-notes">{state.pending.notes || 'No release notes.'}</pre>}
       <div className="st-section">Automatic</div>
       <Toggle label="Check for updates automatically" checked={state.checkForUpdates} disabled={!state.installed} hint="About every six hours"

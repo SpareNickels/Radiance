@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { getConnection, HubConnectionState, Push, Invoke } from '../lib/signalr';
 import { useSettings } from './settingsStore';
+import { canRetune } from '../lib/auth';
 import {
   type ReceiverState,
   type HardwareState,
@@ -10,7 +11,7 @@ import {
   type WaterfallLine,
   type ConnectionStatus,
   type DemodMode,
-  type AntennaPort,
+  type RadioCapabilities,
   DEFAULT_RECEIVER_STATE,
   isInSpan,
 } from '../types/radio';
@@ -20,12 +21,25 @@ import type { KiwiConnectOptions } from '../backends/kiwi/KiwiSession';
 
 export type BackendKind = 'hub' | 'kiwi';
 
+/** The connected local radio: what it is, its current gain and option values, and what it can do (the controls are drawn from that). */
+export interface RadioInfo {
+  backend: string; model: string; serial: string;
+  agc: boolean;
+  gains: Record<string, number>;
+  options: Record<string, string>;
+  capabilities: RadioCapabilities;
+}
+
+const OUT_OF_SPAN = 'That frequency is outside what the radio is covering now, and your account cannot retune it.';
+
 // ── Store shape ───────────────────────────────────────────────────────────────
 
 interface ReceiverStore {
   state:             ReceiverState;
   connectionStatus:  ConnectionStatus;
   availableDevices:  DeviceInfo[];
+  /** The connected local radio, or null when none is. */
+  radio:             RadioInfo | null;
 
   // Which source feeds the rack: the local SignalR hub, or a remote KiwiSDR
   // reached directly from the browser.
@@ -55,7 +69,7 @@ interface ReceiverStore {
   // ── Connection ─────────────────────────────────────────────────────────────
   start:            () => Promise<void>;
   refreshDevices:   () => Promise<void>;
-  connectDevice:    (serial?: string) => Promise<void>;
+  connectDevice:    (deviceId?: string) => Promise<void>;
   disconnectDevice: () => Promise<void>;
   disconnectHub:    () => Promise<void>;
 
@@ -63,8 +77,9 @@ interface ReceiverStore {
   // These touch the hardware LO — only needed when moving outside the current span.
   setHwCenter:  (hz: number) => Promise<void>;
   setSampleRate:(hz: number) => Promise<void>;
-  setGain:      (db: number, agc: boolean) => Promise<void>;
-  setAntenna:   (port: AntennaPort) => Promise<void>;
+  setGainStage: (stage: string, value: number) => Promise<void>;
+  setAgc:       (enabled: boolean) => Promise<void>;
+  setOption:    (id: string, value: string) => Promise<void>;
 
   // ── View (client-side only, never sent to server) ──────────────────────────
   setViewCenter:(hz: number) => void;
@@ -134,10 +149,6 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       const newHw: HardwareState = {
         hwCenterHz:   ds.hwCenterHz   > 0 ? ds.hwCenterHz   : hw.hwCenterHz,
         sampleRateHz: ds.sampleRateHz > 0 ? ds.sampleRateHz : hw.sampleRateHz,
-        gainDb:       ds.gainDb,
-        agcEnabled:   ds.agcEnabled,
-        lnaState:     hw.lnaState,   // server doesn't push this explicitly
-        antenna:      (ds.antenna as AntennaPort) ?? hw.antenna,
         spanLowHz:    (ds.hwCenterHz   > 0 ? ds.hwCenterHz   : hw.hwCenterHz)
                         - (ds.sampleRateHz > 0 ? ds.sampleRateHz : hw.sampleRateHz) / 2,
         spanHighHz:   (ds.hwCenterHz   > 0 ? ds.hwCenterHz   : hw.hwCenterHz)
@@ -162,6 +173,9 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
           view:     newView,
           demods:   ds.demods,
         },
+        radio: ds.connected && ds.capabilities
+          ? { backend: ds.backend, model: ds.model, serial: ds.serial, agc: ds.agc, gains: ds.gains, options: ds.options, capabilities: ds.capabilities }
+          : null,
         connectionStatus: ds.connected ? 'Receiving' : 'Connected',
       };
     });
@@ -218,6 +232,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     state:             DEFAULT_RECEIVER_STATE,
     connectionStatus:  'Disconnected',
     availableDevices:  [],
+    radio:             null,
     backend:           'hub',
     kiwiError:         null,
     kiwiHost:          null,
@@ -266,16 +281,10 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       await invoke(Invoke.ListDevices);
     },
 
-    async connectDevice(serial = '') {
+    async connectDevice(deviceId = '') {
       const { hardware } = get().state;
-      await invoke(Invoke.Connect, {
-        serial,
-        frequencyHz:  hardware.hwCenterHz,
-        sampleRateHz: hardware.sampleRateHz,
-        lnaState:     hardware.lnaState,
-        agc:          hardware.agcEnabled,
-        antenna:      0,
-      });
+      // Frequency and rate of 0 keep what the server used last; the radio picks the nearest rate it offers.
+      await invoke(Invoke.Connect, { deviceId, frequencyHz: hardware.hwCenterHz, sampleRateHz: hardware.sampleRateHz });
     },
 
     async disconnectDevice() {
@@ -321,15 +330,10 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       await invoke(Invoke.SetSampleRate, { sps: hz });
     },
 
-    async setGain(db, agc) {
-      set(s => ({ state: { ...s.state, hardware: { ...s.state.hardware, gainDb: db, agcEnabled: agc } } }));
-      await invoke(Invoke.SetGain, { db, agc });
-    },
-
-    async setAntenna(port) {
-      set(s => ({ state: { ...s.state, hardware: { ...s.state.hardware, antenna: port } } }));
-      await invoke(Invoke.SetAntenna, { port });
-    },
+    // The server answers each of these with a DeviceState, which is what updates the screen.
+    async setGainStage(stage, value) { await invoke(Invoke.SetGainStage, { stage, value }); },
+    async setAgc(enabled)            { await invoke(Invoke.SetAgc, { enabled }); },
+    async setOption(id, value)       { await invoke(Invoke.SetOption, { id, value }); },
 
     // ── View (client-side only) ───────────────────────────────────────────────
 
@@ -360,6 +364,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       // The server would also do this, but retuning here first keeps the
       // optimistic hardware state consistent before the DeviceState push arrives.
       if (!isInSpan(hardware, hz)) {
+        if (!canRetune()) throw new Error(OUT_OF_SPAN);
         await get().setHwCenter(hz);
       }
 
@@ -387,6 +392,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       }
       const { hardware } = get().state;
       if (!isInSpan(hardware, hz)) {
+        if (!canRetune()) throw new Error(OUT_OF_SPAN);
         await get().setHwCenter(hz);
       }
       await invoke(Invoke.UpdateDemod, { id, frequencyHz: hz, mode, filterLowHz: loHz, filterHighHz: hiHz });
@@ -449,6 +455,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 // ── Selectors ─────────────────────────────────────────────────────────────────
 
 export const selectHardware    = (s: ReceiverStore) => s.state.hardware;
+export const selectRadio       = (s: ReceiverStore) => s.radio;
 export const selectView        = (s: ReceiverStore) => s.state.view;
 export const selectDemods      = (s: ReceiverStore) => s.state.demods;
 export const selectStatus      = (s: ReceiverStore) => s.connectionStatus;

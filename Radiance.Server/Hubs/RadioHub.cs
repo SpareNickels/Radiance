@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Radiance.Server.Auth;
 using Radiance.Shared.Auth;
@@ -79,154 +79,61 @@ public class RadioHub : Hub<IRadioClient>
     }
 
     /// <summary>
-    /// Selects and initializes a device, then broadcasts the new state.
-    /// On failure the state is still broadcast so clients reflect the (unchanged) reality.
+    /// Opens a radio (by the id ListDevices gave) and starts streaming, then broadcasts the new state. A failure is reported to the
+    /// caller with a plain message; the state is still broadcast so clients show what is actually true.
     /// </summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
+    [Authorize(Roles = Roles.Owner)]   // the radio is shared: choosing it and its gain, antenna and so on is the owner's
     public async Task Connect(ConnectCmd cmd)
     {
-        try
-        {
-            _radio.Connect(cmd);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "Connect failed for serial '{Serial}'", cmd.Serial);
-        }
-
-        await BroadcastStateAndDevices();
+        try { await Do(() => _radio.Connect(cmd), "Connect", true); }
+        finally { await BroadcastStateAndDevices(); }
     }
 
-    /// <summary>
-    /// Stops streaming and releases the device, then broadcasts the new state.
-    /// </summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
+    [Authorize(Roles = Roles.Owner)]
     public async Task Disconnect()
     {
         _radio.Disconnect();
         await BroadcastStateAndDevices();
     }
 
-    // ── Hardware configuration ────────────────────────────────────────────────
+    // ── Radio settings ────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Retunes the hardware LO to a new center frequency.
-    /// This shifts the entire captured span — all active demodulators will
-    /// be validated against the new span and removed if they fall outside it.
-    /// Only call this when you genuinely need to move outside the current span;
-    /// repositioning a demodulator within the span uses UpdateDemod instead.
+    /// Moves the radio's center frequency, shifting the whole captured span for everyone listening. Allowed for owners and for
+    /// viewers given "may retune the radio". Moving a demodulator inside the current span needs no such permission.
     /// </summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
-    public async Task SetHwCenter(SetHwCenterCmd cmd)
-    {
-        try
-        {
-            _radio.SetHwCenter(cmd.Hz);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "SetHwCenter failed (Hz={Hz})", cmd.Hz);
-        }
+    [Authorize(Policy = AuthSetup.TunePolicy)]
+    public Task SetHwCenter(SetHwCenterCmd cmd) => Change(() => _radio.SetHwCenter(cmd.Hz), "SetHwCenter");
 
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    /// <summary>Changes the span width (one of the rates the radio lists). Same permission as SetHwCenter.</summary>
+    [Authorize(Policy = AuthSetup.TunePolicy)]
+    public Task SetSampleRate(SetSampleRateCmd cmd) => Change(() => _radio.SetSampleRate(cmd.Sps), "SetSampleRate");
 
-    /// <summary>
-    /// Changes the hardware sample rate, which also changes the span width.
-    /// Active demodulators outside the new span are removed.
-    /// </summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
-    public async Task SetSampleRate(SetSampleRateCmd cmd)
-    {
-        try
-        {
-            _radio.SetSampleRate(cmd.Sps);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "SetSampleRate failed (Sps={Sps})", cmd.Sps);
-        }
+    [Authorize(Roles = Roles.Owner)]
+    public Task SetGainStage(SetGainStageCmd cmd) => Change(() => _radio.SetGainStage(cmd.Stage, cmd.Value), "SetGainStage");
 
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    [Authorize(Roles = Roles.Owner)]
+    public Task SetAgc(SetAgcCmd cmd) => Change(() => _radio.SetAgc(cmd.Enabled), "SetAgc");
 
-    /// <summary>
-    /// Adjusts hardware gain. When AGC is disabled, Db is passed to the service
-    /// which converts it to the appropriate LNA state for the connected hardware.
-    /// </summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
-    public async Task SetGain(SetGainCmd cmd)
-    {
-        try
-        {
-            _radio.SetGain(cmd);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "SetGain failed");
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
-    }
-
-    /// <summary>Selects the physical antenna port on the hardware.</summary>
-    [Authorize(Roles = Roles.Owner)]   // the tuner is shared: viewers listen, owners tune
-    public async Task SetAntenna(SetAntennaCmd cmd)
-    {
-        try
-        {
-            _radio.SetAntenna((int)cmd.Port);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "SetAntenna failed (Port={Port})", cmd.Port);
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    /// <summary>Sets an antenna, bias-T, notch or other option the connected radio lists.</summary>
+    [Authorize(Roles = Roles.Owner)]
+    public Task SetOption(SetOptionCmd cmd) => Change(() => _radio.SetOption(cmd.Id, cmd.Value), "SetOption");
 
     // ── Demodulator lifecycle ─────────────────────────────────────────────────
 
     /// <summary>
-    /// Creates a new demodulator at the requested frequency.
-    /// If the frequency falls outside the current hardware span, the service
-    /// will retune the hardware LO first.
-    /// Returns the assigned demodulator ID, or null on failure.
-    /// All clients receive the updated device state (which includes the new demod).
+    /// Creates a demodulator and returns its id. If the frequency is outside the current span the radio would have to be retuned,
+    /// which only owners and people allowed to retune may do; everyone else gets a clear error instead.
     /// </summary>
     public async Task<string?> CreateDemod(CreateDemodCmd cmd)
     {
         string? id = null;
-        try
-        {
-            id = _radio.CreateDemod(cmd);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "CreateDemod failed (FrequencyHz={Hz})", cmd.FrequencyHz);
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
+        await Change(() => id = _radio.CreateDemod(cmd, AuthSetup.CanTune(Context.User!)), "CreateDemod");
         return id;
     }
 
-    /// <summary>
-    /// Updates an existing demodulator's frequency, mode, or filter.
-    /// If the new frequency is outside the current span, the hardware is retuned.
-    /// </summary>
-    public async Task UpdateDemod(UpdateDemodCmd cmd)
-    {
-        try
-        {
-            _radio.UpdateDemod(cmd);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "UpdateDemod failed (Id={Id})", cmd.Id);
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    public Task UpdateDemod(UpdateDemodCmd cmd) =>
+        Change(() => _radio.UpdateDemod(cmd, AuthSetup.CanTune(Context.User!)), "UpdateDemod");
 
     /// <summary>
     /// Destroys a demodulator and frees its DSP resources.
@@ -359,6 +266,30 @@ public class RadioHub : Hub<IRadioClient>
     /// Used after Connect/Disconnect where both may have changed simultaneously.
     /// ListDevices is guarded separately so a failure there doesn't suppress the state push.
     /// </summary>
+    /// <summary>Runs a change, then tells everyone the state. A refusal reaches the caller as a plain message.</summary>
+    private async Task Change(Action change, string what)
+    {
+        try { await Do(change, what, false); }
+        finally { await Clients.All.DeviceState(_radio.GetState()); }
+    }
+
+    private Task Do(Action change, string what, bool alwaysTell)
+    {
+        try { change(); }
+        catch (HubException) { throw; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            _log.LogWarning("{What}: {Message}", what, ex.Message);
+            throw new HubException(ex.Message.Split(" (Parameter")[0]);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "{What} failed", what);
+            throw new HubException(alwaysTell ? $"The radio could not be opened: {ex.Message}" : $"That change failed: {ex.Message}");
+        }
+        return Task.CompletedTask;
+    }
+
     private async Task BroadcastStateAndDevices()
     {
         await Clients.All.DeviceState(_radio.GetState());

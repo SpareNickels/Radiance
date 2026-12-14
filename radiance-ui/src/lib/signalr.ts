@@ -44,8 +44,9 @@ export const Invoke = {
   // Hardware (moves the LO — affects the whole span)
   SetHwCenter:  'SetHwCenter',
   SetSampleRate:'SetSampleRate',
-  SetGain:      'SetGain',
-  SetAntenna:   'SetAntenna',
+  SetGainStage: 'SetGainStage',
+  SetAgc:       'SetAgc',
+  SetOption:    'SetOption',
 
   // Demodulator lifecycle
   CreateDemod:     'CreateDemod',

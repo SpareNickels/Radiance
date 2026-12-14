@@ -30,11 +30,11 @@ export default function LocalRadio() {
   // already have means the server was there.
   const serverUp = onWeb ? devices.length > 0 : status === 'Connected' || status === 'Receiving' || status === 'Reconnecting'
   const active = onWeb ? undefined : devices.find(d => d.inUse)
-  const spec = localSpec((active ?? devices[0])?.hwVer)
+  const spec = localSpec((active ?? devices[0])?.name)
 
   return (
     <>
-      <VfdScreen palette="green" header={<span>{active ? active.hwVer : 'LOCAL RADIO'}</span>}>
+      <VfdScreen palette="green" header={<span>{active ? active.name : 'LOCAL RADIO'}</span>}>
         <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <span>{onWeb ? 'WEB RECEIVER ACTIVE' : status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO') : 'SERVER OFFLINE'}</span>
           <span>{!onWeb && status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
@@ -62,18 +62,18 @@ export default function LocalRadio() {
       )}
 
       {serverUp && devices.map(d => (
-        <div key={d.serial} style={{
+        <div key={d.id} style={{
           display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, padding: '4px 6px', background: '#0a0d0f',
           border: `1px solid ${d.inUse && !onWeb ? 'var(--accent-dim)' : 'var(--border)'}`,
         }}>
           <div className={`faceplate-led ${d.inUse && !onWeb ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...mono, fontSize: fs(10), color: d.inUse && !onWeb ? 'var(--accent)' : 'var(--text-primary)' }}>{d.hwVer}</div>
+            <div style={{ ...mono, fontSize: fs(10), color: d.inUse && !onWeb ? 'var(--accent)' : 'var(--text-primary)' }}>{d.name}</div>
             <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.serial}</div>
           </div>
           {d.inUse && !onWeb
             ? <button style={{ ...btn, color: 'var(--warn)' }} disabled={busy} onClick={() => void run(stop)}>■ Stop</button>
-            : <button style={btn} disabled={busy} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.serial) })}>▶ Connect</button>}
+            : <button style={btn} disabled={busy} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.id) })}>▶ Connect</button>}
         </div>
       ))}
       {serverUp && devices.length > 0 && (

@@ -45,7 +45,7 @@ public sealed class AuthManager
 
     // ── People ───────────────────────────────────────────────────────────────
 
-    public User Create(string? username, string? displayName, string? email, string? role, string? password)
+    public User Create(string? username, string? displayName, string? email, string? role, string? password, bool canTune = false)
     {
         var name = AuthRules.Norm(username);
         AuthRules.ValidateName(name);
@@ -60,14 +60,14 @@ public sealed class AuthManager
             if (users.Any(u => u.Username == name)) throw new AuthException("That username is already taken.");
             if (email is not null && users.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
                 throw new AuthException("That Google address already belongs to another user.");
-            var user = new User { Username = name, DisplayName = (displayName ?? "").Trim() is { Length: > 0 } d ? d : name, Email = email, Role = role!, PasswordHash = hash, AddedBy = "manager" };
+            var user = new User { Username = name, DisplayName = (displayName ?? "").Trim() is { Length: > 0 } d ? d : name, Email = email, Role = role!, CanTune = canTune, PasswordHash = hash, AddedBy = "manager" };
             AuthDb.Insert(c, user);
             return user;
         });
     }
 
     /// <summary>Change a person. Anything left null stays as it was; an empty email removes Google access.</summary>
-    public User Update(string id, string? displayName, string? email, string? role, string? newPassword, bool? disabled)
+    public User Update(string id, string? displayName, string? email, string? role, string? newPassword, bool? disabled, bool? canTune = null)
     {
         string? hash = null;
         if (!string.IsNullOrEmpty(newPassword)) { AuthRules.CheckPassword(newPassword); hash = Passwords.Hash(newPassword); }
@@ -91,6 +91,7 @@ public sealed class AuthManager
                 if (!Roles.Valid(role)) throw new AuthException("Choose a role: owner or viewer.");
                 u.Role = role; stamp = true;
             }
+            if (canTune is { } ct && ct != u.CanTune) { u.CanTune = ct; stamp = true; }
             if (hash is not null) { u.PasswordHash = hash; stamp = true; }
             if (disabled is { } dis && dis != u.Disabled) { u.Disabled = dis; stamp = true; }
             if (stamp) u.Stamp = Guid.NewGuid().ToString("N");
