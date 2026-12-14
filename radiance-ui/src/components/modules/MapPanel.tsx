@@ -4,6 +4,7 @@ import type { Topology } from 'topojson-specification'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useRadioLocation, parseLocationInput, latLonToGrid, gridToLatLon } from '../../lib/location'
+import { showCallsign, useCallsign } from '../../store/callsignStore'
 import { lookupCall, loadPrefixTable, onPrefixTableReady } from '../../lib/callsign'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import { useSettings, useModuleSetting } from '../../store/settingsStore'
@@ -41,7 +42,7 @@ export interface Station {
   ageMs: number; text: string; snr: number | null; freqHz: number; country?: string; grid?: string
 }
 const NO_LINES: IonoLine[] = []
-export interface Hit { x: number; y: number; r: number; label: string }
+export interface Hit { x: number; y: number; r: number; label: string; call?: string }
 
 // ── Coastlines ─────────────────────────────────────────────────────────────
 // Natural Earth 110 m land, bundled (world-atlas), loaded on first use. Rings are cut at ±180°.
@@ -92,7 +93,7 @@ function nightLayer(when: Date): HTMLCanvasElement {
 
 export interface View { z: number; lon: number; lat: number }   // zoom factor and the point at the center
 const HOME_VIEW: View = { z: 1, lon: 0, lat: 0 }
-const MAX_ZOOM = 8
+const MAX_ZOOM = 32
 
 /** East-west the map wraps forever, so longitude is just folded back into range. North-south it stops
  *  with the poles at the center of the view (so any point can be centered), and is locked level when fully zoomed out. */
@@ -110,7 +111,7 @@ function zoomView(v: View, px: number, py: number, f: number, width: number): Vi
   return { z, lon: lonA - (px - width / 2) / (width * z) * 360, lat: latA + (py - h / 2) / (h * z) * 180 }
 }
 
-interface Scene { view: View; w: number; h: number; dpr: number; night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean; maxAgeMs: number; stations: Station[]; rx: LatLon | null; home: LatLon | null; when: Date; iono: IonoLine[] }
+interface Scene { view: View; w: number; h: number; dpr: number; night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean; maxAgeMs: number; stations: Station[]; rx: LatLon | null; home: LatLon | null; when: Date; iono: IonoLine[]; selected?: string | null }
 
 function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
   const hits: Hit[] = []
@@ -143,7 +144,7 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
   if (s.grid) {
     ctx.strokeStyle = 'rgba(0,212,255,0.09)'; ctx.lineWidth = 1
     ctx.beginPath()
-    const step = z < 2.5 ? 30 : z < 5 ? 10 : 5          // finer lines as you zoom in
+    const step = z < 2.5 ? 30 : z < 5 ? 10 : z < 12 ? 5 : z < 24 ? 2 : 1          // finer lines as you zoom in
     for (let lon = -180; lon < 180; lon += step) { ctx.moveTo(X(lon), northPole); ctx.lineTo(X(lon), southPole) }
     if (k === 0) for (let lat = -90 + step; lat < 90; lat += step) { ctx.moveTo(0, Y(lat)); ctx.lineTo(w, Y(lat)) }
     ctx.stroke()
@@ -231,6 +232,17 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
       ctx.stroke()
     }
   }
+  const pick = s.selected ? ordered.find(st => st.call.toUpperCase() === s.selected) : undefined   // the callsign shown in the Callsign module
+  if (pick && s.rx) {
+    ctx.lineWidth = 1.8; ctx.strokeStyle = C_YOU; ctx.shadowColor = C_YOU; ctx.shadowBlur = 6
+    ctx.beginPath()
+    if (s.arcs) curve(s.rx, pick)
+    else {
+      const pts = greatCircle(s.rx, pick)
+      pts.forEach((p, i) => { const jump = i > 0 && Math.abs(p.lon - pts[i - 1].lon) > 180; if (i === 0 || jump) ctx.moveTo(X(p.lon), Y(p.lat)); else ctx.lineTo(X(p.lon), Y(p.lat)) })
+    }
+    ctx.stroke(); ctx.shadowBlur = 0
+  }
   for (const st of ordered) {
     const x = X(st.lon), y = Y(st.lat), a = fade(st)
     ctx.globalAlpha = a; ctx.fillStyle = C_HEARD; ctx.strokeStyle = C_HEARD; ctx.shadowColor = C_HEARD; ctx.shadowBlur = 5; ctx.lineWidth = 1.2
@@ -238,7 +250,8 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
     if (st.precise) { ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill() }
     else { ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.stroke() }
     ctx.shadowBlur = 0; ctx.globalAlpha = 1
-    addHit({ x, y, r: 8, label: `${st.call}${st.country ? ' · ' + st.country : ''}${st.precise ? ' · ' + st.grid : ' · country only'}${st.snr !== null ? ` · ${st.snr} dB` : ''} · ${Math.max(0, Math.round(st.ageMs / 60000))} min ago` })
+    if (st === pick) { ctx.strokeStyle = C_YOU; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke() }
+    addHit({ x, y, r: 8, call: st.call, label: `${st.call}${st.country ? ' · ' + st.country : ''}${st.precise ? ' · ' + st.grid : ' · country only'}${st.snr !== null ? ` · ${st.snr} dB` : ''} · ${Math.max(0, Math.round(st.ageMs / 60000))} min ago` })
   }
 
   // Receiver: a ring with a dot. You: a small diamond.
@@ -301,6 +314,8 @@ export default function MapPanel() {
 
   const canvas = useRef<HTMLCanvasElement>(null)
   const hits = useRef<Hit[]>([])
+  const selCall = useCallsign(s => s.current)?.toUpperCase() ?? null
+  const downAt = useRef<{ x: number; y: number } | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [width, setWidth] = useState(0)
   const [now, setNow] = useState(() => new Date())
@@ -352,10 +367,10 @@ export default function MapPanel() {
     if (!canvas.current || width < 40) return
     const dpr = window.devicePixelRatio || 1, arcs = lines === 'arcs'
     hits.current = globe
-      ? drawGlobe(canvas.current, { view: pan ? gv : { ...gv, z: 1 }, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines, land: landRings,
+      ? drawGlobe(canvas.current, { selected: selCall, view: pan ? gv : { ...gv, z: 1 }, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines, land: landRings,
           colors: { you: C_YOU, rx: C_RX, heard: C_HEARD, sun: C_SUN }, theme: { accent: css('--accent', '#00d4ff'), dim: css('--accent-dim', '#007a99'), bg: css('--bg-deep', '#060809'), border: css('--border-bright', '#2a3a47') } })
-      : draw(canvas.current, { view: pan ? view : HOME_VIEW, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines })
-  }, [width, height, globe, gview, lines, view, pan, now, night, ionoLines, grid, arc, spokes, maxAgeMs, stations, rx?.lat, rx?.lon, homePt?.lat, homePt?.lon, landReady]) // eslint-disable-line react-hooks/exhaustive-deps
+      : draw(canvas.current, { selected: selCall, view: pan ? view : HOME_VIEW, w: width, h: height, dpr, night, grid, arc, spokes, arcs, maxAgeMs, stations, rx, home: homePt, when: now, iono: ionoLines })
+  }, [selCall, width, height, globe, gview, lines, view, pan, now, night, ionoLines, grid, arc, spokes, maxAgeMs, stations, rx?.lat, rx?.lon, homePt?.lat, homePt?.lon, landReady]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving the globe (or switching rotation off) clears a pause, so the next visit starts turning straight away.
   const spinShowing = globe && spinOpt
@@ -428,6 +443,7 @@ export default function MapPanel() {
                 onPointerDown={e => {
                   if (!pan) return
                   e.currentTarget.setPointerCapture(e.pointerId)
+                  downAt.current = { x: e.clientX, y: e.clientY }
                   pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
                   gesture.current = pointers.current.size === 2 ? { dist: pinchDist() } : null
                 }}
@@ -462,6 +478,14 @@ export default function MapPanel() {
                   for (const h of hits.current) { const d = Math.hypot(h.x - x, h.y - y); if (d <= h.r && d < bd) { best = h; bd = d } }
                   setHover(best ? best.label : null)
                 }}
+                onClick={e => {                                                       // a click (not a drag) on a callsign shows it in the Callsign module
+                  const d = downAt.current
+                  if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return
+                  const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+                  let best: Hit | null = null, bd = Infinity
+                  for (const h of hits.current) { const dd = Math.hypot(h.x - x, h.y - y); if (dd <= h.r + 3 && dd < bd) { best = h; bd = dd } }
+                  if (best?.call) showCallsign(best.call)
+                }}
                 onDoubleClick={e => { if (!pan) return; if (globe) { zoomGlobe(1.6); return } const r = e.currentTarget.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 2) }} />
         {globe && spinOpt && pan && paused && (
           <div style={{ position: 'absolute', top: 6, left: 6 }}>
@@ -475,7 +499,7 @@ export default function MapPanel() {
               <MapBtn label="−" title="Zoom out" onClick={() => globe ? zoomGlobe(1 / 1.6) : zoomAt(width / 2, width / 4, 1 / 1.6)} disabled={(globe ? gv.z : view.z) <= 1} />
             </div>
             {(globe ? gview !== null : (view.z !== 1 || view.lon !== 0 || view.lat !== 0)) &&
-              <MapBtn label={globe ? 'Re-center' : 'Reset map'} title={globe ? 'Face the receiver again' : 'Back to the whole world'} onClick={() => globe ? setGview(null) : setViewRaw(HOME_VIEW)} wide />}
+              <MapBtn label="Reset" title={globe ? 'Face the receiver again' : 'Back to the whole world'} onClick={() => globe ? setGview(null) : setViewRaw(HOME_VIEW)} wide />}
           </div>
         )}
       </div>

@@ -34,7 +34,7 @@ if (-not $Version) {
     } else {
         $m = [regex]::Match($changelog, '(?m)^##\s+v(\d+\.\d+\.\d+)')
         if (-not $m.Success) { throw 'No version heading found at the top of the changelog.' }
-        $tagged = git rev-list -n 1 "v$($m.Groups[1].Value)" 2>$null
+        $tagged = git rev-parse -q --verify "refs/tags/v$($m.Groups[1].Value)^{commit}" 2>$null   # nothing (not an error) while the version has no tag yet
         if ($tagged -and $tagged -eq (git rev-parse HEAD)) { throw "v$($m.Groups[1].Value) is released and this is that commit. Add the next version's heading to the changelog first." }
         if ($tagged) { Write-Warning "Tag v$($m.Groups[1].Value) exists but HEAD has moved past it; treating $($m.Groups[1].Value) as still in progress." }
         $Version = '{0}-dev.{1}' -f $m.Groups[1].Value, [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')

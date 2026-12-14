@@ -31,3 +31,22 @@ export function useModuleSize(moduleId: string) {
   const toggleFold = () => setSize(size === 'minimized' ? (prev && prev !== 'minimized' ? prev : 'full') : 'minimized')
   return { size, setSize, toggleFold }
 }
+
+const placed = () => useLayoutStore.getState().layout.columns.flatMap(c => c.slots.map(s => s.moduleId))
+const sizeOf = (id: string, v: Viewport): ModuleSize => useLayoutStore.getState().layout.sizes?.[id] ?? defaultSize(id, v)
+
+/** True while some module on this tab is open, so the next press should fold them all. */
+export function useAnyOpen(): boolean {
+  const viewport = useViewport()
+  return useLayoutStore(s => s.layout.columns.some(c => c.slots.some(sl => (s.layout.sizes?.[sl.moduleId] ?? defaultSize(sl.moduleId, viewport)) !== 'minimized')))
+}
+
+/** Fold every module on this tab to its title bar, or open them all again (each to the size it had before it was folded). */
+export function setAllFolded(folded: boolean, viewport: Viewport) {
+  const { setModuleSize, layout } = useLayoutStore.getState()
+  for (const id of placed()) {
+    const cur = sizeOf(id, viewport)
+    if (folded) { if (cur !== 'minimized') setModuleSize(id, 'minimized', cur) }
+    else if (cur === 'minimized') { const prev = layout.sizesPrev?.[id]; setModuleSize(id, prev && prev !== 'minimized' ? prev : 'full') }
+  }
+}

@@ -1,3 +1,29 @@
+## v0.13.0 · December 14, 2026
+
+### Summary
+Radiance's own radio is now much closer to the web receivers: its controls come from what the radio can actually do, you choose who may retune it, and the people list is simpler.
+
+### New
+- **Choose who may tune the radio** — Each person's **Access** is one choice: **Listen only**, **Listen and tune**, or **Full control**. Retuning moves the radio for everyone listening, so only the people you allow can do it.
+- **SDRplay controls per model** — Gain, antenna, bias-T and notch filters now appear for the radio you have (RSP1A, RSP2, RSPduo, RSPdx and others), instead of one fixed set.
+- **A calmer first start** — A new install opens on a short welcome with just the Radio module, so you can connect first. A flip-through guide with pictures covers connecting, tuning, modules, tabs and layout, what different radios can do, and keyboard shortcuts. The rest of Radiance appears once you are connected. Reopen it any time from **Getting started** in the bottom bar, or replay the welcome from Settings, About.
+- **Collapse all and Expand all** — A button in the new bottom bar folds every module on the tab to its title bar, or opens them all again.
+- **Zoom controls in the app window** — A **−** and **+** with the current zoom sit in the bottom bar (Ctrl and the scroll wheel still work). Once you have zoomed, a small **Reset** appears to their left to return to 100%.
+- **Click a callsign on the map** — Clicking a callsign dot on the map shows it in the Callsign module, and wherever a callsign is shown, picking it highlights its dot and line on the map. The map also zooms further (flat 32×, globe 16×), its reset button now reads **Reset**, and the globe no longer swaps land and water as you rotate it.
+- **Supported radios** — A new **Radios** page (Settings, About) shows which modules each kind of radio can use and which stay hidden.
+
+### Improved
+- **People settings** — One short form to add or edit a person, with far less explanatory text.
+- **Signal analysis** — The Identify tab keeps a steady size, so the modules below it no longer jump around.
+- **Updates tab** — Shows your version and the new version side by side when an update is ready, and the switch labels no longer wrap.
+- **Local radio sound** — Decoders and the analysis tools now work with audio from your own radio, as they do for web receivers.
+- **Clearer errors** — When the radio refuses a change, you see why in plain words.
+
+### Fixed
+- **Server settings window** — It now scrolls when the content is taller than the window.
+- **App window right-click menu** — Browser items such as developer tools and open-in-browser no longer appear. Only the editing commands do.
+- **SDRplay gain and AGC** — Corrected how settings are sent to the radio, so gain, LNA state and AGC take effect as shown.
+
 ## v0.12.0 · December 13, 2026
 
 ### Summary

@@ -63,15 +63,48 @@ sealed class AppWindow : Form
         {
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && !IsOurs(u)) { e.Cancel = true; Opener.OpenInBrowser(e.Uri); }
         };
-        // A way out to the browser from the page itself.
+        core.Settings.AreDevToolsEnabled = false;
+        // This is an app window, not a browser: keep only the editing commands in the right-click menu (no "open in browser tab",
+        // "view source", "inspect", "save as" and the like), and no menu at all where there is nothing to edit.
         core.ContextMenuRequested += (_, e) =>
         {
-            var item = core.Environment.CreateContextMenuItem("Open this page in the browser", null, CoreWebView2ContextMenuItemKind.Command);
-            item.CustomItemSelected += (_, _) => Opener.OpenInBrowser(core.Source);
-            e.MenuItems.Insert(0, item);
+            var keep = new HashSet<string> { "cut", "copy", "paste", "pasteAsPlainText", "selectAll", "undo", "redo" };
+            for (var i = e.MenuItems.Count - 1; i >= 0; i--)
+                if (e.MenuItems[i].Kind != CoreWebView2ContextMenuItemKind.Separator && !keep.Contains(e.MenuItems[i].Name)) e.MenuItems.RemoveAt(i);
+            while (e.MenuItems.Count > 0 && e.MenuItems[0].Kind == CoreWebView2ContextMenuItemKind.Separator) e.MenuItems.RemoveAt(0);
+            while (e.MenuItems.Count > 0 && e.MenuItems[^1].Kind == CoreWebView2ContextMenuItemKind.Separator) e.MenuItems.RemoveAt(e.MenuItems.Count - 1);
+            if (e.MenuItems.Count == 0) e.Handled = true;
         };
+
+        // The page shows how far it is zoomed (Ctrl + scroll) and can put it back to 100%.
+        view.ZoomFactorChanged += (_, _) => PostZoom();
+        core.NavigationCompleted += (_, _) => PostZoom();
+        core.WebMessageReceived += (_, e) => HandleMessage(e);
         core.DocumentTitleChanged += (_, _) => { };                 // the window keeps the name "Radiance"
         core.Navigate(url);
+    }
+
+    void Post(object message) { try { if (view.CoreWebView2 is { } c) c.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(message)); } catch { } }
+    void PostZoom() => Post(new { @event = "zoom", value = view.ZoomFactor });
+
+    void HandleMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || !IsOurs(src)) return;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+            var id = doc.RootElement.GetProperty("id").GetString();
+            switch (doc.RootElement.GetProperty("cmd").GetString())
+            {
+                case "zoom": Post(new { id, ok = true, data = view.ZoomFactor }); break;
+                case "resetZoom": view.ZoomFactor = 1.0; Post(new { id, ok = true, data = 1.0 }); PostZoom(); break;
+                case "setZoom":
+                    view.ZoomFactor = Math.Clamp(doc.RootElement.GetProperty("args").GetProperty("value").GetDouble(), 0.25, 5.0);
+                    Post(new { id, ok = true, data = view.ZoomFactor }); PostZoom(); break;
+                default: Post(new { id, ok = false, error = "Not available here." }); break;
+            }
+        }
+        catch { }
     }
 
     static bool IsOurs(Uri u) => u.Scheme is "about" or "data" or "blob" || u.Host is "localhost" or "127.0.0.1" || u.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);

@@ -8,13 +8,13 @@ import type { Hit, Station } from './MapPanel'
 import { ionoColor, type IonoLine } from '../../lib/ionosphere'
 
 export interface GlobeView { lon: number; lat: number; z: number }   // the point facing you, and zoom
-export const GLOBE_MAX_ZOOM = 4
+export const GLOBE_MAX_ZOOM = 16
 const DEG = 180 / Math.PI
 const rad = (d: number) => d * Math.PI / 180
 
 export interface GlobeScene {
   view: GlobeView; w: number; h: number; dpr: number
-  night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean
+  night: boolean; grid: boolean; arc: boolean; spokes: boolean; arcs: boolean; selected?: string | null
   maxAgeMs: number; stations: Station[]; iono: IonoLine[]
   rx: LatLon | null; home: LatLon | null; when: Date
   land: [number, number][][] | null
@@ -25,7 +25,7 @@ export interface GlobeScene {
 /** Radius of the globe in pixels. */
 export const globeRadius = (w: number, h: number, z: number) => Math.min(w, h) / 2 * 0.9 * z
 
-interface P { x: number; y: number; vis: boolean; ux: number; uy: number }
+interface P { x: number; y: number; vis: boolean; ux: number; uy: number; z: number }
 
 function projector(v: GlobeView, cx: number, cy: number, R: number) {
   const l0 = rad(v.lon), sp0 = Math.sin(rad(v.lat)), cp0 = Math.cos(rad(v.lat))
@@ -35,8 +35,21 @@ function projector(v: GlobeView, cx: number, cy: number, R: number) {
     const x = cp * Math.sin(dl), y = cp0 * sp - sp0 * cp * Math.cos(dl), zc = sp0 * sp + cp0 * cp * Math.cos(dl)
     const r = 1 + alt
     // Visible if it faces us, or it is high enough to clear the planet's outline.
-    return { x: cx + R * r * x, y: cy - R * r * y, vis: zc >= 0 || r * Math.hypot(x, y) > 1, ux: x, uy: y }
+    return { x: cx + R * r * x, y: cy - R * r * y, vis: zc >= 0 || r * Math.hypot(x, y) > 1, ux: x, uy: y, z: zc }
   }
+}
+
+/** Which way an outline turns on the map: +1 counter-clockwise, -1 clockwise (the sign of its area in longitude and latitude). */
+const turns = new WeakMap<[number, number][], number>()
+function ringTurn(ring: [number, number][]): number {
+  let t = turns.get(ring)
+  if (t === undefined) {
+    let a = 0
+    for (let i = 0; i < ring.length; i++) { const [x1, y1] = ring[i], [x2, y2] = ring[(i + 1) % ring.length]; a += x1 * y2 - x2 * y1 }
+    t = a >= 0 ? 1 : -1
+    turns.set(ring, t)
+  }
+  return t
 }
 
 function strokeVisible(ctx: CanvasRenderingContext2D, pts: P[]) {
@@ -94,33 +107,75 @@ export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
 
   if (s.grid) {
     ctx.strokeStyle = 'rgba(0,212,255,0.10)'; ctx.lineWidth = 1
-    for (let lon = -180; lon < 180; lon += 30) strokeVisible(ctx, Array.from({ length: 61 }, (_, i) => project(-90 + i * 3, lon)))
-    for (let lat = -60; lat <= 60; lat += 30) strokeVisible(ctx, Array.from({ length: 121 }, (_, i) => project(lat, -180 + i * 3)))
+    const gs = s.view.z < 2.5 ? 30 : s.view.z < 6 ? 10 : 5          // finer lines as you zoom in
+    for (let lon = -180; lon < 180; lon += gs) strokeVisible(ctx, Array.from({ length: 61 }, (_, i) => project(-90 + i * 3, lon)))
+    for (let lat = -90 + gs; lat < 90; lat += gs) strokeVisible(ctx, Array.from({ length: 121 }, (_, i) => project(lat, -180 + i * 3)))
   }
 
   if (s.land) {
     const fill = new Path2D(), line = new Path2D()
-    for (const ring of s.land) {
+    const shape = (ring: [number, number][], fill: Path2D, line: Path2D) => {
       const pts = ring.map(([lon, lat]) => project(lat, lon))
-      if (!pts.some(p => p.vis)) continue
-      let prevQ: { x: number; y: number } | null = null, prevVis = true
-      pts.forEach((p, i) => {
-        // Points behind the planet are pinned to its edge (following the edge between them), so the land fill stays tidy.
-        const hx = Math.hypot(p.ux, p.uy) || 1
-        const q = p.vis ? { x: p.x, y: p.y } : { x: cx + R * p.ux / hx, y: cy - R * p.uy / hx }
-        if (i === 0) { fill.moveTo(q.x, q.y); line.moveTo(q.x, q.y) }
-        else {
-          if (!p.vis && !prevVis && prevQ) {
-            const a1 = Math.atan2(prevQ.y - cy, prevQ.x - cx), a2 = Math.atan2(q.y - cy, q.x - cx)
-            let d = a2 - a1; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI
-            for (let k = 1; k < Math.abs(d) / 0.1; k++) fill.lineTo(cx + R * Math.cos(a1 + Math.sign(d) * k * 0.1), cy + R * Math.sin(a1 + Math.sign(d) * k * 0.1))
-          }
-          fill.lineTo(q.x, q.y)
-          if (p.vis && prevVis) line.lineTo(q.x, q.y); else line.moveTo(q.x, q.y)
+      if (!pts.some(p => p.vis)) return
+      if (pts.every(p => p.vis)) {
+        pts.forEach((p, i) => { if (i) { fill.lineTo(p.x, p.y); line.lineTo(p.x, p.y) } else { fill.moveTo(p.x, p.y); line.moveTo(p.x, p.y) } })
+        fill.closePath()
+        return
+      }
+      // Partly behind the planet. Cut the outline where it crosses the edge, keep what faces us, and close the shape by walking
+      // along the edge in the direction the outline was going (so the land, not the sea, is what gets filled).
+      const n = pts.length, dir = ringTurn(ring)
+      const cross = (a: P, b: P) => {
+        const t = a.z / (a.z - b.z)
+        const vx = a.ux + t * (b.ux - a.ux), vy = a.uy + t * (b.uy - a.uy), m = Math.hypot(vx, vy) || 1
+        return { x: cx + R * vx / m, y: cy - R * vy / m, phi: Math.atan2(vy, vx) }
+      }
+      const runs: { pts: { x: number; y: number }[]; enter: number; exit: number }[] = []
+      let start = 0
+      while (!(pts[start].vis && !pts[(start - 1 + n) % n].vis)) start++
+      let cur: { pts: { x: number; y: number }[]; enter: number; exit: number } | null = null
+      for (let k = 0; k <= n; k++) {
+        const i = (start + k) % n, p = pts[i], prev = pts[(i - 1 + n) % n]
+        if (k === n && cur === null) break
+        if (p.vis && !prev.vis) { const c = cross(prev, p); cur = { pts: [{ x: c.x, y: c.y }], enter: c.phi, exit: 0 } }
+        if (k === n) break
+        if (p.vis) cur!.pts.push({ x: p.x, y: p.y })
+        else if (prev.vis && cur) { const c = cross(prev, p); cur.pts.push({ x: c.x, y: c.y }); cur.exit = c.phi; runs.push(cur); cur = null }
+      }
+      if (runs.length === 0) return
+      for (const r of runs) { line.moveTo(r.pts[0].x, r.pts[0].y); for (let q = 1; q < r.pts.length; q++) line.lineTo(r.pts[q].x, r.pts[q].y) }
+      // Walking the edge from where one piece leaves, the first place the outline comes back in is where the land picks up again
+      // (not necessarily the next piece in the outline's own order). Join each exit to that entry, and close each loop.
+      const TAU = Math.PI * 2
+      const gap = (from: number, to: number) => { const d = ((to - from) * dir % TAU + TAU) % TAU; return d < 1e-9 ? TAU : d }
+      const after = runs.map(r => { let best = 0; runs.forEach((o, oi) => { if (gap(r.exit, o.enter) < gap(r.exit, runs[best].enter)) best = oi }); return best })
+      const done = new Set<number>()
+      for (let first = 0; first < runs.length; first++) {
+        if (done.has(first)) return
+        let ri = first
+        fill.moveTo(runs[ri].pts[0].x, runs[ri].pts[0].y)
+        for (let guard = 0; guard <= runs.length; guard++) {
+          const r = runs[ri]
+          done.add(ri)
+          for (let q = 1; q < r.pts.length; q++) fill.lineTo(r.pts[q].x, r.pts[q].y)
+          const nx = after[ri]
+          // Canvas angles run clockwise with y down, so the picture's counter-clockwise is the canvas's anticlockwise.
+          fill.arc(cx, cy, R, -r.exit, -runs[nx].enter, dir > 0)
+          if (nx === first || done.has(nx)) break
+          ri = nx
         }
-        prevQ = q; prevVis = p.vis
-      })
-      fill.closePath()
+        fill.closePath()
+      }
+    }
+    for (const ring of s.land) {
+      // A shape that goes around a pole (Antarctica) is cut at ±180°, so its fill needs the pole added or it closes with a chord.
+      const [f0, l0] = [ring[0], ring[ring.length - 1]]
+      const polar = f0[0] === -180 && l0[0] === -180 && Math.abs(f0[1]) > 80 && ring.length > 3
+      if (!polar) { shape(ring, fill, line); continue }
+      const pole = f0[1] < 0 ? -90 : 90
+      const closed = [...ring.slice(0, -1), [180, pole], [-180, pole], l0] as [number, number][]
+      shape(closed, fill, new Path2D())
+      shape(ring, new Path2D(), line)
     }
     ctx.fillStyle = 'rgba(0,212,255,0.08)'; ctx.fill(fill, 'evenodd')
     ctx.strokeStyle = 'rgba(0,212,255,0.65)'; ctx.lineWidth = 0.9; ctx.lineJoin = 'round'
@@ -194,6 +249,8 @@ export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
     }
   }
 
+  const pick = s.selected ? ordered.find(st => st.call.toUpperCase() === s.selected) : undefined   // the callsign shown in the Callsign module
+  if (pick && s.rx) { ctx.lineWidth = 1.8; ctx.strokeStyle = C.you; ctx.shadowColor = C.you; ctx.shadowBlur = 6; strokeVisible(ctx, line(s.rx, pick)); ctx.shadowBlur = 0 }
   for (const st of ordered) {
     const p = project(st.lat, st.lon)
     if (!p.vis) continue
@@ -201,7 +258,8 @@ export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
     ctx.beginPath()
     if (st.precise) { ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill() } else { ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.stroke() }
     ctx.shadowBlur = 0; ctx.globalAlpha = 1
-    addHit({ x: p.x, y: p.y, r: 8, label: `${st.call}${st.country ? ' · ' + st.country : ''}${st.precise ? ' · ' + st.grid : ' · country only'}${st.snr !== null ? ` · ${st.snr} dB` : ''} · ${Math.max(0, Math.round(st.ageMs / 60000))} min ago` })
+    if (st === pick) { ctx.strokeStyle = C.you; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke() }
+    addHit({ x: p.x, y: p.y, r: 8, call: st.call, label: `${st.call}${st.country ? ' · ' + st.country : ''}${st.precise ? ' · ' + st.grid : ' · country only'}${st.snr !== null ? ` · ${st.snr} dB` : ''} · ${Math.max(0, Math.round(st.ageMs / 60000))} min ago` })
   }
   if (s.rx) {
     const p = project(s.rx.lat, s.rx.lon)

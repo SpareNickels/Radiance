@@ -3,6 +3,11 @@ import { Toggle } from '../ui/Controls'
 import GoogleSetup from './GoogleSetup'
 import { addPerson, editPerson, loadPeople, removePerson, saveAuth, type AuthSettings, type PeopleState, type PersonRow } from '../../lib/manage'
 
+type Access = 'listen' | 'tune' | 'owner'
+const ACCESS: [Access, string][] = [['listen', 'Listen only'], ['tune', 'Listen and tune'], ['owner', 'Full control']]
+const accessOf = (u: { role: string; canTune: boolean }): Access => u.role === 'owner' ? 'owner' : u.canTune ? 'tune' : 'listen'
+const accessLabel = (u: PersonRow) => ACCESS.find(([a]) => a === accessOf(u))![1]
+
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'never'
 
 /**
@@ -30,49 +35,40 @@ export default function UsersPanel() {
   return (
     <>
       <div className="st-section st-section--first">People</div>
-      <div className="st-note" style={{ marginTop: 0 }}>Whoever is at the computer running Radiance is the owner without signing in. These accounts are for using it from other devices. Changes reach the server within a couple of seconds.</div>
-      {users.length === 0 && <div className="st-note">Nobody yet. Add yourself, and anyone else you want to let in.</div>}
+      <div className="st-note" style={{ marginTop: 0 }}>Accounts for other devices. You, at this computer, never need to sign in.</div>
       {users.map(u => (
         <div key={u.id} className="usr-row">
           <div className="usr-main">
             <span className="usr-name">{u.displayName !== u.username ? `${u.displayName} · ${u.username}` : u.username}</span>
             <span className="usr-meta">
-              {u.role === 'owner' ? 'Owner' : u.canTune ? 'Viewer, may retune' : 'Viewer'}
-              {u.hasPassword ? ' · password' : ''}{u.email ? ` · Google ${u.email}` : ''}
-              {u.disabled ? ' · disabled' : ` · last in ${when(u.lastLoginUtc)}`}
-              {u.addedBy === 'google' ? ' · joined by domain' : ''}
+              {accessLabel(u)}{u.disabled ? ' · disabled' : ` · last in ${when(u.lastLoginUtc)}`}
             </span>
           </div>
           <button className={`rack-tool-btn ${editing === u.id ? 'active' : ''}`} onClick={() => setEditing(editing === u.id ? null : u.id)}>Edit</button>
-          {editing === u.id && <EditUser key={u.id} user={u} onDone={() => { setEditing(null); void load() }} />}
+          {editing === u.id && <PersonForm key={u.id} user={u} onDone={() => { setEditing(null); void load() }} />}
         </div>
       ))}
       <div className="st-row" style={{ gap: 6 }}>
         <button className={`rack-tool-btn ${adding ? 'active' : ''}`} onClick={() => setAdding(a => !a)}>Add a person…</button>
       </div>
-      {adding && <AddUser onDone={() => { setAdding(false); void load() }} />}
+      {adding && <PersonForm onDone={() => { setAdding(false); void load() }} />}
 
       <div className="st-section">Sign in with Google</div>
-      <div className="st-note" style={{ marginTop: 0 }}>
-        {settings.googleEnabled
-          ? <>On. Anyone with a Google address listed above{settings.allowedDomains.length ? <>, or on {settings.allowedDomains.join(', ')},</> : null} can sign in with one click. Passwords still work.</>
-          : 'Off. People sign in with a username and password.'}
-      </div>
+      <div className="st-note" style={{ marginTop: 0 }}>{settings.googleEnabled ? 'On' : 'Off'}</div>
       <div className="st-row" style={{ gap: 6 }}>
         <button className={`rack-tool-btn ${google ? 'active' : ''}`} onClick={() => setGoogle(g => !g)}>{settings.googleClientId ? 'Google settings…' : 'Set up Google…'}</button>
       </div>
       {google && <GoogleSetup settings={settings} onChange={s => setSettings(s)} onClose={() => setGoogle(false)} />}
 
       <div className="st-section">Guests</div>
-      <Toggle label="Anyone who can reach this Radiance can listen and watch" checked={settings.allowGuests} onChange={setGuests}
-              hint="Guests need no sign-in and cannot tune the radio. Only turn this on if the address is private (your home network or Tailscale)." />
+      <Toggle label="Let anyone listen without signing in" checked={settings.allowGuests} onChange={setGuests}
+              hint="Guests cannot tune. Only for a private address (home network or Tailscale)." />
 
       {members.length > 0 && <>
-        <div className="st-section">Joined through a Google domain</div>
+        <div className="st-section">Joined by Google domain</div>
         {members.map(m => (
           <div key={m.email} className="usr-row"><div className="usr-main"><span className="usr-name">{m.name || m.email}</span><span className="usr-meta">{m.email} · last in {when(m.lastLoginUtc)}</span></div></div>
         ))}
-        <div className="st-note">They are viewers for as long as their domain stays on the list. To keep one out, add them above and disable them.</div>
       </>}
       {error && <div className="login-error" role="alert">{error}</div>}
     </>
@@ -83,80 +79,41 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <label className="usr-field"><span>{label}</span>{children}</label>
 }
 
-function AddUser({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ username: '', displayName: '', email: '', password: '', role: 'viewer', canTune: false })
-  const [err, setErr] = useState('')
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(p => ({ ...p, [k]: e.target.value }))
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const r = await addPerson({ ...f, email: f.email || null, password: f.password || null })
-    if (r.error) setErr(r.error); else onDone()
-  }
-  return (
-    <form className="bk-box" onSubmit={save}>
-      <div className="bk-title">New person</div>
-      <Field label="Username"><input className="st-input" value={f.username} onChange={set('username')} autoCapitalize="none" required /></Field>
-      <Field label="Name (optional)"><input className="st-input" value={f.displayName} onChange={set('displayName')} /></Field>
-      <Field label="Password"><input className="st-input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" placeholder="at least 8 characters" /></Field>
-      <Field label="Google address"><input className="st-input" type="email" value={f.email} onChange={set('email')} placeholder="optional: lets them use Google" /></Field>
-      <Field label="Role">
-        <select className="st-input" value={f.role} onChange={set('role')}>
-          <option value="viewer">Viewer: listens and watches</option>
-          <option value="owner">Owner: tunes the radio and manages people</option>
-        </select>
-      </Field>
-      {f.role === 'viewer' && (
-        <label className="st-row" style={{ gap: 6 }}>
-          <input type="checkbox" checked={f.canTune} onChange={e => setF(p => ({ ...p, canTune: e.target.checked }))} />
-          <span>May retune the radio</span>
-        </label>
-      )}
-      {f.role === 'viewer' && <div className="bk-hint">Lets them move the radio's span (its center frequency and width) for everyone listening. Without it they can still listen anywhere inside the span.</div>
-      }
-      <div className="bk-hint">Give a password, a Google address, or both.</div>
-      {err && <div className="login-error" role="alert">{err}</div>}
-      <div className="st-row" style={{ gap: 6 }}>
-        <button className="rack-tool-btn" type="submit">Add</button>
-        <button className="rack-tool-btn" type="button" onClick={onDone}>Cancel</button>
-      </div>
-    </form>
-  )
-}
-
-function EditUser({ user, onDone }: { user: PersonRow; onDone: () => void }) {
-  const [f, setF] = useState({ displayName: user.displayName, email: user.email ?? '', role: user.role, password: '', canTune: user.canTune })
+/** One form to add a person or edit one. Access is a single choice, so role and tuning can never disagree. */
+function PersonForm({ user, onDone }: { user?: PersonRow; onDone: () => void }) {
+  const [f, setF] = useState({
+    username: '', displayName: user?.displayName ?? '', email: user?.email ?? '', password: '',
+    access: (user ? accessOf(user) : 'listen') as Access,
+  })
   const [err, setErr] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(p => ({ ...p, [k]: e.target.value }))
-  const send = async (body: Record<string, unknown>) => { const r = await editPerson(user.id, body); if (r.error) setErr(r.error); else onDone() }
-  const save = (e: React.FormEvent) => { e.preventDefault(); void send({ displayName: f.displayName, email: f.email, role: f.role, canTune: f.canTune, password: f.password || null }) }
-  const remove = async () => { const r = await removePerson(user.id); if (r.error) setErr(r.error); else onDone() }
+  const set = (k: 'username' | 'displayName' | 'email' | 'password') => (e: React.ChangeEvent<HTMLInputElement>) => setF(p => ({ ...p, [k]: e.target.value }))
+  const body = { role: f.access === 'owner' ? 'owner' : 'viewer', canTune: f.access === 'tune' }
+  const result = (r: { error?: string }) => { if (r.error) setErr(r.error); else onDone() }
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (user) result(await editPerson(user.id, { displayName: f.displayName, email: f.email, password: f.password || null, ...body }))
+    else result(await addPerson({ username: f.username, displayName: f.displayName, email: f.email || null, password: f.password || null, ...body }))
+  }
   return (
     <form className="bk-box usr-edit" onSubmit={save}>
-      <Field label="Name"><input className="st-input" value={f.displayName} onChange={set('displayName')} /></Field>
-      <Field label="Google address"><input className="st-input" type="email" value={f.email} onChange={set('email')} placeholder="none" /></Field>
-      <Field label="Role">
-        <select className="st-input" value={f.role} onChange={set('role')}>
-          <option value="viewer">Viewer</option><option value="owner">Owner</option>
+      {!user && <Field label="Username"><input className="st-input" value={f.username} onChange={set('username')} autoCapitalize="none" required /></Field>}
+      <Field label="Name"><input className="st-input" value={f.displayName} onChange={set('displayName')} placeholder="optional" /></Field>
+      <Field label="Access">
+        <select className="st-input" value={f.access} onChange={e => setF(p => ({ ...p, access: e.target.value as Access }))}>
+          {ACCESS.map(([a, label]) => <option key={a} value={a}>{label}</option>)}
         </select>
       </Field>
-      {f.role === 'viewer' && (
-        <label className="st-row" style={{ gap: 6 }}>
-          <input type="checkbox" checked={f.canTune} onChange={e => setF(p => ({ ...p, canTune: e.target.checked }))} />
-          <span>May retune the radio</span>
-        </label>
-      )}
-      {f.role === 'viewer' && <div className="bk-hint">Lets them move the radio's span (its center frequency and width) for everyone listening. Without it they can still listen anywhere inside the span.</div>
-      }
-      <Field label="New password"><input className="st-input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" placeholder="leave empty to keep" /></Field>
-      <div className="bk-hint">Changing the password, role or Google address signs them out of their open sessions.</div>
+      <Field label={user ? 'New password' : 'Password'}><input className="st-input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" placeholder={user ? 'leave empty to keep' : '8 or more characters'} /></Field>
+      <Field label="Google address"><input className="st-input" type="email" value={f.email} onChange={set('email')} placeholder="optional" /></Field>
       {err && <div className="login-error" role="alert">{err}</div>}
       <div className="st-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-        <button className="rack-tool-btn" type="submit">Save</button>
-        <button className="rack-tool-btn" type="button" onClick={() => void send({ disabled: !user.disabled })}>{user.disabled ? 'Enable' : 'Disable'}</button>
-        {confirmDelete
-          ? <button className="rack-tool-btn" type="button" onClick={() => void remove()}>Delete for good?</button>
-          : <button className="rack-tool-btn" type="button" onClick={() => setConfirmDelete(true)}>Delete</button>}
+        <button className="rack-tool-btn" type="submit">{user ? 'Save' : 'Add'}</button>
+        {user && <button className="rack-tool-btn" type="button" onClick={async () => result(await editPerson(user.id, { disabled: !user.disabled }))}>{user.disabled ? 'Enable' : 'Disable'}</button>}
+        {user && (confirmDelete
+          ? <button className="rack-tool-btn" type="button" onClick={async () => result(await removePerson(user.id))}>Delete for good?</button>
+          : <button className="rack-tool-btn" type="button" onClick={() => setConfirmDelete(true)}>Delete</button>)}
+        {!user && <button className="rack-tool-btn" type="button" onClick={onDone}>Cancel</button>}
       </div>
     </form>
   )

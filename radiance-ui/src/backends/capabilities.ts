@@ -77,6 +77,11 @@ const NO_SLICE_CONTROL = new Set<Capability>(['serverZoom', 'remoteAgc'])
 const OWRX_CAPABILITIES: ReadonlySet<Capability> =
   new Set([...SOURCE_CAPABILITIES.kiwi].filter(c => !NO_SLICE_CONTROL.has(c)))
 
+/** The three kinds of radio you can listen to, for the "what works with what" view. */
+export type RadioKind = 'kiwi' | 'openwebrx' | 'local'
+export const capabilitiesOf = (k: RadioKind): ReadonlySet<Capability> =>
+  k === 'local' ? SOURCE_CAPABILITIES.hub : k === 'openwebrx' ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES.kiwi
+
 export function useCapabilities(): ReadonlySet<Capability> {
   const source = useSource()
   const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)

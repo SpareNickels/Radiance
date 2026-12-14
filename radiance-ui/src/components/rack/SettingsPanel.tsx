@@ -4,9 +4,10 @@ import BackupPanel from './BackupPanel'
 import ResetPanel from './ResetPanel'
 import AccountPanel from './AccountPanel'
 import { useAuth } from '../../lib/auth'
-import AboutPanel from './AboutPanel'
+import { AboutBody, ABOUT_TITLE, type AboutPage } from './AboutPanel'
 import { APP_VERSION } from '../../lib/appInfo'
 import { useWhatsNewEnabled, setWhatsNewEnabled } from '../../lib/whatsNew'
+import { introReplay } from '../../lib/intro'
 import { Slider, Segmented, Toggle } from '../ui/Controls'
 import Nameplate from './Nameplate'
 import Readout from '../ui/Readout'
@@ -48,12 +49,16 @@ function Preview() {
   )
 }
 
+function AboutRow({ title, text, onClick }: { title: string; text: string; onClick: () => void }) {
+  return <button className="ab-row" onClick={onClick}><span><b>{title}</b><em>{text}</em></span><i aria-hidden>›</i></button>
+}
+
 /** App-wide settings in four tabs. Changes apply live and are saved to this browser as they are made. */
-export default function SettingsPanel({ onClose }: { onClose: () => void }) {
+export default function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide: () => void }) {
   const g = useSettings(s => s.global)
   const setGlobal = useSettings(s => s.setGlobal)
   const showNew = useWhatsNewEnabled()
-  const [about, setAbout] = useState<'about' | 'new' | null>(null)
+  const [about, setAbout] = useState<AboutPage | null>(null)
   const me = useAuth(s => s.me)
   // Account is for someone signed in (or a guest) from another device.
   const tabs = TABS.filter(([id]) => id === 'account' ? !!me && !me.local && me.signedIn : true)
@@ -139,19 +144,29 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
 
         {tab === 'account' && <AccountPanel />}
 
-        {tab === 'about' && (
+        {tab === 'about' && (about ? (
           <>
-            <div className="st-section st-section--first">Radiance</div>
-            <div className="st-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <button className="rack-tool-btn" onClick={() => setAbout('about')}>About Radiance</button>
-              <button className="rack-tool-btn" onClick={() => setAbout('new')}>What's new</button>
-              {APP_VERSION && <span className="st-note" style={{ margin: 0 }}>{APP_VERSION}</span>}
+            <button className="ab-back" onClick={() => setAbout(null)}>‹ About</button>
+            <div className="st-section st-section--first">{ABOUT_TITLE[about]}</div>
+            <AboutBody page={about} />
+          </>
+        ) : (
+          <>
+            <div className="ab-version">
+              <div className="ab-name">Radiance</div>
+              {APP_VERSION && <div className="ab-ver">{APP_VERSION}</div>}
+            </div>
+            <div className="ab-list">
+              <AboutRow title="About Radiance" text="What it is, and how it works" onClick={() => setAbout('about')} />
+              <AboutRow title="What's new" text="The changes in each version" onClick={() => setAbout('new')} />
+              <AboutRow title="Supported radios" text="What each kind of radio can use" onClick={() => setAbout('radios')} />
+              <AboutRow title="Getting started" text="The guide to finding your way around" onClick={onGuide} />
+              <AboutRow title="Welcome screen" text="Show the first-run screen again" onClick={() => { introReplay(); onClose() }} />
             </div>
             <Toggle label="Show what's new after updates" checked={showNew} onChange={setWhatsNewEnabled}
                     hint="Shows the newest changes once on this device after Radiance updates" />
           </>
-        )}
-        {about && <AboutPanel start={about} onClose={() => setAbout(null)} />}
+        ))}
       </div>
     </div>
   )

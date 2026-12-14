@@ -18,6 +18,10 @@ import { formatHz } from './types/radio'
 import WhatsNew from './components/rack/WhatsNew'
 import AboutPanel from './components/rack/AboutPanel'
 import { useWhatsNewDue } from './lib/whatsNew'
+import BottomBar from './components/rack/BottomBar'
+import { useIntro, introConnected, introDone } from './lib/intro'
+import { IntroScreen, GuideDialog } from './components/rack/GettingStarted'
+import { dismissWhatsNew } from './lib/whatsNew'
 
 export default function App() {
   const isLocked     = useLayoutStore(s => s.isLocked)
@@ -39,6 +43,12 @@ export default function App() {
   useRecorderAutostart(hasRecorder)
   const opened = useOpenedLink()
   const newDue = useWhatsNewDue()
+  const intro = useIntro()
+  const [guide, setGuide] = useState(false)
+  const connected = useReceiverStore(s => s.connectionStatus === 'Receiving')
+  // A brand-new device has nothing to be told is new.
+  useEffect(() => { if (intro === 'welcome') dismissWhatsNew(false) }, [intro])
+  useEffect(() => { if (connected) introConnected() }, [connected])
   const [allChanges, setAllChanges] = useState(false)
 
   // Auto-connect on mount
@@ -67,14 +77,14 @@ export default function App() {
         )}
 
         <div className="flex items-center gap-2 ml-auto" style={{ flexShrink: 0 }}>
-          {isLocked ? (
+          {intro !== 'welcome' && (isLocked ? (
             <button className="rack-tool-btn" onClick={startEditing} title="Rearrange, add and remove modules">
               ⊞ Layout
             </button>
           ) : (
             // No toggle while editing: the layout is left only by choosing Save or Cancel in the editor.
             <span className="editing-badge">● Editing layout</span>
-          )}
+          ))}
           <button className="rack-tool-btn" onClick={() => setShowSettings(true)} title="Settings: text size, brightness" aria-label="Settings">
             ⚙<span className="hide-mobile"> Settings</span>
           </button>
@@ -85,17 +95,28 @@ export default function App() {
         <button className="update-banner" onClick={() => location.reload()}>New interface changes are ready. Tap to refresh and use them</button>
       )}
 
-      {/* Tabs sit under the header, or at the bottom on a phone (see .tabbar--bottom) */}
-      {viewport !== 'phone' && <TabBar />}
-
-      {/* Body: the rack and, while editing, the layout drawer docked beside it */}
-      <div className="flex-1 min-h-0 flex app-body">
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-          <RackFrame />
+      {intro === 'hint' && (
+        <div className="intro-hint" role="status">
+          <span>Connected. Click the waterfall to tune, or use Seek in the Tuner to jump to the next signal.</span>
+          <button className="rack-tool-btn" onClick={() => setGuide(true)}>Guide</button>
+          <button className="rack-tool-btn" onClick={introDone} aria-label="Dismiss">✕</button>
         </div>
-        {!isLocked && <LayoutEditor />}
-      </div>
-      {viewport === 'phone' && <TabBar />}
+      )}
+
+      {intro === 'welcome' ? <IntroScreen /> : <>
+        {/* Tabs sit under the header, or at the bottom on a phone (see .tabbar--bottom) */}
+        {viewport !== 'phone' && <TabBar />}
+
+        {/* Body: the rack and, while editing, the layout drawer docked beside it */}
+        <div className="flex-1 min-h-0 flex app-body">
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+            <RackFrame />
+          </div>
+          {!isLocked && <LayoutEditor />}
+        </div>
+        <BottomBar onGuide={() => setGuide(true)} />
+        {viewport === 'phone' && <TabBar />}
+      </>}
       <UndoToast />
       {opened.link && (
         <div className="share-prompt" role="dialog" aria-label="Open shared link">
@@ -108,9 +129,10 @@ export default function App() {
           </div>
         </div>
       )}
-      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} onGuide={() => { setShowSettings(false); setGuide(true) }} />}
       {/* Not over a shared link's prompt or the settings panel: wait until the person has what they came for. */}
       {newDue && !opened.link && !showSettings && <WhatsNew onAll={() => setAllChanges(true)} />}
+      {guide && <GuideDialog onClose={() => setGuide(false)} />}
       {allChanges && <AboutPanel start="new" onClose={() => setAllChanges(false)} />}
     </div>
   )

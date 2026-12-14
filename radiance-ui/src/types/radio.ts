@@ -288,6 +288,8 @@ export const DEFAULT_TABLET_LAYOUT: RackLayout = {
 export interface ModuleDefinition {
   id:          string;
   displayName: string;
+  /** One line for the getting-started guide: what this module is for. */
+  blurb:       string;
   role:        ModuleRole;
   /** Everything this module is allowed to change on the radio. Tuning always goes through lib/radio `tuneTo`. */
   affects:     ModuleEffect[];
@@ -296,28 +298,28 @@ export interface ModuleDefinition {
 }
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
-  { id: 'KiwiReceiver',       displayName: 'Radio',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
-  { id: 'RadioControl',       displayName: 'Radio Control',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
-  { id: 'KiwiTuner',          displayName: 'Tuner',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
-  { id: 'TuneHistory',        displayName: 'History',            role: 'Controls',  affects: ['tuning'],           requires: [] },
-  { id: 'VfoPanel',           displayName: 'VFO — A',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
-  { id: 'DemodPanel',         displayName: 'Demod',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
-  { id: 'MemoryPanel',        displayName: 'Memory',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
-  { id: 'SpectrumWaterfall',  displayName: 'Waterfall', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
-  { id: 'AnalysisPanel',      displayName: 'Signal analysis',    role: 'Displays',  affects: [],                   requires: ['audioTap'] },
-  { id: 'OnAirPanel',         displayName: 'On air',             role: 'Reference', affects: ['tuning'],           requires: [] },
-  { id: 'PeaksPanel',         displayName: 'Peaks',              role: 'Displays',  affects: ['tuning'],           requires: [] },
-  { id: 'MiniWaterfall',      displayName: 'Mini waterfall',     role: 'Displays',  affects: ['tuning'],           requires: [] },
-  { id: 'Waveform',           displayName: 'Waveform',           role: 'Displays',  affects: [],                   requires: [] },
-  { id: 'KiwiSignal',         displayName: 'Signal',             role: 'Meters',    affects: ['gain'],             requires: [] },
-  { id: 'RecorderPanel',      displayName: 'Recorder',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
-  { id: 'DecodersPanel',      displayName: 'Decoders',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
-  { id: 'SpeechPanel',        displayName: 'Speech',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
-  { id: 'PropagationPanel',   displayName: 'Propagation',        role: 'Reference', affects: [],                   requires: [] },
-  { id: 'CallsignPanel',      displayName: 'Callsign',           role: 'Reference', affects: [],                   requires: [] },
-  { id: 'ClockPanel',         displayName: 'Clock',              role: 'Reference', affects: [],                   requires: [] },
-  { id: 'MapPanel',           displayName: 'Map',                role: 'Reference', affects: [],                   requires: [] },
-  { id: 'RadioReference',     displayName: 'Radio Reference',    role: 'Reference', affects: [],                   requires: [] },
+  { id: 'KiwiReceiver',       displayName: 'Radio', blurb: 'Choose and connect to a radio: public receivers from the catalog, favorites, or an address you type.',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
+  { id: 'RadioControl',       displayName: 'Radio Control', blurb: 'Settings for the radio on this computer: span, gain and the options its hardware has.',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
+  { id: 'KiwiTuner',          displayName: 'Tuner', blurb: 'Frequency, mode and bandwidth. Step up or down, or Seek to jump to the next signal.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
+  { id: 'TuneHistory',        displayName: 'History', blurb: 'Where you have tuned, with undo and redo.',            role: 'Controls',  affects: ['tuning'],           requires: [] },
+  { id: 'VfoPanel',           displayName: 'VFO — A', blurb: 'Frequency entry and step size for the radio on this computer.',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
+  { id: 'DemodPanel',         displayName: 'Demod', blurb: 'Several listening channels at once on the radio on this computer.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
+  { id: 'MemoryPanel',        displayName: 'Memory', blurb: 'Save frequencies and settings, and go back to them with one click.',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
+  { id: 'SpectrumWaterfall',  displayName: 'Waterfall', blurb: 'The radio spectrum as a picture over time. Click a signal to tune to it.', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
+  { id: 'AnalysisPanel',      displayName: 'Signal analysis', blurb: 'Says what kind of signal you are hearing, and why.',    role: 'Displays',  affects: [],                   requires: ['audioTap'] },
+  { id: 'OnAirPanel',         displayName: 'On air', blurb: 'What is on the air now and later, with a mark for stations you can really hear. Click to tune.',             role: 'Reference', affects: ['tuning'],           requires: [] },
+  { id: 'PeaksPanel',         displayName: 'Peaks', blurb: 'The strongest signals in view. Click one to tune.',              role: 'Displays',  affects: ['tuning'],           requires: [] },
+  { id: 'MiniWaterfall',      displayName: 'Mini waterfall', blurb: 'A small waterfall around the frequency you are tuned to.',     role: 'Displays',  affects: ['tuning'],           requires: [] },
+  { id: 'Waveform',           displayName: 'Waveform', blurb: 'The sound you are hearing, drawn as it plays.',           role: 'Displays',  affects: [],                   requires: [] },
+  { id: 'KiwiSignal',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
+  { id: 'RecorderPanel',      displayName: 'Recorder', blurb: 'Record what you hear and play it back.',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
+  { id: 'DecodersPanel',      displayName: 'Decoders', blurb: 'Turn signals into text or pictures: FT8, Morse, weather faxes and more.',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
+  { id: 'SpeechPanel',        displayName: 'Speech', blurb: 'Notices speech, guesses the language and writes out what is said, in your browser.',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
+  { id: 'PropagationPanel',   displayName: 'Propagation', blurb: 'Space weather and how far the bands should carry.',        role: 'Reference', affects: [],                   requires: [] },
+  { id: 'CallsignPanel',      displayName: 'Callsign', blurb: 'Look up a callsign: where it is from and who holds it.',           role: 'Reference', affects: [],                   requires: [] },
+  { id: 'ClockPanel',         displayName: 'Clock', blurb: 'UTC and local time, and where the sun is.',              role: 'Reference', affects: [],                   requires: [] },
+  { id: 'MapPanel',           displayName: 'Map', blurb: 'A map of where stations and receivers are.',                role: 'Reference', affects: [],                   requires: [] },
+  { id: 'RadioReference',     displayName: 'Radio Reference', blurb: 'Plain-language terms for listening, searchable.',    role: 'Reference', affects: [],                   requires: [] },
 ];
 
 export function formatHz(hz: number): string {
