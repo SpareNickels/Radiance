@@ -503,6 +503,7 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
         _sampleRateHz = sampleRateHz;
         _chunkBuf = new float[ChunkSamples];
         _algorithm = DemodAlgorithm.Create(mode, sampleRateHz);
+        _algorithm.SetPassband(filterLowHz, filterHighHz);
         Mode = mode;
         FrequencyHz = frequencyHz;
         FilterLowHz = filterLowHz;
@@ -524,6 +525,7 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
     {
         lock (_cfgLock)
         {
+            bool passbandChanged = filterLowHz != FilterLowHz || filterHighHz != FilterHighHz;
             FrequencyHz = frequencyHz;
             FilterLowHz = filterLowHz;
             FilterHighHz = filterHighHz;
@@ -533,7 +535,9 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
                 _algorithm.Dispose();
                 _algorithm = DemodAlgorithm.Create(mode, _sampleRateHz);
                 Mode = mode;
+                passbandChanged = true;
             }
+            if (passbandChanged) _algorithm.SetPassband(filterLowHz, filterHighHz);
 
             _phasorRe = 1f;
             _phasorIm = 0f;
@@ -551,6 +555,7 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
             _algorithm.SetSampleRate(hz);
             _phasorRe = 1f;
             _phasorIm = 0f;
+            _algorithm.SetPassband(FilterLowHz, FilterHighHz);
         }
     }
 
@@ -580,11 +585,9 @@ public sealed class DemodNode : IMetricsProvider, IDisposable
         if (!_audioEnabled) return;
         if (_squelchEnabled && rmsDb < _squelchDb) return;
 
-        float[] baseband;
-        lock (_cfgLock)
-            baseband = ShiftToBaseband(block.Samples, block.HwCenterHz);
-
-        float[] pcm = _algorithm.Process(baseband);
+        float[] pcm;
+        lock (_cfgLock)     // the algorithm's filters are rebuilt by Configure, so it may not run at the same moment
+            pcm = _algorithm.Process(ShiftToBaseband(block.Samples, block.HwCenterHz));
         if (pcm.Length > 0)
             AccumulateAudio(pcm);
     }

@@ -3,7 +3,7 @@ import {
   useReceiverStore,
   selectDemods,
   selectMetrics,
-  selectView,
+  selectTuned,
 } from '../../store/receiverStore'
 import { type DemodMode, type DemodDescriptor, formatHz } from '../../types/radio'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
@@ -181,7 +181,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
 
 export default function DemodPanel() {
   const demods          = useReceiverStore(selectDemods)
-  const view            = useReceiverStore(selectView)
+  const tuned           = useReceiverStore(selectTuned)
   const createDemod     = useReceiverStore(s => s.createDemod)
   const updateDemod     = useReceiverStore(s => s.updateDemod)
   const destroyDemod    = useReceiverStore(s => s.destroyDemod)
@@ -222,7 +222,7 @@ export default function DemodPanel() {
   return (
     <RackModule
       moduleId="DemodPanel"
-      title="Demodulators"
+      title="Multi-Demodulator"
       titleStyle="brushedaluminum"
       meta={
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)' }}>
@@ -257,6 +257,10 @@ export default function DemodPanel() {
                 format={v => `${Math.round(v * 100)}%`} style={{ flex: 1, minHeight: 0 }} onChange={setVolume} />
       </div>
 
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', letterSpacing: 0.5, marginBottom: 6 }}>
+        The lit channel is the one the Tuner, FT8 and the other modules change. Click a channel to select it.
+      </div>
+
       {/* Active demod list */}
       {demods.length === 0 ? (
         <div style={{
@@ -265,17 +269,17 @@ export default function DemodPanel() {
         }}>
           No demodulators active.
           <br />
-          <span style={{ fontSize: fs(9) }}>Click the waterfall to create one.</span>
+          <span style={{ fontSize: fs(9) }}>Click the waterfall, or use the Tuner, to create one.</span>
         </div>
       ) : (
         demods.map(d => (
           <DemodRow
             key={d.id}
             demod={d}
-            isActive={d.id === view.activeDemodId}
+            isActive={d.id === tuned?.id}
             volume={volume}
             muted={muted}
-            onSelect={() => setActiveDemod(d.id === view.activeDemodId ? null : d.id)}
+            onSelect={() => setActiveDemod(d.id)}
             onDestroy={() => destroyDemod(d.id)}
             onModeChange={mode => handleModeChange(d, mode)}
             onSquelch={(db, enabled) => setSquelch(d.id, db, enabled)}

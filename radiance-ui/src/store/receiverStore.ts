@@ -37,6 +37,8 @@ const OUT_OF_SPAN = 'That frequency is outside what the radio is covering now, a
 interface ReceiverStore {
   state:             ReceiverState;
   connectionStatus:  ConnectionStatus;
+  /** Whether the link to the Radiance server is up. Separate from connectionStatus, which follows whichever radio is active (a web receiver too). */
+  hubUp:             boolean;
   availableDevices:  DeviceInfo[];
   /** The connected local radio, or null when none is. */
   radio:             RadioInfo | null;
@@ -136,14 +138,18 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     get()._waterfallSubs.forEach(fn => fn(line));
   });
 
-  hub.on(Push.Metrics, (m: SignalMetrics) => {
-    if (isKiwi()) return;
+  // The server sends the demodulator's id and its metrics as two arguments.
+  hub.on(Push.Metrics, (demodId: string, metrics: SignalMetrics) => {
+    if (isKiwi() || !metrics) return;
+    const m = { ...metrics, demodId };
     set(s => ({ metricsById: { ...s.metricsById, [m.demodId]: m } }));
     get()._metricsSubs.forEach(fn => fn(m));
   });
 
   hub.on(Push.DeviceState, (ds: DeviceState) => {
     if (isKiwi()) return;
+    // A radio that has just (re)started gets a fresh picture feed, so the waterfall cannot be left holding a stream from before.
+    const starting = ds.connected && !get().radio;
     set(s => {
       const hw = s.state.hardware;
       const newHw: HardwareState = {
@@ -179,15 +185,16 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
         connectionStatus: ds.connected ? 'Receiving' : 'Connected',
       };
     });
+    if (starting) startWaterfallStream();
   });
 
   hub.on(Push.DeviceList, (devices: DeviceInfo[]) => {
     set({ availableDevices: devices });
   });
 
-  hub.onreconnecting(() => set({ connectionStatus: 'Reconnecting' }));
-  hub.onreconnected(()   => { set({ connectionStatus: 'Connected' }); startWaterfallStream(); });
-  hub.onclose(()         => set({ connectionStatus: 'Disconnected' }));
+  hub.onreconnecting(() => set({ connectionStatus: 'Reconnecting', hubUp: false }));
+  hub.onreconnected(()   => { set({ connectionStatus: 'Connected', hubUp: true }); startWaterfallStream(); });
+  hub.onclose(()         => set({ connectionStatus: 'Disconnected', hubUp: false }));
 
   // ── Waterfall stream ───────────────────────────────────────────────────────
 
@@ -204,9 +211,19 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
         const sub = stream.subscribe({
           next:     (line: WaterfallLine) => {
             if (signal.aborted || isKiwi()) return;
+            // Say which frequencies this row covers, so rows drawn before the radio's center moved stay where they were
+            // and the new area fills in from the live rows (as on a web receiver) instead of the old picture sliding along.
+            if (line.loHz === undefined) {
+              const hw = get().state.hardware;
+              if (hw.sampleRateHz > 0) { line.loHz = hw.hwCenterHz - hw.sampleRateHz / 2; line.hiHz = hw.hwCenterHz + hw.sampleRateHz / 2; }
+            }
             get()._waterfallSubs.forEach(fn => fn(line));
           },
-          error:    e  => { if (!signal.aborted) console.error('[waterfall]', e); },
+          error:    e  => {
+            if (signal.aborted) return;
+            console.error('[waterfall]', e);
+            setTimeout(() => { if (!signal.aborted && get().hubUp) startWaterfallStream(); }, 1000);
+          },
           complete: () => {},
         });
         signal.addEventListener('abort', () => sub.dispose());
@@ -231,6 +248,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
   return {
     state:             DEFAULT_RECEIVER_STATE,
     connectionStatus:  'Disconnected',
+    hubUp:             false,
     availableDevices:  [],
     radio:             null,
     backend:           'hub',
@@ -249,6 +267,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
       if (!isKiwi()) set({ connectionStatus: 'Connecting' });
       try {
         await hub.start();
+        set({ hubUp: true });
         if (!isKiwi()) set({ connectionStatus: 'Connected' });
         startWaterfallStream();
         void invoke(Invoke.ListDevices);   // so the Radio module knows right away whether a local radio exists
@@ -267,7 +286,8 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     kiwiDisconnect() {
       kiwi.disconnect();
-      set({ backend: 'hub', kiwiHost: null, kiwiPort: null, connectionStatus: 'Disconnected' });
+      // Back to the local side: the server link may well still be up, so say so rather than 'Disconnected'.
+      set({ backend: 'hub', kiwiHost: null, kiwiPort: null, connectionStatus: hub.state === HubConnectionState.Connected ? 'Connected' : 'Disconnected' });
     },
 
     kiwiZoomBy(delta) { kiwi.zoomBy(delta); },
@@ -295,7 +315,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     async disconnectHub() {
       _streamAbort?.abort();
       if (hub.state !== HubConnectionState.Disconnected) {
-        set({ connectionStatus: 'Disconnected' });
+        set({ connectionStatus: 'Disconnected', hubUp: false });
         await hub.stop();
       }
     },
@@ -453,6 +473,11 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 });
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
+
+/** The demodulator you are tuned to, whatever kind of radio: a web receiver's one channel, or the selected channel of a radio on this computer. */
+export const selectTuned = (s: ReceiverStore) => s.backend === 'kiwi'
+  ? s.state.demods.find(d => d.id === KIWI_DEMOD_ID)
+  : (s.state.demods.find(d => d.id === s.state.view.activeDemodId) ?? s.state.demods[0]);
 
 export const selectHardware    = (s: ReceiverStore) => s.state.hardware;
 export const selectRadio       = (s: ReceiverStore) => s.radio;

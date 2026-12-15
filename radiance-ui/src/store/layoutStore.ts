@@ -69,10 +69,25 @@ function persistTabs(t: TabSet, m: Viewport) {
   try { localStorage.setItem(tabsKey(m), JSON.stringify(t)); } catch { /* ignore */ }
 }
 
+/** Modules that were folded into another. The VFO's center stepping and span now live in Radio Control, so a saved layout
+ *  swaps the VFO for Radio Control, or just drops it where Radio Control is already placed. Nothing the user saved is erased. */
+const RETIRED: Record<string, string> = { VfoPanel: 'RadioControl' }
+function retire(l: RackLayout): RackLayout {
+  if (!l?.columns?.some(c => c.slots.some(sl => sl.moduleId in RETIRED))) return l;
+  const placed = new Set(l.columns.flatMap(c => c.slots.map(sl => sl.moduleId)));
+  return { ...l, columns: l.columns.map(c => ({ ...c, slots: c.slots.flatMap(sl => {
+    const to = RETIRED[sl.moduleId];
+    if (!to) return [sl];
+    if (placed.has(to)) return [];
+    placed.add(to);
+    return [{ ...sl, moduleId: to }];
+  }) })) };
+}
+
 function loadLayout(m: Viewport): RackLayout {
   try {
     const raw = localStorage.getItem(storageKey(m));
-    if (raw) return JSON.parse(raw) as RackLayout;
+    if (raw) return retire(JSON.parse(raw) as RackLayout);
   } catch { /* ignore */ }
   return factory(m);
 }
@@ -84,7 +99,7 @@ function loadTabs(m: Viewport): TabSet {
     const raw = localStorage.getItem(tabsKey(m));
     if (raw) {
       const t = JSON.parse(raw) as TabSet;
-      if (Array.isArray(t.tabs) && t.tabs.length > 0) return { tabs: t.tabs, active: t.tabs.some(x => x.id === t.active) ? t.active : t.tabs[0].id };
+      if (Array.isArray(t.tabs) && t.tabs.length > 0) return { tabs: t.tabs.map(x => ({ ...x, layout: retire(x.layout) })), active: t.tabs.some(x => x.id === t.active) ? t.active : t.tabs[0].id };
     }
   } catch { /* ignore */ }
   let hadLayout = true;
@@ -98,7 +113,7 @@ function loadTabs(m: Viewport): TabSet {
 function loadPresets(m: Viewport): Presets {
   try {
     const raw = localStorage.getItem(presetsKey(m));
-    if (raw) return JSON.parse(raw) as Presets;
+    if (raw) return Object.fromEntries(Object.entries(JSON.parse(raw) as Presets).map(([k, v]) => [k, retire(v)]));
   } catch { /* ignore */ }
   return {};
 }

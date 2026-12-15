@@ -5,7 +5,7 @@
 
 import { create } from 'zustand'
 import { kiwiAudio } from '../kiwi/KiwiAudio'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { VoiceDetector } from './vad'
 import { LANGUAGES, LANGUAGE_COUNT } from './languages'
 
@@ -133,7 +133,7 @@ class SpeechEngine {
     // A new frequency or mode is a different signal: forget what the last one sounded like.
     let last = ''
     this.unsubTune ??= useReceiverStore.subscribe(s => {
-      const d = s.state.demods[0]
+      const d = selectTuned(s)
       const k = d ? `${Math.round(d.frequencyHz / 500)}|${d.mode}` : ''
       if (k !== last) { last = k; this.clear() }
     })
@@ -243,7 +243,7 @@ class SpeechEngine {
     if (!ok || st.mode === 'off' || st.model !== 'ready') return
     const top = st.guesses[0]
     const lang = top && top.p >= 0.5 ? top.code : null      // unsure: let the model decide for itself
-    const d = useReceiverStore.getState().state.demods[0]
+    const d = selectTuned(useReceiverStore.getState())
     const id = ++this.reqId
     this.jobs.set(id, { mhz: d ? d.frequencyHz / 1e6 : 0, lang: lang ?? '', task: st.mode })
     useSpeechStore.setState({ working: this.jobs.size })

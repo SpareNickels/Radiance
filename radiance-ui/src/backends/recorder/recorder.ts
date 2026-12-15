@@ -6,8 +6,7 @@
 
 import { create } from 'zustand'
 import { kiwiAudio } from '../kiwi/KiwiAudio'
-import { useReceiverStore } from '../../store/receiverStore'
-import { KIWI_DEMOD_ID } from '../kiwi/kiwiController'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useKiwiDetails } from '../kiwi/kiwiDetails'
 
 export interface ClipMeta {
@@ -284,10 +283,10 @@ class Engine {
 
   private current() {
     const st = useReceiverStore.getState()
-    const d = st.state.demods.find(x => x.id === KIWI_DEMOD_ID)
+    const d = selectTuned(st)
     const det = useKiwiDetails.getState().details
     return {
-      freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: (det.name as string | undefined) || st.kiwiHost || '', host: st.kiwiHost || '',
+      freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: st.backend === 'kiwi' ? (det.name as string | undefined) || st.kiwiHost || '' : st.radio?.capabilities.model || 'Radio on this computer', host: st.kiwiHost || '',
       bandwidthHz: d ? Math.abs(d.filterHighHz - d.filterLowHz) : 0,
     }
   }

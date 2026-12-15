@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useModuleSetting } from '../../store/settingsStore'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
 import { suggestMode, describeWidth } from '../../lib/peaks'
@@ -24,8 +24,8 @@ const freqText = (hz: number) => hz >= 30e6 ? `${(hz / 1e6).toFixed(3)} MHz` : `
 
 /** Signals standing out of the noise in the view right now. Click one to tune to it. */
 export default function PeaksPanel() {
-  const live = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving')
-  const tunedHz = useReceiverStore(s => s.state.demods[0]?.frequencyHz)
+  const live = useReceiverStore(s => s.connectionStatus === 'Receiving')
+  const tunedHz = useReceiverStore(s => selectTuned(s)?.frequencyHz)
   const [threshold] = useModuleSetting('PeaksPanel', 'threshold', '8')
   const [ticks] = useModuleSetting('PeaksPanel', 'ticks', false)
   const peaks = usePeakStore(s => s.peaks)

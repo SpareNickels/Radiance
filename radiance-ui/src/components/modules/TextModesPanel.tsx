@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useTextStore, modesEngine, type TextMode } from '../../backends/modes/modesEngine'
 import type { DemodMode } from '../../types/radio'
 import { chipBtn, label8, hint } from './modeStyles'
@@ -7,7 +7,6 @@ import { tuneTo } from '../../lib/radio'
 import CallsignText from '../CallsignText'
 import { fs } from '../../lib/fs'
 
-const KIWI_ID = 'kiwi'
 
 interface Preset { label: string; mhz: number }
 interface ModeDef {
@@ -43,8 +42,8 @@ const MODES: ModeDef[] = [
 ]
 
 export function TextModesBody() {
-  const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
-  const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
+  const demod       = useReceiverStore(selectTuned)
+  const live        = !!demod
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled = useTextStore(s => s.enabled)

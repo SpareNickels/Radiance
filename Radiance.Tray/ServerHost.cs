@@ -22,6 +22,22 @@ sealed class ServerHost : IDisposable
     public string? Problem { get; private set; }
     public event Action? Changed;
 
+    // The latest lines the server printed, kept in memory so a log window can show them live (and what came before it opened).
+    const int Keep = 5000;
+    readonly Queue<string> recent = new();
+    long total;
+    /// <summary>Raised on a background thread for every new line. Use <see cref="Snapshot"/> to catch up.</summary>
+    public event Action? LineAdded;
+
+    /// <summary>The kept lines, oldest first, and the running count of all lines ever seen (to tell which are new).</summary>
+    public (string[] Lines, long Total) Snapshot() { lock (recent) return (recent.ToArray(), total); }
+
+    void Keeping(string s)
+    {
+        lock (recent) { recent.Enqueue(s); total++; while (recent.Count > Keep) recent.Dequeue(); }
+        LineAdded?.Invoke();
+    }
+
     void Set(ServerState s, string? problem = null) { State = s; Problem = problem; Changed?.Invoke(); }
 
     /// <summary>True if something is already listening on the port (or we cannot tell).</summary>
@@ -44,6 +60,7 @@ sealed class ServerHost : IDisposable
         Port = port;
         if (!File.Exists(AppPaths.ServerExe)) { Set(ServerState.Failed, $"Radiance.Server.exe was not found in {AppPaths.ServerDir}."); return; }
         Set(ServerState.Starting);
+        Keeping($"── starting the server on port {port} · {DateTime.Now:HH:mm:ss} ──");
 
         Directory.CreateDirectory(AppPaths.Logs);
         try { if (File.Exists(AppPaths.ServerLog)) File.Move(AppPaths.ServerLog, AppPaths.ServerLog + ".1", true); } catch { /* keep going */ }
@@ -59,7 +76,7 @@ sealed class ServerHost : IDisposable
         psi.Environment["Catalog__DataDir"] = Path.Combine(AppPaths.Data, "server");
 
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        void Line(string? s) { if (s is not null) lock (this) { try { log?.WriteLine(s); } catch { } } }
+        void Line(string? s) { if (s is null) return; Keeping(s); lock (this) { try { log?.WriteLine(s); } catch { } } }
         p.OutputDataReceived += (_, e) => Line(e.Data);
         p.ErrorDataReceived += (_, e) => Line(e.Data);
         p.Exited += (_, _) =>

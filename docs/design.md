@@ -31,7 +31,7 @@ Rules that keep the lanes clean:
 
 1. **All retuning goes through `tuneTo` (`src/lib/radio.ts`).** Controls, a click on the spectrum, decoders
    (e.g. "go to the FT8 frequency") and memories all call it. It owns passband defaults and demod bookkeeping.
-   Do not call `updateDemod` directly from a module (the hub-only VFO/Demod/Radio Control panels are the
+   Do not call `updateDemod` directly from a module (the hub-only Demod/Radio Control panels are the
    exception, because they drive hardware specifics).
 2. **Reference modules never touch the radio.** They read stores and external data only.
 3. **A module declares what it needs, not which radio it is for.** No `if (backend === 'kiwi')` for gating.
@@ -199,7 +199,7 @@ decodes and the text decoders.
 
 ## Working on the UI
 
-- `npm run dev` serves on port 4401; a web receiver can be tested by picking "Sample KiwiSDR" in the Radio module
+- `npm run dev` serves on port 4401; a web receiver can be tested by choosing a receiver from the Catalog in the Radio module
   (Web). The dev site is normally reached through the server's YARP proxy on 4400.
 - `.\build\check.ps1` (add `-Fix` to let eslint fix what it can) runs lint, types, tests, audits and a warning-free
   build. CI runs the same script.

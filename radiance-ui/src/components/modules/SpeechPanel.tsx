@@ -22,7 +22,7 @@ function DownloadNote({ mb }: { mb: number }) {
 
 /** Is anyone talking, in what language, and what are they saying? Everything runs in this browser. */
 export default function SpeechPanel() {
-  const live = useReceiverStore(s => s.backend === 'kiwi' && s.state.demods.length > 0)
+  const live = useReceiverStore(s => s.state.demods.length > 0)
   const { enabled, model, progress, voice, level, speechSec, guesses, error, modelId, cached, mode, lines, working,
           setEnabled, setModelId, setMode, clearLines, reset } = useSpeechStore()
   const on = enabled && live

@@ -19,10 +19,10 @@ interface Template {
 }
 
 export const TAB_TEMPLATES: Template[] = [
-  // Radio Control, VFO and Demod only appear for local hardware; for a web receiver they stay hidden.
+  // Radio Control and Demod only appear for local hardware; for a web receiver they stay hidden.
   { id: 'listen', label: 'Listen', hint: 'Radio, tuner, waterfall, signal, memory and more',
     order: ['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner', 'KiwiSignal', 'PeaksPanel', 'Waveform', 'MemoryPanel', 'RecorderPanel', 'TuneHistory', 'ClockPanel',
-            'RadioControl', 'VfoPanel', 'DemodPanel'] },
+            'RadioControl', 'DemodPanel'] },
   { id: 'decode', label: 'Decode', hint: 'Decoders, tuner, mini waterfall, map and callsigns',
     order: ['DecodersPanel', 'AnalysisPanel', 'KiwiTuner', 'MiniWaterfall', 'MapPanel', 'CallsignPanel', 'SpeechPanel', 'KiwiSignal'],
     condensed: ['KiwiTuner', 'KiwiSignal'] },

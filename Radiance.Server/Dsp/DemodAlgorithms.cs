@@ -26,6 +26,9 @@ public interface IDemodAlgorithm : IDisposable
     /// </summary>
     void SetSampleRate(double hz);
 
+    /// <summary>The channel's passband in Hz relative to the dial (for example 300..2700 for upper sideband). Called whenever it changes.</summary>
+    void SetPassband(double lowHz, double highHz);
+
     /// <summary>
     /// Demodulate one block of baseband IQ samples.
     /// Returns mono float32 audio, or Array.Empty&lt;float&gt;() if not yet ready.
@@ -43,256 +46,215 @@ public static class DemodAlgorithm
         {
             DemodMode.WFM => new WfmAlgorithm(sampleRateHz),
             DemodMode.AM => new AmAlgorithm(sampleRateHz),
-            DemodMode.NFM => new NfmAlgorithm(sampleRateHz),
-            // TODO: USB, LSB, CW, DSBSC
-            _ => throw new NotSupportedException($"DemodMode.{mode} is not yet implemented.")
+            DemodMode.NFM => new FmAlgorithm(sampleRateHz, 5_000),
+            DemodMode.FM => new FmAlgorithm(sampleRateHz, 5_000),
+            DemodMode.USB or DemodMode.LSB or DemodMode.CW or DemodMode.DSBSC => new SsbAlgorithm(sampleRateHz),
+            _ => throw new NotSupportedException($"DemodMode.{mode} is not supported.")
         };
 }
 
-// ── WFM ───────────────────────────────────────────────────────────────────────
+// ── Narrow-channel base ───────────────────────────────────────────────────────
 
 /// <summary>
-/// Wideband FM demodulator.
-///
-/// Signal path:
-///   Baseband IQ
-///     → complex differential FM discriminator
-///     → 75 µs de-emphasis IIR  (North America / Japan standard)
-///     → integer decimation to 48 kHz
-///
-/// FM discriminator: instantaneous phase = atan2(Im(s[n]·conj(s[n-1])), Re(...))
-///   The product s[n]·conj(s[n-1]) gives a complex number whose angle is the
-///   per-sample phase difference, i.e. the instantaneous frequency deviation.
-///   Normalizing by π maps the full FM deviation to [-1, 1].
-///
-/// De-emphasis: first-order IIR lowpass with τ = 75 µs.
-///   H(z) = (1−a) / (1 − a·z⁻¹),  a = exp(−1 / (τ · fs))
-///
-/// Decimation: integer drop. The FM discriminator bandwidth and de-emphasis
-///   roll-off provide sufficient attenuation for the audio band. A proper FIR
-///   anti-alias filter before decimation would improve adjacent-channel rejection.
+/// Everything the narrow modes share. The wide IQ stream is filtered and decimated (so that nothing outside the channel can
+/// fold into it), brought to exactly 48 kHz, and then passed through a band-pass filter set to the channel's passband.
+/// Subclasses only decide how to turn that clean complex signal into audio.
 /// </summary>
-internal sealed class WfmAlgorithm : IDemodAlgorithm
+internal abstract class NarrowAlgorithm : IDemodAlgorithm
 {
-    private const double OutputRateHz = 48_000;
-    private const double DeemphTauSec = 75e-6;
+    protected const double AudioRateHz = 48_000;
 
-    private double _inputRateHz;
-    private int _decimStep;
-    private int _decimCounter;
+    double _inputRateHz;
+    double _lowHz = -3000, _highHz = 3000;
+    DecimatingFront _front = null!;
+    Resampler _resampler = null!;
+    FirDecimator _channel = null!;
 
-    // FM discriminator state
-    private float _prevI, _prevQ;
+    protected NarrowAlgorithm(double inputRateHz) { _inputRateHz = inputRateHz; Rebuild(); }
 
-    // De-emphasis IIR state
-    private float _deemphA;
-    private float _deemphState;
+    public void SetSampleRate(double hz) { _inputRateHz = hz; Rebuild(); }
 
-    public WfmAlgorithm(double inputRateHz)
+    public void SetPassband(double lowHz, double highHz)
     {
-        _inputRateHz = inputRateHz;
-        Reconfigure();
-    }
-
-    public void SetSampleRate(double hz)
-    {
-        _inputRateHz = hz;
-        _decimCounter = 0;
-        _prevI = 0f;
-        _prevQ = 0f;
-        _deemphState = 0f;
-        Reconfigure();
+        if (highHz <= lowHz) return;
+        _lowHz = lowHz; _highHz = highHz;
+        BuildChannelFilter();
     }
 
     public float[] Process(float[] iq)
     {
-        int pairs = iq.Length / 2;
-        // Pre-allocate worst case; trim to actual count before returning
-        var out_ = new float[pairs / _decimStep + 1];
-        int count = 0;
-
-        for (int n = 0; n < pairs; n++)
-        {
-            float i = iq[n * 2];
-            float q = iq[n * 2 + 1];
-
-            // FM discriminator: angle of s[n] · conj(s[n-1])
-            float real = i * _prevI + q * _prevQ;
-            float imag = q * _prevI - i * _prevQ;
-            _prevI = i;
-            _prevQ = q;
-
-            float demod = MathF.Atan2(imag, real) * (1f / MathF.PI);
-
-            // De-emphasis IIR
-            _deemphState = demod + _deemphA * (_deemphState - demod);
-
-            // Decimation
-            if (++_decimCounter < _decimStep) continue;
-            _decimCounter = 0;
-
-            out_[count++] = _deemphState;
-        }
-
-        return count == out_.Length ? out_ : out_[..count];
+        var z = _channel.Process(_resampler.Process(_front.Process(iq)));
+        return Detect(z);
     }
+
+    /// <summary>Complex baseband already limited to the passband, at 48 kHz. Return audio, one sample per input pair.</summary>
+    protected abstract float[] Detect(float[] iq48k);
+
+    protected virtual void Reset() { }
 
     public void Dispose() { }
 
-    private void Reconfigure()
+    void Rebuild()
     {
-        _decimStep = Math.Max(1, (int)Math.Round(_inputRateHz / OutputRateHz));
-        _deemphA = (float)Math.Exp(-1.0 / (DeemphTauSec * _inputRateHz));
+        _front = new DecimatingFront(_inputRateHz, 22_000, AudioRateHz);
+        _resampler = new Resampler(_front.OutRate, AudioRateHz);
+        BuildChannelFilter();
+        Reset();
+    }
+
+    void BuildChannelFilter()
+    {
+        double half = (_highHz - _lowHz) / 2, center = (_highHz + _lowHz) / 2;
+        half = Math.Clamp(half, 50, 22_000 - Math.Abs(center));
+        double trans = Math.Clamp(half * 0.25, 150, 1_500);
+        var lp = Fir.Lowpass(half, Math.Min(half + trans, 23_500 - Math.Abs(center)), AudioRateHz);
+        if (Math.Abs(center) < 1) { _channel = new FirDecimator(lp, null, 1); return; }
+        var im = new float[lp.Length];
+        var re = new float[lp.Length];
+        int m = lp.Length / 2;
+        for (int i = 0; i < lp.Length; i++)
+        {
+            double ph = 2 * Math.PI * center / AudioRateHz * (i - m);
+            re[i] = (float)(lp[i] * Math.Cos(ph));
+            im[i] = (float)(-lp[i] * Math.Sin(ph));   // the filter multiplies samples in forward order (a correlation), so the sign is flipped to pass this band rather than its mirror
+        }
+        _channel = new FirDecimator(re, im, 1);
+    }
+}
+
+// ── SSB, CW, suppressed-carrier AM ────────────────────────────────────────────
+
+/// <summary>
+/// Sideband and CW. The passband filter has already picked the wanted sideband out of the complex signal, so the real
+/// part is the audio (a signal 1 kHz above the dial is a 1 kHz tone in USB, and 1 kHz below it is one in LSB).
+/// A level control brings the result up to a listenable volume.
+/// </summary>
+internal sealed class SsbAlgorithm : NarrowAlgorithm
+{
+    AudioAgc _agc = new(AudioRateHz);
+
+    public SsbAlgorithm(double inputRateHz) : base(inputRateHz) { }
+
+    protected override void Reset() => _agc = new AudioAgc(AudioRateHz);
+
+    protected override float[] Detect(float[] z)
+    {
+        var o = new float[z.Length / 2];
+        for (int n = 0; n < o.Length; n++) o[n] = _agc.Apply(z[n * 2]);
+        return o;
     }
 }
 
 // ── AM ────────────────────────────────────────────────────────────────────────
 
 /// <summary>
-/// Amplitude modulation demodulator (envelope detector).
-///
-/// Signal path:
-///   Baseband IQ → envelope (magnitude) → DC block → decimation to 48 kHz
-///
-/// Envelope: |s[n]| = sqrt(I² + Q²)
-///   For IQ already at baseband this gives the AM envelope directly.
-///
-/// DC block: first-order highpass removes the carrier residual.
-///   H(z) = (1 − z⁻¹) / (1 − α·z⁻¹),  α = 0.9999 (very low cutoff)
-///
-/// Decimation: integer drop, same approach as WFM.
+/// Envelope detector. The carrier's level (averaged over about a third of a second) is the reference, so the audio is the
+/// envelope relative to it: weak and strong stations come out at the same volume, and fading is followed.
 /// </summary>
-internal sealed class AmAlgorithm : IDemodAlgorithm
+internal sealed class AmAlgorithm : NarrowAlgorithm
 {
-    private const double OutputRateHz = 48_000;
-    private const float DcBlockAlpha = 0.9999f;
+    readonly float _alpha = (float)(1 - Math.Exp(-1 / (0.35 * AudioRateHz)));
+    float _carrier;
 
-    private double _inputRateHz;
-    private int _decimStep;
-    private int _decimCounter;
+    public AmAlgorithm(double inputRateHz) : base(inputRateHz) { }
 
-    // DC blocking filter state
-    private float _dcBlockX;  // x[n-1]
-    private float _dcBlockY;  // y[n-1]
+    protected override void Reset() => _carrier = 0;
 
-    public AmAlgorithm(double inputRateHz)
+    protected override float[] Detect(float[] z)
     {
-        _inputRateHz = inputRateHz;
-        Reconfigure();
-    }
-
-    public void SetSampleRate(double hz)
-    {
-        _inputRateHz = hz;
-        _decimCounter = 0;
-        _dcBlockX = 0f;
-        _dcBlockY = 0f;
-        Reconfigure();
-    }
-
-    public float[] Process(float[] iq)
-    {
-        int pairs = iq.Length / 2;
-        var out_ = new float[pairs / _decimStep + 1];
-        int count = 0;
-
-        for (int n = 0; n < pairs; n++)
+        var o = new float[z.Length / 2];
+        for (int n = 0; n < o.Length; n++)
         {
-            float i = iq[n * 2];
-            float q = iq[n * 2 + 1];
-
-            // Envelope detection
-            float env = MathF.Sqrt(i * i + q * q);
-
-            // DC block: y[n] = x[n] - x[n-1] + α·y[n-1]
-            float y = env - _dcBlockX + DcBlockAlpha * _dcBlockY;
-            _dcBlockX = env;
-            _dcBlockY = y;
-
-            // Decimation
-            if (++_decimCounter < _decimStep) continue;
-            _decimCounter = 0;
-
-            out_[count++] = Math.Clamp(y, -1f, 1f);
+            float env = MathF.Sqrt(z[n * 2] * z[n * 2] + z[n * 2 + 1] * z[n * 2 + 1]);
+            _carrier = _carrier == 0 ? env : _carrier + (env - _carrier) * _alpha;
+            o[n] = Math.Clamp((env / (_carrier + 1e-12f) - 1f) * 0.8f, -1f, 1f);
         }
-
-        return count == out_.Length ? out_ : out_[..count];
+        return o;
     }
-
-    public void Dispose() { }
-
-    private void Reconfigure() =>
-        _decimStep = Math.Max(1, (int)Math.Round(_inputRateHz / OutputRateHz));
 }
 
-// ── NFM ───────────────────────────────────────────────────────────────────────
+// ── NFM / FM ──────────────────────────────────────────────────────────────────
+
+/// <summary>Narrowband FM: the phase change from one sample to the next, scaled so that <c>deviationHz</c> is full volume.</summary>
+internal sealed class FmAlgorithm : NarrowAlgorithm
+{
+    readonly float _scale;
+    float _prevI, _prevQ;
+
+    public FmAlgorithm(double inputRateHz, double deviationHz) : base(inputRateHz)
+        => _scale = (float)(AudioRateHz / (2 * Math.PI * deviationHz));
+
+    protected override void Reset() { _prevI = 0; _prevQ = 0; }
+
+    protected override float[] Detect(float[] z)
+    {
+        var o = new float[z.Length / 2];
+        for (int n = 0; n < o.Length; n++)
+        {
+            float i = z[n * 2], q = z[n * 2 + 1];
+            float re = i * _prevI + q * _prevQ, im = q * _prevI - i * _prevQ;
+            _prevI = i; _prevQ = q;
+            o[n] = Math.Clamp(MathF.Atan2(im, re) * _scale, -1f, 1f);
+        }
+        return o;
+    }
+}
+
+// ── WFM ───────────────────────────────────────────────────────────────────────
 
 /// <summary>
-/// Narrowband FM demodulator.
-///
-/// Identical discriminator to WFM but without de-emphasis (flat audio response)
-/// and with a tighter decimation target matching the NFM audio bandwidth (~8 kHz).
-/// The filter passband set by the client on the DemodNode is what actually limits
-/// the audio bandwidth; this node just demodulates and decimates.
-///
-/// Typical use: voice communications, amateur radio, aircraft comms (AM is more
-/// common there, but NFM is used on some bands).
+/// Broadcast FM (75 kHz deviation, mono). IQ is cut down to about 250 kHz keeping ±110 kHz, demodulated, de-emphasised
+/// (75 µs), low-passed at 15 kHz and brought to 48 kHz.
 /// </summary>
-internal sealed class NfmAlgorithm : IDemodAlgorithm
+internal sealed class WfmAlgorithm : IDemodAlgorithm
 {
-    private const double OutputRateHz = 48_000;
+    const double AudioRateHz = 48_000, DeviationHz = 75_000, DeemphTauSec = 75e-6;
 
-    private double _inputRateHz;
-    private int _decimStep;
-    private int _decimCounter;
+    double _inputRateHz;
+    DecimatingFront _front = null!;
+    FirDecimator _audioLp = null!;
+    Resampler _resampler = null!;
+    float _scale, _deemphA, _deemph, _prevI, _prevQ;
 
-    private float _prevI, _prevQ;
+    public WfmAlgorithm(double inputRateHz) { _inputRateHz = inputRateHz; Rebuild(); }
 
-    public NfmAlgorithm(double inputRateHz)
-    {
-        _inputRateHz = inputRateHz;
-        Reconfigure();
-    }
+    public void SetSampleRate(double hz) { _inputRateHz = hz; Rebuild(); }
 
-    public void SetSampleRate(double hz)
-    {
-        _inputRateHz = hz;
-        _decimCounter = 0;
-        _prevI = 0f;
-        _prevQ = 0f;
-        Reconfigure();
-    }
+    /// <summary>Broadcast FM has one fixed channel width, so the passband is ignored.</summary>
+    public void SetPassband(double lowHz, double highHz) { }
 
     public float[] Process(float[] iq)
     {
-        int pairs = iq.Length / 2;
-        var out_ = new float[pairs / _decimStep + 1];
-        int count = 0;
-
-        for (int n = 0; n < pairs; n++)
+        var z = _front.Process(iq);
+        int n = z.Length / 2;
+        var a = new float[n * 2];                       // audio in the I slot, Q left at zero
+        for (int k = 0; k < n; k++)
         {
-            float i = iq[n * 2];
-            float q = iq[n * 2 + 1];
-
-            // FM discriminator — identical to WFM, no de-emphasis
-            float real = i * _prevI + q * _prevQ;
-            float imag = q * _prevI - i * _prevQ;
-            _prevI = i;
-            _prevQ = q;
-
-            float demod = MathF.Atan2(imag, real) * (1f / MathF.PI);
-
-            if (++_decimCounter < _decimStep) continue;
-            _decimCounter = 0;
-
-            out_[count++] = demod;
+            float i = z[k * 2], q = z[k * 2 + 1];
+            float re = i * _prevI + q * _prevQ, im = q * _prevI - i * _prevQ;
+            _prevI = i; _prevQ = q;
+            float d = MathF.Atan2(im, re) * _scale;
+            _deemph = d + _deemphA * (_deemph - d);
+            a[k * 2] = _deemph;
         }
-
-        return count == out_.Length ? out_ : out_[..count];
+        var lp = _resampler.Process(_audioLp.Process(a));
+        var o = new float[lp.Length / 2];
+        for (int k = 0; k < o.Length; k++) o[k] = Math.Clamp(lp[k * 2], -1f, 1f);
+        return o;
     }
 
     public void Dispose() { }
 
-    private void Reconfigure() =>
-        _decimStep = Math.Max(1, (int)Math.Round(_inputRateHz / OutputRateHz));
+    void Rebuild()
+    {
+        _front = new DecimatingFront(_inputRateHz, 110_000, 250_000);
+        double rate = _front.OutRate;
+        _scale = (float)(rate / (2 * Math.PI * DeviationHz));
+        _deemphA = (float)Math.Exp(-1.0 / (DeemphTauSec * rate));
+        int f = Math.Max(1, (int)Math.Floor(rate / AudioRateHz));
+        double lpRate = rate / f;
+        _audioLp = new FirDecimator(Fir.Lowpass(15_000, Math.Max(lpRate - 15_000, 20_000), rate), null, f);
+        _resampler = new Resampler(lpRate, AudioRateHz);
+        _prevI = _prevQ = _deemph = 0;
+    }
 }

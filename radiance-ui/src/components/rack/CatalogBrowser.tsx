@@ -33,7 +33,7 @@ export default function CatalogBrowser({ catalog, health, blocked, isSaved, onTo
   const [filtersOpen, setFiltersOpen] = useState(true)   // collapsible to leave more room for the list
   const [country, setCountry]   = useState('')
   const [region, setRegion]     = useState('')
-  const [sort, setSort]         = useState<CatalogSort>('best')
+  const [sort, setSort]         = useState<CatalogSort>('suggested')
   const [origin, setOrigin]     = useState<Origin | null>(null)
   const [locNote, setLocNote]   = useState('')
   const [shown, setShown]       = useState(PAGE)
@@ -47,13 +47,13 @@ export default function CatalogBrowser({ catalog, health, blocked, isSaved, onTo
     setLocNote('Finding you…')
     navigator.geolocation.getCurrentPosition(
       p => { setOrigin({ lat: Math.round(p.coords.latitude * 10) / 10, lon: Math.round(p.coords.longitude * 10) / 10 }); setLocNote('') },
-      () => { setLocNote('Location is off, so distances are not shown. You can allow it in your browser.'); setSort('best') },
+      () => { setLocNote('Location is off, so distances are not shown. You can allow it in your browser.'); setSort('suggested') },
       { maximumAge: 3600_000, timeout: 10_000 },
     )
   }
 
   // A dot on the filter button when something other than the defaults is narrowing or ordering the list.
-  const filtersActive = kind !== 'all' || !!country || !!region || sort !== 'best'
+  const filtersActive = kind !== 'all' || !!country || !!region || sort !== 'suggested'
   const kinds = useMemo(() => new Set(catalog.receivers.map(kindOf)), [catalog])
   const base = useMemo(() => searchCatalog(catalog.receivers, query).filter(r => !blocked(r) && (kind === 'all' || kindOf(r) === kind)), [catalog, query, blocked, kind])
   // Country and region choices come from the receivers themselves, with how many each has.
@@ -120,8 +120,8 @@ export default function CatalogBrowser({ catalog, health, blocked, isSaved, onTo
         )}
 
         <div className="rc-sortlabel">Sort by</div>
-        <Segmented<CatalogSort> value={sort} onChange={chooseSort} hint="Order by signal strength, free slots, nearest to you, place (country then region), or name"
-                                options={[['best', 'Signal'], ['free', 'Free'], ['near', 'Near'], ['place', 'Place'], ['name', 'A–Z']]} />
+        <Segmented<CatalogSort> value={sort} onChange={chooseSort} hint="Suggested mixes up the good receivers so they share the load. Or order by signal strength, free slots, nearest to you, place (country then region), or name"
+                                options={[['suggested', 'Suggested'], ['best', 'Signal'], ['free', 'Free'], ['near', 'Near'], ['place', 'Place'], ['name', 'A–Z']]} />
         </div></div>
         {locNote && <div className="rc-note">{locNote}</div>}
 

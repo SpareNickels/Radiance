@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Slider } from '../ui/Controls'
-import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useImageStore, modesEngine } from '../../backends/modes/modesEngine'
 import type { DemodMode } from '../../types/radio'
 import { chipBtn, label8, hint } from './modeStyles'
@@ -10,7 +10,6 @@ import { FAX_STATIONS, faxDialHz } from '../../content/radiofax'
 import { useRadioLocation } from '../../lib/location'
 import { distanceKm } from '../../lib/geo'
 
-const KIWI_ID = 'kiwi'
 
 interface Preset { label: string; mhz: number; demod: DemodMode; title?: string }
 
@@ -22,8 +21,8 @@ const SSTV_PRESETS: Preset[] = [
 const NEAREST_SHOWN = 3
 
 export function ImageModesBody() {
-  const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
-  const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
+  const demod       = useReceiverStore(selectTuned)
+  const live        = !!demod
   const setView     = useReceiverStore(s => s.kiwiSetView)
 
   const enabled   = useImageStore(s => s.enabled)

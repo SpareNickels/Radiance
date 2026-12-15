@@ -47,7 +47,7 @@ function Row({ c, live, playing }: { c: ClipMeta; live: boolean; playing: Return
 
 /** The last minute of what you heard, clips you saved, and a replay that mutes the live audio until you go back. */
 export default function RecorderPanel() {
-  const live = useReceiverStore(s => s.backend === 'kiwi' && s.state.demods.length > 0)
+  const live = useReceiverStore(s => s.state.demods.length > 0)
   const { bufferSec, bufferedSec, recording, recSec, clips, playing, error } = useRecorder()
   const [armed] = useModuleSetting('RecorderPanel', 'armed', true)
   const replaying = playing !== null

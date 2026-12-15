@@ -1,5 +1,5 @@
 import { useSettings } from '../store/settingsStore'
-import { useReceiverStore } from '../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../store/receiverStore'
 import { audioFx, FX_OFF, type FxConfig } from '../backends/kiwi/audioFx'
 import type { DemodMode } from '../types/radio'
 
@@ -34,7 +34,7 @@ function apply() {
 
   // Audio chain
   const notchRf = typeof m.notchHz === 'number' ? m.notchHz : null
-  const d = useReceiverStore.getState().state.demods.find(x => x.id === 'kiwi')
+  const d = selectTuned(useReceiverStore.getState())
   const pitch = notchRf !== null && d ? audioPitch(notchRf, d.frequencyHz, d.mode) : null
   const cfg: FxConfig = {
     ...FX_OFF,
@@ -62,7 +62,7 @@ export function initAudioFxBinding() {
   // A retune moves where a fixed RF notch falls in the audio.
   let last = ''
   useReceiverStore.subscribe(s => {
-    const d = s.state.demods.find(x => x.id === 'kiwi')
+    const d = selectTuned(s)
     const key = d ? `${d.frequencyHz}|${d.mode}` : ''
     if (key !== last) { last = key; apply() }
   })

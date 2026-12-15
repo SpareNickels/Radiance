@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { BANDS } from '../../lib/bands'
 import { fs } from '../../lib/fs'
 
@@ -11,7 +11,7 @@ const KIND_COLOR = { ham: '#2f8f6f', bcast: '#8a6a2a', time: '#a04a8a' } as cons
 
 export default function BandStrip() {
   const hw        = useReceiverStore(s => s.state.hardware)
-  const demod     = useReceiverStore(s => s.state.demods[0])
+  const demod     = useReceiverStore(selectTuned)
   const setCenter = useReceiverStore(s => s.setHwCenter)
   const ref       = useRef<HTMLDivElement>(null)
 

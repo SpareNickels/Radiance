@@ -4,11 +4,11 @@
 // clicking; decoders and memories ask the radio to move to a known frequency. They all go through
 // `tuneTo`, so passband defaults and demod bookkeeping live in exactly one place.
 
-import { useReceiverStore } from '../store/receiverStore'
-import { KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController'
+import { useReceiverStore, selectTuned } from '../store/receiverStore'
 import { PASSBANDS, type PresetMode } from './bands'
 import type { DemodMode } from '../types/radio'
 import { ensureBandFor } from './bandSwitch'
+import { useTuneHistory } from '../store/tuneHistory'
 
 export interface TuneRequest {
   hz:       number
@@ -21,16 +21,25 @@ export interface TuneRequest {
 
 /** Retune the active demodulator (the Kiwi's single channel, or the selected hub demod). */
 export async function tuneTo(req: TuneRequest): Promise<void> {
+  try { await doTune(req) }
+  catch (e) {
+    // A radio can refuse (a frequency it cannot reach, a mode it cannot do): say so rather than seeming to ignore the click.
+    const msg = e instanceof Error ? e.message.replace(/^.*HubException:\s*/, '') : 'Could not tune'
+    useTuneHistory.setState({ toast: { text: msg, at: Date.now() } })
+  }
+}
+
+async function doTune(req: TuneRequest): Promise<void> {
   // An OpenWebRX shows one band at a time: a frequency in another band switches to it first.
   if (useReceiverStore.getState().backend === 'kiwi' && !(await ensureBandFor(req.hz))) return
   const s = useReceiverStore.getState()
-  const demod = s.state.demods.find(d => d.id === (s.backend === 'kiwi' ? KIWI_DEMOD_ID : s.state.view.activeDemodId))
+  const demod = selectTuned(s)
   const mode = req.mode ?? demod?.mode
   if (!mode) return
   const modeChanged = !!demod && mode !== demod.mode
   const def = PASSBANDS[mode as PresetMode]
   const lo = req.lowHz ?? (modeChanged && def ? def[0] : demod?.filterLowHz ?? def?.[0] ?? -3000)
   const hi = req.highHz ?? (modeChanged && def ? def[1] : demod?.filterHighHz ?? def?.[1] ?? 3000)
-  if (demod) await s.updateDemod(demod.id, req.hz, mode, lo, hi)
+  if (demod) { await s.updateDemod(demod.id, req.hz, mode, lo, hi); if (s.backend !== 'kiwi' && s.state.view.activeDemodId !== demod.id) s.setActiveDemod(demod.id) }
   else { const id = await s.createDemod(req.hz, mode, lo, hi); if (id) s.setActiveDemod(id) }
 }

@@ -247,7 +247,6 @@ export const DEFAULT_LAYOUT: RackLayout = {
       { moduleId: 'KiwiReceiver',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'KiwiTuner',        colSpan: 1, rowSpan: 1 },
       { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
-      { moduleId: 'VfoPanel',         colSpan: 1, rowSpan: 1 },
       { moduleId: 'DemodPanel',       colSpan: 1, rowSpan: 1 },
     ]},
     { slots: [
@@ -269,7 +268,7 @@ export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
   columnCount: 1,
   columns: [{
     slots: ['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner', 'KiwiSignal', 'DecodersPanel', 'Waveform',
-            'DemodPanel', 'VfoPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl']
+            'DemodPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl']
       .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })),
   }],
 };
@@ -278,7 +277,7 @@ export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
 export const DEFAULT_TABLET_LAYOUT: RackLayout = {
   columnCount: 2,
   columns: [
-    { slots: ['KiwiReceiver', 'KiwiTuner', 'KiwiSignal', 'VfoPanel', 'DemodPanel', 'MemoryPanel', 'RadioControl']
+    { slots: ['KiwiReceiver', 'KiwiTuner', 'KiwiSignal', 'DemodPanel', 'MemoryPanel', 'RadioControl']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
     { slots: ['SpectrumWaterfall', 'Waveform', 'DecodersPanel', 'PropagationPanel', 'CallsignPanel']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
@@ -299,11 +298,10 @@ export interface ModuleDefinition {
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'KiwiReceiver',       displayName: 'Radio', blurb: 'Choose and connect to a radio: public receivers from the catalog, favorites, or an address you type.',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
-  { id: 'RadioControl',       displayName: 'Radio Control', blurb: 'Settings for the radio on this computer: span, gain and the options its hardware has.',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
+  { id: 'RadioControl',       displayName: 'Local Radio Controls', blurb: 'Settings for the radio on this computer: span, gain and the options its hardware has.',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
   { id: 'KiwiTuner',          displayName: 'Tuner', blurb: 'Frequency, mode and bandwidth. Step up or down, or Seek to jump to the next signal.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
   { id: 'TuneHistory',        displayName: 'History', blurb: 'Where you have tuned, with undo and redo.',            role: 'Controls',  affects: ['tuning'],           requires: [] },
-  { id: 'VfoPanel',           displayName: 'VFO — A', blurb: 'Frequency entry and step size for the radio on this computer.',            role: 'Controls',  affects: ['tuning'],           requires: ['tune', 'hardwareControl'] },
-  { id: 'DemodPanel',         displayName: 'Demod', blurb: 'Several listening channels at once on the radio on this computer.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
+  { id: 'DemodPanel',         displayName: 'Multi-Demodulator', blurb: 'Several listening channels at once on the radio on this computer. The selected channel is the one the Tuner and decoders change.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
   { id: 'MemoryPanel',        displayName: 'Memory', blurb: 'Save frequencies and settings, and go back to them with one click.',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
   { id: 'SpectrumWaterfall',  displayName: 'Waterfall', blurb: 'The radio spectrum as a picture over time. Click a signal to tune to it.', role: 'Displays',  affects: ['tuning', 'view'],   requires: [] },
   { id: 'AnalysisPanel',      displayName: 'Signal analysis', blurb: 'Says what kind of signal you are hearing, and why.',    role: 'Displays',  affects: [],                   requires: ['audioTap'] },

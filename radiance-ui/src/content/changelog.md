@@ -1,3 +1,25 @@
+## v0.13.1 · December 15, 2026
+
+### Summary
+A radio on this computer now tunes and listens from the Tuner like any other, with fewer overlapping modules. New installs also spread across web receivers instead of all landing on the same few.
+
+### Improved
+- **One Tuner for every radio** — The Tuner now works with a radio on this computer: frequency, step, mode, bandwidth, band presets, Seek and Listen. With no channel yet, Listen starts one in the middle of the radio's span.
+- **Local Radio Controls** — The old Radio Control is now just the radio's own controls: span width, gain and the options your radio has. Connecting is done in the Radio module, and channels in Demod. The activity log is folded away at the bottom.
+- **The span follows you** — On the waterfall, drag past the edge of the view or scroll out to move or widen what the radio captures. Typing a frequency in the Tuner far away moves it too.
+- **Real demodulators for a radio on this computer** — Upper and lower sideband, CW, and FM modes used to fail on a radio on this computer without a word, and AM was close to silent. Every mode now filters to its passband before it demodulates and brings the sound up to a steady volume, so FT8, the band buttons and the Tuner can all change modes. If a radio refuses a change, you now see why.
+- **A tidier tray menu** — Uninstall now lives only in Settings, and "Check for updates…" turns into "Update to <version>…" when a newer version is found, instead of showing both.
+- **Dragging the waterfall on your own radio** — The picture now moves with your drag, as on a web receiver. The part the radio hasn't seen yet stays blank and fills in from live rows.
+- **Live server log in the tray** — "View server log" now opens a window that shows what the server prints as it happens, with Pause, a filter, Copy and a button for the log file.
+- **VFO is gone** — Its job is covered by the Waterfall, Tuner and Local Radio Controls. A layout you saved with the VFO gets Local Radio Controls in its place.
+- **Signal, Recorder, Decoders and friends work with a radio on this computer** — They were only listening for web receivers. Signal analysis, Peaks, Speech, On air and the decoders now follow the channel you're tuned to, and noise reduction, the noise blanker and notch now apply to what you hear.
+
+### Fixed
+- **FT8 and FT4 band buttons on a fresh connection** — They stayed grayed out until a channel existed. They now work as soon as your radio is connected, and a click creates the channel.
+- **Mode buttons on a radio on this computer** — Clicking a mode could create a new channel each time, or fail without a word. It now changes the channel you're tuned to, and tells you if the radio refuses.
+- **Clicking the waterfall with a radio on this computer** — This could blank the screen. The Signal meter now gets its readings correctly, and a problem in one module shows a message in that module instead of taking down the whole page.
+- **"Server offline" in the Local view** — The Radio module said the server was offline after you disconnected a web receiver, even though it was running. It now tracks the server separately, and says "No radio found" when the server is up but sees no radio.
+
 ## v0.13.0 · December 14, 2026
 
 ### Summary

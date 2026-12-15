@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useModuleSetting } from '../../store/settingsStore'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
 import { useEibi, startsIn, duration, dayLabel, siteLatLon, type EibiEntry } from '../../lib/eibi'
@@ -40,9 +40,9 @@ interface Show { key: string; e: EibiEntry; khz: number[]; km: number | null; wh
 
 /** What is on the air, as a guide: now with how far through each broadcast is, and the schedule ahead. Click to tune. */
 export default function OnAirPanel() {
-  const live = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving')
+  const live = useReceiverStore(s => s.connectionStatus === 'Receiving')
   const hw = useReceiverStore(s => s.state.hardware)
-  const tunedHz = useReceiverStore(s => s.state.demods[0]?.frequencyHz)
+  const tunedHz = useReceiverStore(s => selectTuned(s)?.frequencyHz)
   const { data, status, load } = useEibi()
   const loc = useRadioLocation()
   const [view, setView] = useModuleSetting<'now' | 'sched'>('OnAirPanel', 'view', 'now')

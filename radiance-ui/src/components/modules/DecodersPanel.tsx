@@ -39,7 +39,7 @@ export default function DecodersPanel() {
     const v = localStorage.getItem(KEY) as Tab | null
     return GROUPS.some(g => g.tabs.some(x => x.id === v)) ? v! : 'FT8'
   })
-  const live = useReceiverStore(s => s.backend === 'kiwi')
+  const live = useReceiverStore(s => s.state.demods.length > 0)
   // (separate calls: `||` would skip hooks and break their order)
   const ft8On = useFt8Store(s => s.enabled)
   const textOn = useTextStore(s => s.enabled)

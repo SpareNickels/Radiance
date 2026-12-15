@@ -63,7 +63,7 @@ export default function KiwiReceiver() {
 
   const httpsPage = typeof location !== 'undefined' && location.protocol === 'https:'
 
-  const [tab, setTab]           = useState<Tab>('favorites')
+  const [tab, setTab]           = useState<Tab>(() => loadSavedFavorites().length || loadRecent().length ? 'favorites' : 'catalog')
   const [host, setHost]         = useState('')
   const [port, setPort]         = useState(8073)
   // Whether a typed address is known to be encrypted (from a recent entry); otherwise we try both ways.
@@ -286,7 +286,7 @@ export default function KiwiReceiver() {
             <div style={{ marginTop: 4 }}>
               {configFavs.length === 0 && saved.length === 0 && recent.length === 0 && (
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', padding: '8px 2px' }}>
-                  Nothing here yet. Browse the Catalog and tap ☆, or edit <code>public/receivers.config.json</code>.
+                  Nothing here yet. Browse the Catalog and tap ☆ to keep a radio here.
                 </div>
               )}
               {configFavs.length > 0 && <div style={sectionLabel}>From config</div>}

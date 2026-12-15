@@ -20,15 +20,16 @@ export default function LocalRadio() {
   const refresh  = useReceiverStore(s => s.refreshDevices)
   const connect  = useReceiverStore(s => s.connectDevice)
   const stop     = useReceiverStore(s => s.disconnectDevice)
+  const hubUp    = useReceiverStore(s => s.hubUp)
   const onWeb    = useReceiverStore(s => s.backend === 'kiwi')
   const webHost  = useReceiverStore(s => s.kiwiHost)
   const dropWeb  = useReceiverStore(s => s.kiwiDisconnect)
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
 
-  // While a web receiver is active, the shared status describes it, not the local server. A device list we
-  // already have means the server was there.
-  const serverUp = onWeb ? devices.length > 0 : status === 'Connected' || status === 'Receiving' || status === 'Reconnecting'
+  // The shared status follows whichever radio is active, so it says nothing about the server while a web receiver
+  // is in use or after one is dropped. The link to the server is tracked on its own.
+  const serverUp = hubUp || status === 'Reconnecting'
   const active = onWeb ? undefined : devices.find(d => d.inUse)
   const spec = localSpec((active ?? devices[0])?.name)
 
@@ -36,7 +37,7 @@ export default function LocalRadio() {
     <>
       <VfdScreen palette="green" header={<span>{active ? active.name : 'LOCAL RADIO'}</span>}>
         <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>{onWeb ? 'WEB RECEIVER ACTIVE' : status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO') : 'SERVER OFFLINE'}</span>
+          <span>{onWeb ? 'WEB RECEIVER ACTIVE' : status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO FOUND') : 'SERVER OFFLINE'}</span>
           <span>{!onWeb && status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
         </div>
       </VfdScreen>

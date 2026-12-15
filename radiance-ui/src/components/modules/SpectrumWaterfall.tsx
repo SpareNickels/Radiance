@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { canRetune } from '../../lib/auth'
 import {
   useReceiverStore,
   selectHardware,
@@ -87,6 +88,29 @@ function fmtHz(hz: number): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
+// Panning a radio on this computer: inside a cropped view the picture just slides. Once the view reaches the edge of what the
+// radio captures (or isn't cropped at all) the radio's own center follows the drag, in steps so the radio isn't retuned on every mouse move.
+let hwTarget: number | null = null
+let hwTimer: ReturnType<typeof setTimeout> | null = null
+function panHardware(st: ReturnType<typeof useReceiverStore.getState>, deltaHz: number): number | false {
+  if (!st.radio || !canRetune()) return false
+  const hw = st.state.hardware
+  const v = st.state.view
+  const cropped = v.zoomStart > 0.001 || v.zoomEnd < 0.999
+  if (cropped && !((v.zoomStart <= 0.001 && deltaHz < 0) || (v.zoomEnd >= 0.999 && deltaHz > 0))) return false
+  const half = hw.sampleRateHz / 2, caps = st.radio.capabilities
+  const from = hwTarget ?? hw.hwCenterHz
+  const to = Math.max(caps.minHz + half, Math.min(caps.maxHz - half, from + deltaHz))
+  if (to === from) return 0
+  hwTarget = to
+  hwTimer ??= setTimeout(() => {
+    hwTimer = null
+    const t = hwTarget; hwTarget = null
+    if (t !== null) void useReceiverStore.getState().setHwCenter(t)
+  }, 200)
+  return to - from
+}
+
 export default function SpectrumWaterfall() {
   const backend         = useReceiverStore(s => s.backend)
   const hardware        = useReceiverStore(selectHardware)
@@ -152,7 +176,7 @@ export default function SpectrumWaterfall() {
   const [hoverHz,  setHoverHz]  = useState(0)
   const [hoverPct, setHoverPct] = useState(-1)
 
-  // Step size — synced from VfoPanel via lightweight pub/sub
+  // Step size — synced from the Tuner via lightweight pub/sub
   const stepHzRef = useRef(sharedStepHz)
   useEffect(() => {
     return subscribeStep(hz => {
@@ -228,7 +252,16 @@ export default function SpectrumWaterfall() {
         // Remote receivers zoom/pan on the server for real resolution.
         OnWheelZoom: (zoomIn, pivotHz, pivotFrac) => {
           const st = useReceiverStore.getState()
-          if (st.backend !== 'kiwi') return false
+          if (st.backend !== 'kiwi') {
+            // A radio on this computer: zooming in crops the picture; zooming out past the whole span widens what the radio captures.
+            const [zs, ze] = localViewRef.current
+            if (zoomIn || zs > 0.001 || ze < 0.999 || !st.radio || !canRetune()) return false
+            const rates = [...st.radio.capabilities.sampleRates].sort((a, b) => a - b)
+            const next = rates.find(r => r > st.state.hardware.sampleRateHz * 1.01)
+            if (next === undefined) return false
+            void st.setSampleRate(next)
+            return true
+          }
           // Past the receiver's deepest zoom (or while cropped), zoom locally instead.
           const [zs, ze] = localViewRef.current
           const cropped = zs > 0.001 || ze < 0.999
@@ -238,7 +271,8 @@ export default function SpectrumWaterfall() {
         },
         OnPanHz: deltaHz => {
           const st = useReceiverStore.getState()
-          if (st.backend !== 'kiwi' || remoteZoomMax() === 0) return false   // no server-side window: pan the crop here
+          if (st.backend !== 'kiwi') return panHardware(st, deltaHz)
+          if (remoteZoomMax() === 0) return false   // no server-side window: pan the crop here
           const [zs, ze] = localViewRef.current
           if (zs > 0.001 || ze < 0.999) return false   // panning inside a local crop
           return st.kiwiPanBy(deltaHz)
@@ -392,7 +426,7 @@ export default function SpectrumWaterfall() {
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
   const audioRate = useKiwiDetails(s => s.details.audioRateHz)
   const noServerZoom = useKiwiDetails(s => s.details.zoomMax === 0)
-  const nyq = noServerZoom ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const nyq = noServerZoom || backend !== 'kiwi' ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
   const [wMin, wMax] = widthRange(pMode, nyq)
   const changeWidth = (dir: 1 | -1) => {
     if (!demod) return

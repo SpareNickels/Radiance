@@ -1,22 +1,17 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import {
   useReceiverStore,
-  selectStatus,
-  selectDevices,
   selectHardware,
   selectRadio,
-  selectDemods,
-  selectActiveDemod,
-  selectMetrics,
 } from '../../store/receiverStore'
-import { type DemodMode, type ConnectionStatus, formatHz } from '../../types/radio'
 import { useAuth, canRetune } from '../../lib/auth'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 
-interface LogEntry { ts: string; text: string; color: string }
+// The radio on this computer: how wide a span it captures, its gain, and the options its hardware has.
+// Connecting is done in the Radio module, tuning and listening in the Tuner, and channels in Demod.
 
-const DEMOD_MODES: DemodMode[]     = ['AM', 'FM', 'NFM', 'WFM', 'USB', 'LSB', 'CW', 'DSBSC']
+interface LogEntry { ts: string; text: string; color: string }
 
 const inputStyle: React.CSSProperties = {
   background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
@@ -36,205 +31,76 @@ const sectionLabel: React.CSSProperties = {
   textTransform: 'uppercase', color: 'var(--text-dim)',
   marginBottom: 4, marginTop: 6,
 }
+const note: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6, lineHeight: 1.5 }
 
 export default function RadioControl() {
-  const status          = useReceiverStore(selectStatus)
-  const devices         = useReceiverStore(selectDevices)
   const hardware        = useReceiverStore(selectHardware)
   const radio           = useReceiverStore(selectRadio)
   const isOwner         = useAuth(a => a.me === null || a.me.user === null || a.me.user.role === 'owner')
   const mayRetune       = useAuth(() => canRetune())
-  const demods          = useReceiverStore(selectDemods)
-  const activeDemod     = useReceiverStore(selectActiveDemod)
 
-  // Metrics for the currently active demod — null if none selected
-  const activeDemodId   = activeDemod?.id ?? ''
-  const metrics         = useReceiverStore(selectMetrics(activeDemodId))
-
-  const start             = useReceiverStore(s => s.start)
-  const refreshDevices    = useReceiverStore(s => s.refreshDevices)
-  const connectDevice     = useReceiverStore(s => s.connectDevice)
-  const disconnectDevice  = useReceiverStore(s => s.disconnectDevice)
-  const disconnectHub     = useReceiverStore(s => s.disconnectHub)
-  const setHwCenter       = useReceiverStore(s => s.setHwCenter)
   const setSampleRate     = useReceiverStore(s => s.setSampleRate)
   const setGainStage      = useReceiverStore(s => s.setGainStage)
   const setAgc            = useReceiverStore(s => s.setAgc)
-  const setOption          = useReceiverStore(s => s.setOption)
-  const createDemod       = useReceiverStore(s => s.createDemod)
-  const updateDemod       = useReceiverStore(s => s.updateDemod)
-  const destroyDemod      = useReceiverStore(s => s.destroyDemod)
-  const destroyAllDemods  = useReceiverStore(s => s.destroyAllDemods)
-  const setSquelch        = useReceiverStore(s => s.setSquelch)
-  const setActiveDemod    = useReceiverStore(s => s.setActiveDemod)
+  const setOption         = useReceiverStore(s => s.setOption)
 
-  const [busy,        setBusy]        = useState(false)
-
-  // Hardware inputs
-  const [hwFreqMhz,   setHwFreqMhz]   = useState('92.3')
-
-  // Demod inputs — pre-filled from active demod when one is selected
-  const [demodFreqMhz, setDemodFreqMhz] = useState('92.3')
-  const [demodMode,    setDemodMode]    = useState<DemodMode>('WFM')
-  const [filterLo,     setFilterLo]     = useState(-100_000)
-  const [filterHi,     setFilterHi]     = useState(100_000)
-  const [squelchDb,    setSquelchDb]    = useState(-90)
-  const [squelchOn,    setSquelchOn]    = useState(false)
-
-  const [log, setLog] = useState<LogEntry[]>([])
-  const logEndRef = useRef<HTMLDivElement>(null)
-
-  // Sync demod inputs when active demod changes
-  useEffect(() => {
-    if (!activeDemod) return
-    setDemodFreqMhz((activeDemod.frequencyHz / 1e6).toFixed(4))
-    setDemodMode(activeDemod.mode)
-    setFilterLo(activeDemod.filterLowHz)
-    setFilterHi(activeDemod.filterHighHz)
-    setSquelchDb(activeDemod.squelchDb)
-    setSquelchOn(activeDemod.squelchEnabled)
-  }, [activeDemod])
-
-  // Sync hardware inputs when hardware state changes
-  useEffect(() => {
-    setHwFreqMhz((hardware.hwCenterHz / 1e6).toFixed(4))
-  }, [hardware.hwCenterHz])
-
-  useEffect(() => {
-    // Scroll only the log box. scrollIntoView would also scroll the page itself,
-    // which on mobile (one scrolling column) yanks the user to the bottom.
-    const box = logEndRef.current?.parentElement
-    if (box) box.scrollTop = box.scrollHeight
-  }, [log])
+  const [busy, setBusy]           = useState(false)
+  const [error, setError]         = useState('')
+  const [log, setLog]             = useState<LogEntry[]>([])
 
   function addLog(text: string, color = 'var(--text-secondary)') {
     const ts = new Date().toLocaleTimeString('en', { hour12: false, fractionalSecondDigits: 2 })
-    setLog(l => [...l.slice(-299), { ts, text, color }])
+    setLog(l => [...l.slice(-199), { ts, text, color }])
   }
 
   async function run(label: string, fn: () => Promise<void>) {
-    setBusy(true)
+    setBusy(true); setError('')
     addLog(`→ ${label}`, 'var(--text-dim)')
     try {
       await fn()
       addLog(`✓ ${label}`, 'var(--accent)')
     } catch (e: unknown) {
-      addLog(`✗ ${label}: ${e instanceof Error ? e.message : String(e)}`, '#f66')
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      addLog(`✗ ${label}: ${msg}`, '#f66')
     } finally {
       setBusy(false)
     }
   }
 
-  const ledClass: Partial<Record<ConnectionStatus, string>> = {
-    Receiving: '', Connected: 'warn', Reconnecting: 'warn', Error: 'danger',
-  }
-  const statusColor: Partial<Record<ConnectionStatus, string>> = {
-    Receiving: 'var(--accent)', Connected: 'var(--warn)',
-    Reconnecting: 'var(--warn)', Error: '#f66',
-  }
-
   return (
     <RackModule
       moduleId="RadioControl"
-      title="Radio Control"
+      title="Local Radio Controls"
       titleStyle="brushedaluminum"
-      meta={<div className={`faceplate-led ${ledClass[status] ?? 'off'}`} title={status} />}
+      meta={<div className={`faceplate-led ${radio ? '' : 'off'}`} title={radio ? 'Radio connected' : 'No radio connected'} />}
     >
+      {!radio && (
+        <div style={note}>No radio is connected. Choose and connect one in the Radio module.</div>
+      )}
 
-      {/* ── Hub ─────────────────────────────────────────────────────────── */}
-      <div style={sectionLabel}>Hub</div>
-      <div className="ctrl-row">
-        <span className="ctrl-label">Status</span>
-        <span className="ctrl-value" style={{ color: statusColor[status] ?? 'var(--text-dim)' }}>{status}</span>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3, marginBottom: 10 }}>
-        <button style={btnStyle} disabled={busy} onClick={() => run('Hub connect', start)}>
-          Connect Hub
-        </button>
-        <button style={btnStyle} disabled={busy} onClick={() => run('Disconnect Hub', disconnectHub)}>
-          Disconnect Hub
-        </button>
-      </div>
-
-      {/* ── Devices ─────────────────────────────────────────────────────── */}
-      <div style={sectionLabel}>Devices</div>
-      {devices.length === 0 ? (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-dim)', marginBottom: 4 }}>
-          No devices found
-        </div>
-      ) : devices.map(d => (
-        <div key={d.id} style={{
-          display: 'flex', alignItems: 'center', gap: 6,
-          marginBottom: 3, padding: '4px 6px', borderRadius: 2,
-          background: '#0a0d0f',
-          border: `1px solid ${d.inUse ? 'var(--accent-dim)' : 'var(--border)'}`,
-        }}>
-          <div className={`faceplate-led ${d.inUse ? '' : 'off'}`} style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: d.inUse ? 'var(--accent)' : 'var(--text-primary)' }}>
-              {d.name}
-            </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {d.serial}
-            </div>
-          </div>
-          {d.inUse ? (
-            <button style={{ ...btnStyle, color: 'var(--warn)' }} disabled={busy}
-                    onClick={() => run('Disconnect device', disconnectDevice)}>
-              Stop
-            </button>
-          ) : (
-            <button style={btnStyle} disabled={busy}
-                    onClick={() => run(`Connect ${d.name}`, () => connectDevice(d.id))}>
-              Connect
-            </button>
-          )}
-        </div>
-      ))}
-      <button style={{ ...btnStyle, width: '100%', marginBottom: 10, padding: '5px 0', textAlign: 'center' }}
-              disabled={busy} onClick={() => run('Scan devices', refreshDevices)}>
-        ⟳ Scan for Devices
-      </button>
-
-      {/* ── The connected radio ─────────────────────────────────────────── */}
-      {/* Everything here is drawn from what the radio says it can do, so a new   */}
-      {/* kind of radio needs no change on this screen.                          */}
       {radio && (
         <>
-          <div style={sectionLabel}>{radio.capabilities.model}</div>
-          {radio.capabilities.note && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6, lineHeight: 1.5 }}>
-              {radio.capabilities.note}
-            </div>
-          )}
-          {!isOwner && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
-              The owner controls this radio's gain and antenna.
-            </div>
-          )}
+          <div style={{ ...sectionLabel, marginTop: 0 }}>{radio.capabilities.model}</div>
+          {radio.capabilities.note && <div style={note}>{radio.capabilities.note}</div>}
+          {!isOwner && <div style={note}>The owner controls this radio's gain and antenna.</div>}
 
+          {/* The radio sees one slice of spectrum at a time. This is where that slice sits and how wide it is;
+              what you listen to inside it is chosen in the Tuner. */}
           <div style={sectionLabel}>Span</div>
           <div className="ctrl-row" style={{ marginBottom: 4 }}>
-            <span className="ctrl-label">Center (MHz)</span>
-            <input style={inputStyle} type="number" step={0.001} disabled={!mayRetune}
-                   value={hwFreqMhz} onChange={e => setHwFreqMhz(e.target.value)} />
-            <button style={btnStyle} disabled={busy || !mayRetune}
-                    onClick={() => run(`Center → ${hwFreqMhz} MHz`, () => setHwCenter(parseFloat(hwFreqMhz) * 1e6))}>
-              Set
-            </button>
-          </div>
-          <div className="ctrl-row" style={{ marginBottom: 4 }}>
-            <span className="ctrl-label">Width</span>
+            <span className="ctrl-label" title="How much spectrum the radio captures at once">Width</span>
             <select style={inputStyle} disabled={busy || !mayRetune} value={hardware.sampleRateHz}
                     onChange={e => void run(`Width → ${(+e.target.value / 1e6).toFixed(2)} MHz`, () => setSampleRate(+e.target.value))}>
               {radio.capabilities.sampleRates.map(r => <option key={r} value={r}>{(r / 1e6).toFixed(2)} MHz</option>)}
             </select>
           </div>
-          {!mayRetune && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
-              Your account can listen anywhere in the current span, but not move it.
-            </div>
-          )}
+          <div style={note}>
+            Capturing {(hardware.spanLowHz / 1e6).toFixed(3)} ↔ {(hardware.spanHighHz / 1e6).toFixed(3)} MHz.
+            The span follows you: drag the waterfall past its edge, scroll out, or type a frequency in the Tuner.
+          </div>
+          {!mayRetune && <div style={note}>Your account can listen anywhere in the current span, but not move it.</div>}
+          {error && <div style={{ ...note, color: '#f66' }}>{error}</div>}
 
           <div style={sectionLabel}>Gain</div>
           {radio.capabilities.hasAgc && (
@@ -256,9 +122,7 @@ export default function RadioControl() {
             </div>
           ))}
           {radio.capabilities.gains.some(g => g.attenuation) && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6 }}>
-              For these, a higher number means less gain. Raise them if strong stations overload the radio.
-            </div>
+            <div style={note}>For these, a higher number means less gain. Raise them if strong stations overload the radio.</div>
           )}
 
           {radio.capabilities.options.length > 0 && <div style={sectionLabel}>Options</div>}
@@ -276,135 +140,24 @@ export default function RadioControl() {
               )}
             </div>
           ))}
-          <div style={{ marginBottom: 10 }} />
         </>
       )}
 
-      {/* ── Demodulators ─────────────────────────────────────────────────── */}
-      <div style={sectionLabel}>Demodulators</div>
-
-      {/* Active demod list */}
-      {demods.length === 0 ? (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-dim)', marginBottom: 4 }}>
-          No demodulators active
+      {/* What this module has asked the radio to do, for when something doesn't behave. Closed unless you want it. */}
+      <details style={{ marginTop: 10 }}>
+        <summary style={{ ...sectionLabel, cursor: 'pointer', margin: 0 }}>Activity log</summary>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '4px 0 2px' }}>
+          <button style={btnStyle} onClick={() => setLog([])}>Clear</button>
         </div>
-      ) : demods.map(d => (
-        <div key={d.id} style={{
-          display: 'flex', alignItems: 'center', gap: 6,
-          marginBottom: 3, padding: '4px 6px', borderRadius: 2,
-          background: '#0a0d0f',
-          border: `1px solid ${d.id === activeDemodId ? 'var(--accent-dim)' : 'var(--border)'}`,
-          cursor: 'pointer',
-        }} onClick={() => setActiveDemod(d.id)}>
-          <div className={`faceplate-led ${d.id === activeDemodId ? '' : 'off'}`} style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(10), color: d.id === activeDemodId ? 'var(--accent)' : 'var(--text-primary)' }}>
-              {d.mode} — {formatHz(d.frequencyHz)}
-            </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)' }}>
-              {d.id}
-            </div>
-          </div>
-          <button style={{ ...btnStyle, color: 'var(--warn)', padding: '2px 6px' }} disabled={busy}
-                  onClick={e => { e.stopPropagation(); run(`Destroy ${d.id}`, () => destroyDemod(d.id)) }}>
-            ✕
-          </button>
+        <div style={{
+          maxHeight: 160, overflowY: 'auto', borderRadius: 2, padding: '4px 6px',
+          background: '#060809', border: '1px solid var(--border)',
+          fontFamily: 'var(--font-mono)', fontSize: fs(9), lineHeight: 1.6, color: 'var(--text-secondary)',
+        }}>
+          {log.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Nothing yet.</div>}
+          {log.map((e, i) => <div key={i} style={{ color: e.color }}>[{e.ts}] {e.text}</div>)}
         </div>
-      ))}
-
-      {/* Create / update demod */}
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">Freq (MHz)</span>
-        <input style={inputStyle} type="number" step={0.001}
-               value={demodFreqMhz} onChange={e => setDemodFreqMhz(e.target.value)} />
-      </div>
-
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">Mode</span>
-        <select style={inputStyle} value={demodMode} onChange={e => setDemodMode(e.target.value as DemodMode)}>
-          {DEMOD_MODES.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
-      </div>
-
-      <div className="ctrl-row" style={{ marginBottom: 4 }}>
-        <span className="ctrl-label">Filter</span>
-        <input style={{ ...inputStyle, width: 60, flex: 'none' }} type="number"
-               value={filterLo} onChange={e => setFilterLo(parseInt(e.target.value))} />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', padding: '0 2px' }}>↔</span>
-        <input style={{ ...inputStyle, width: 60, flex: 'none' }} type="number"
-               value={filterHi} onChange={e => setFilterHi(parseInt(e.target.value))} />
-      </div>
-
-      <div className="ctrl-row" style={{ marginBottom: 6 }}>
-        <span className="ctrl-label">Squelch</span>
-        <input type="checkbox" checked={squelchOn} onChange={e => setSquelchOn(e.target.checked)} style={{ margin: '0 4px' }} />
-        <input style={{ ...inputStyle, width: 50, flex: 'none' }} type="number"
-               value={squelchDb} disabled={!squelchOn} onChange={e => setSquelchDb(parseInt(e.target.value))} />
-        {activeDemod && (
-          <button style={btnStyle} disabled={busy}
-                  onClick={() => run('Set squelch', () => setSquelch(activeDemod.id, squelchDb, squelchOn))}>
-            Set
-          </button>
-        )}
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 3, marginBottom: 10 }}>
-        <button style={btnStyle} disabled={busy}
-                onClick={() => run('Create demod',
-                  () => createDemod(parseFloat(demodFreqMhz) * 1e6, demodMode, filterLo, filterHi).then(() => {}))}>
-          Create
-        </button>
-        <button style={btnStyle} disabled={busy || !activeDemod}
-                onClick={() => run('Update demod', () =>
-                  updateDemod(activeDemod!.id, parseFloat(demodFreqMhz) * 1e6, demodMode, filterLo, filterHi))}>
-          Update
-        </button>
-        <button style={{ ...btnStyle, color: 'var(--warn)' }} disabled={busy}
-                onClick={() => run('Destroy all', destroyAllDemods)}>
-          Clear All
-        </button>
-      </div>
-
-      {/* ── Metrics ──────────────────────────────────────────────────────── */}
-      <div style={sectionLabel}>
-        Metrics {activeDemod ? `— ${activeDemod.mode} ${formatHz(activeDemod.frequencyHz)}` : '(no demod selected)'}
-      </div>
-      <div className="ctrl-row">
-        <span className="ctrl-label">Signal</span>
-        <span className="ctrl-value">{metrics?.signalDbm.toFixed(1) ?? '—'} dBm</span>
-      </div>
-      <div className="ctrl-row">
-        <span className="ctrl-label">Noise</span>
-        <span className="ctrl-value">{metrics?.noiseFloorDbm.toFixed(1) ?? '—'} dBm</span>
-      </div>
-      <div className="ctrl-row">
-        <span className="ctrl-label">SNR</span>
-        <span className="ctrl-value">{metrics?.snrDb.toFixed(1) ?? '—'} dB</span>
-      </div>
-      <div className="ctrl-row" style={{ marginBottom: 10 }}>
-        <span className="ctrl-label">Squelch</span>
-        <span className="ctrl-value" style={{ color: metrics?.squelched ? 'var(--warn)' : 'inherit' }}>
-          {metrics ? (metrics.squelched ? 'CLOSED' : 'OPEN') : '—'}
-        </span>
-      </div>
-
-      {/* ── Log ──────────────────────────────────────────────────────────── */}
-      <div style={sectionLabel}>Log</div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 2 }}>
-        <button style={btnStyle} onClick={() => setLog([])}>Clear</button>
-      </div>
-      <div style={{
-        height: 160, overflowY: 'auto', borderRadius: 2, padding: '4px 6px',
-        background: '#060809', border: '1px solid var(--border)',
-        fontFamily: 'var(--font-mono)', fontSize: fs(9), lineHeight: 1.6,
-        color: 'var(--text-secondary)',
-      }}>
-        {log.map((e, i) => (
-          <div key={i} style={{ color: e.color }}>[{e.ts}] {e.text}</div>
-        ))}
-        <div ref={logEndRef} />
-      </div>
-
+      </details>
     </RackModule>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import RackModule from '../rack/RackModule'
 import { useAnalysis, retainAnalysis, onAudioFrame, openDecoder, levels } from '../../backends/analysis/analysisEngine'
 import { useModuleSetting } from '../../store/settingsStore'
@@ -88,8 +88,8 @@ const hz = (x: number) => x >= 1000 ? `${(x / 1000).toFixed(2)} kHz` : `${Math.r
 
 /** What kind of signal is this? Looks at the audio and the S-meter, and says what it most likely is and why. */
 export default function AnalysisPanel() {
-  const live = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving')
-  const mode = useReceiverStore(s => s.state.demods[0]?.mode)
+  const live = useReceiverStore(s => s.connectionStatus === 'Receiving')
+  const mode = useReceiverStore(s => selectTuned(s)?.mode)
   const r = useAnalysis(s => s.result)
   const [tab, setTab] = useModuleSetting<Tab>('AnalysisPanel', 'tab', 'id')
   useEffect(() => retainAnalysis(), [])

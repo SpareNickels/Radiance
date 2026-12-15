@@ -1,12 +1,4 @@
 {
-  "_comment": "Hand-edited favorites shown in the Remote Receiver panel. host/port/secure are what the browser connects to; 'secure' means wss (TLS). Add as many as you like.",
-  "favorites": [
-    {
-      "name": "Sample KiwiSDR",
-      "host": "68.227.147.245",
-      "port": 8073,
-      "secure": false,
-      "notes": "Open, no password, 20 channels. Plain ws:// — works from localhost, not from an HTTPS page."
-    }
-  ]
+  "_comment": "Hand-edited favorites shown in the Radio module. host/port/secure are what the browser connects to; 'secure' means wss (TLS). Add as many as you like, e.g. { \"name\": \"My Kiwi\", \"host\": \"192.168.1.20\", \"port\": 8073, \"secure\": false }.",
+  "favorites": []
 }

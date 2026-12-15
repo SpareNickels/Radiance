@@ -1087,7 +1087,7 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 .rc-sortlabel { margin: 2px 0 4px; color: var(--text-dim); letter-spacing: 1.5px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
 .rc-panel .ctl-seg { flex: none; width: 100%; box-sizing: border-box; }
 
-/* What's new: a centerd card with the newest notes in a scroll box; shown once per device after an update */
+/* What's new: a centered card with the newest notes in a scroll box; shown once per device after an update */
 .wn-backdrop { position: fixed; inset: 0; z-index: 75; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 12px; }
 .wn-card {
   width: min(560px, 100%); max-height: min(640px, 100%); display: flex; flex-direction: column; padding: 12px 16px 14px;

@@ -27,7 +27,7 @@ const Kbd = ({ children }: { children: ReactNode }) => <kbd className="gs-kbd">{
 const PAGES = (openRadios: () => void): Page[] => [
   {
     title: 'Connect to a radio', image: radioImg,
-    marks: [{ x: 3, y: 40, w: 94, h: 11, label: 'Catalog, favorites, or your own address' }, { x: 20, y: 90, w: 60, h: 7 }],
+    marks: [{ x: 2, y: 42, w: 96, h: 14, label: 'Catalog, favorites, or your own address' }, { x: 26, y: 87, w: 48, h: 9 }],
     body: <>
       <p><b>Web receivers</b> are public radios worldwide, with nothing to install. Pick one from the <b>Catalog</b> or <b>Favorites</b>, or type an address under <b>Manual</b>.</p>
       <p><b>A radio plugged into this computer</b> (an SDRplay, for example) needs its maker's driver first. Plug it in, choose <b>Radio plugged into this computer?</b>, scan, then connect. For supported radios and setup help, <button className="gs-link" onClick={openRadios}>click here</button>.</p>

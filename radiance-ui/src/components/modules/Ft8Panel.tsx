@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { useFt8Store, ft8Engine } from '../../backends/ft8/ft8Engine'
 import { PROTOCOLS, type Ft8Mode } from '../../backends/ft8/snr'
 import { tuneTo } from '../../lib/radio'
 import CallsignText from '../CallsignText'
 import { fs } from '../../lib/fs'
 
-const KIWI_ID = 'kiwi'
 
 // Standard FT8 dial frequencies (USB), MHz.
 const FT8_BANDS: { label: string; mhz: number }[] = [
@@ -59,9 +58,12 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
   const NAME = proto === 'ft4' ? 'FT4' : 'FT8'
   const BANDS = proto === 'ft4' ? FT4_BANDS : FT8_BANDS
   const slotMs = PROTOCOLS[proto].slotSec * 1000
-  const demod       = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
-  const live        = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
-  const setView     = useReceiverStore(s => s.kiwiSetView)
+  const demod       = useReceiverStore(selectTuned)
+  // A freshly connected local radio has no channel yet; clicking a band creates one, so a radio being there is enough.
+  const hasRadio    = useReceiverStore(s => s.backend !== 'kiwi' && !!s.radio)
+  const live        = !!demod
+  const canTune     = live || hasRadio
+  const setView    = useReceiverStore(s => s.kiwiSetView)
 
   const enabled = useFt8Store(s => s.enabled)
   const phase   = useFt8Store(s => s.phase)
@@ -88,7 +90,7 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
   const wrongMode = live && enabled && mode !== 'USB'
 
   function goBand(mhz: number) {
-    if (!live) return
+    if (!canTune) return
     const dial = Math.round(mhz * 1e6)
     void tuneTo({ hz: dial, mode: 'USB', lowHz: FT8_LOW, highHz: FT8_HIGH })
     setView(FT8_ZOOM, dial + 1500)
@@ -124,7 +126,7 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
       <div style={label8}>Band (USB, standard {NAME} frequency)</div>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${BANDS.length}, 1fr)`, gap: 3, marginBottom: 8 }}>
         {BANDS.map(b => (
-          <button key={b.label} style={chipBtn(nearFt8?.label === b.label, !live)} disabled={!live}
+          <button key={b.label} style={chipBtn(nearFt8?.label === b.label, !canTune)} disabled={!canTune}
                   title={`${b.mhz.toFixed(3)} MHz USB`} onClick={() => goBand(b.mhz)}>{b.label}</button>
         ))}
       </div>

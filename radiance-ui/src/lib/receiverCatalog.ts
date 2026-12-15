@@ -125,7 +125,16 @@ export function availability(h?: Health): Availability {
   return 'ok'
 }
 
-export type CatalogSort = 'best' | 'free' | 'near' | 'name' | 'place'
+export type CatalogSort = 'suggested' | 'best' | 'free' | 'near' | 'name' | 'place'
+
+// Everyone sorting by signal would see the same few receivers first and crowd them. "Suggested" shuffles the good ones, in a way that
+// differs per visit but stays put while the list refreshes.
+const SEED = Math.floor(Math.random() * 2 ** 32)
+function jitter(key: string): number {
+  let h = SEED ^ 0x9e3779b9
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x85ebca6b) >>> 0
+  return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32
+}
 
 /** Where the person browsing is, for sorting by distance. Null until they allow it. */
 export interface Origin { lat: number; lon: number }
@@ -142,13 +151,20 @@ export function sortCatalog(list: ReceiverRef[], health: Record<string, Health> 
   const free = (r: ReceiverRef) => freeSlots(h(r)) ?? -1
   const rank = (r: ReceiverRef) => ({ ok: 0, unknown: 1, private: 2, full: 3, down: 4 })[availability(h(r))]
   const cmp: Record<CatalogSort, (a: ReceiverRef, b: ReceiverRef) => number> = {
+    suggested: (a, b) => (h(b)?.snr ?? -1) - (h(a)?.snr ?? -1),
     best: (a, b) => (h(b)?.snr ?? -1) - (h(a)?.snr ?? -1),
-    free: (a, b) => free(b) - free(a),
+    free: (a, b) => free(b) - free(a) || jitter(refKey(a)) - jitter(refKey(b)),
     near: (a, b) => (distanceFrom(origin, a) ?? Infinity) - (distanceFrom(origin, b) ?? Infinity),
     name: (a, b) => a.name.localeCompare(b.name),
     place: (a, b) => countryOf(a).localeCompare(countryOf(b)) || (a.region ?? '').localeCompare(b.region ?? '') || a.name.localeCompare(b.name),
   }
-  return [...list].sort((a, b) => rank(a) - rank(b) || cmp[by](a, b))
+  const ordered = [...list].sort((a, b) => rank(a) - rank(b) || cmp[by](a, b))
+  if (by !== 'suggested') return ordered
+  // The better half of the receivers that are up (at least a dozen) go first, in shuffled order; the rest follow by signal.
+  const up = ordered.filter(r => rank(r) === 0)
+  const pool = new Set(up.slice(0, Math.max(12, Math.ceil(up.length / 2))).map(refKey))
+  const front = ordered.filter(r => pool.has(refKey(r))).sort((a, b) => jitter(refKey(a)) - jitter(refKey(b)))
+  return [...front, ...ordered.filter(r => !pool.has(refKey(r)))]
 }
 
 /** Case-insensitive AND match of every word against name, place and host. */

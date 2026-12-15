@@ -4,7 +4,6 @@ import { MODULE_REGISTRY } from '../../types/radio'
 import { meets, useCapabilities } from '../../backends/capabilities'
 
 // Module components — add new ones here as you build them
-import VfoPanel          from '../modules/VfoPanel'
 import SpectrumWaterfall from '../modules/SpectrumWaterfall'
 import MiniWaterfall from '../modules/MiniWaterfall'
 import TuneHistory from '../modules/TuneHistory'
@@ -26,10 +25,10 @@ import CallsignPanel from '../modules/CallsignPanel'
 import ClockPanel from '../modules/ClockPanel'
 import MapPanel from '../modules/MapPanel'
 import RadioReference from '../modules/RadioReference'
+import ModuleBoundary from './ModuleBoundary'
 
 // Map moduleId → component
 const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
-  VfoPanel,
   SpectrumWaterfall,
   MiniWaterfall,
   TuneHistory,
@@ -263,7 +262,7 @@ export default function RackFrame() {
                   <div key={`${slot.moduleId}-${si}`} data-slot={slot.moduleId}
                        className={`rack-slot${el ? (el.scrolls ? ' rack-slot--scrolls' : ' rack-slot--elastic') : ''}`}
                        style={el ? { '--grow': el.grow } as React.CSSProperties : undefined}>
-                    <Component />
+                    <ModuleBoundary name={def.displayName}><Component /></ModuleBoundary>
                   </div>
                 )
               })}

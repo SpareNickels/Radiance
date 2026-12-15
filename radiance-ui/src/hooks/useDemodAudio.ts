@@ -4,6 +4,7 @@ import { Invoke } from '../lib/signalr'
 import { HubConnectionState } from '@microsoft/signalr'
 import { useReceiverStore } from '../store/receiverStore'
 import { kiwiAudio } from '../backends/kiwi/KiwiAudio'
+import { audioFx } from '../backends/kiwi/audioFx'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -75,7 +76,11 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
       data[i] = view.getInt16(i * 2, true) / INT16_MAX
     }
     // Decoders and the waveform listen to the demodulator you are tuned to, whatever kind of radio it is.
-    if (useReceiverStore.getState().state.view.activeDemodId === id) kiwiAudio.tap(data.slice(), SAMPLE_RATE)
+    if (useReceiverStore.getState().state.view.activeDemodId === id) {
+      kiwiAudio.tap(data.slice(), SAMPLE_RATE)
+      // The listening clean-up (noise reduction, blanker, notch) applies to what you hear, as on a web receiver.
+      if (audioFx.active) audioFx.process(data, SAMPLE_RATE)
+    }
 
     const src = ctx.createBufferSource()
     src.buffer = buf

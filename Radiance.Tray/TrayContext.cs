@@ -15,7 +15,7 @@ sealed class TrayContext : ApplicationContext
     readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     readonly ToolStripMenuItem status = new() { Enabled = false };
     readonly ToolStripMenuItem update = new() { Visible = false, Font = new Font(Ui.Font, FontStyle.Bold) };
-    readonly ToolStripMenuItem uninstall = new("Uninstall…");
+    readonly ToolStripMenuItem check = new("Check for updates…");
     readonly bool background;
     UpdateInfo? pending;
     string? notified;
@@ -39,16 +39,14 @@ sealed class TrayContext : ApplicationContext
             new ToolStripMenuItem("View server log", null, (_, _) => ShowLog()),
             new ToolStripSeparator(),
             update,
-            new ToolStripMenuItem("Check for updates…", null, (_, _) => ShowAdmin("updates", true)),
+            check,
             new ToolStripMenuItem("Settings…", null, (_, _) => ShowAdmin("general")),
             new ToolStripMenuItem($"Radiance {updater.Version}") { Enabled = false },
             new ToolStripSeparator(),
-            uninstall,
             new ToolStripMenuItem("Quit Radiance", null, (_, _) => Quit()),
         ]);
         update.Click += (_, _) => ShowAdmin("updates");
-        uninstall.Click += (_, _) => Uninstall();
-        uninstall.Visible = updater.Installed;
+        check.Click += (_, _) => ShowAdmin("updates", true);
 
         icon = new NotifyIcon { Icon = Program.TrayIcon, Text = "Radiance", ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenUi(); };
@@ -140,9 +138,12 @@ sealed class TrayContext : ApplicationContext
         icon.Text = ("Radiance — " + (server.State == ServerState.Running ? "running" : server.State.ToString().ToLowerInvariant()));
     }
 
-    static void ShowLog()
+    LogForm? logForm;
+    void ShowLog()
     {
-        try { if (File.Exists(AppPaths.ServerLog)) Process.Start(new ProcessStartInfo(AppPaths.ServerLog) { UseShellExecute = true }); } catch { }
+        if (logForm is { IsDisposed: false }) { logForm.WindowState = FormWindowState.Normal; logForm.Activate(); return; }
+        logForm = new LogForm(server);
+        logForm.Show();
     }
 
     void Balloon(string title, string text, Action? click = null)
@@ -277,7 +278,7 @@ sealed class TrayContext : ApplicationContext
     void Found(UpdateInfo? info)
     {
         pending = info;
-        update.Visible = info is not null;
+        update.Visible = info is not null; check.Visible = info is null;
         if (info is not null) update.Text = $"Update to {info.TargetFullRelease.Version}…";
         PublishPending();
     }
@@ -323,7 +324,7 @@ sealed class TrayContext : ApplicationContext
         {
             var info = await updater.CheckAsync();
             if (info is null) return;
-            pending = info; update.Text = $"Update to {info.TargetFullRelease.Version}…"; update.Visible = true; PublishPending();
+            pending = info; update.Text = $"Update to {info.TargetFullRelease.Version}…"; update.Visible = true; check.Visible = false; PublishPending();
             var v = info.TargetFullRelease.Version.ToString();
             if (notified != v) { notified = v; Balloon("Radiance " + v + " is available", "Click to see what is new and update.", () => ShowAdmin("updates")); }
         }

@@ -9,7 +9,7 @@ pixel size, so the text stays sharp.
 
 | File | What it shows |
 |---|---|
-| `radio.png` | The Radio module, not connected (Favorites, Catalog, Manual, and the local-radio link) |
+| `radio.png` | The Radio module, not connected, with no favorites yet so it opens on the Catalog (and the local-radio link) |
 | `waterfall.png` | The Waterfall module with a live signal |
 | `module.png` | The Tuner's title bar: fold by clicking it, the settings (gear) button |
 | `tabs.png` | The top bar with Layout, the tab row and New tab |

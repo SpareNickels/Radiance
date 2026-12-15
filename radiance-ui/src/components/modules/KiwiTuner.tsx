@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReceiverStore, selectDemods } from '../../store/receiverStore'
+import { useReceiverStore, selectDemods, selectHardware } from '../../store/receiverStore'
 import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import {
@@ -48,15 +48,22 @@ const presetBtn: React.CSSProperties = {
   background: '#0a0d0f', border: '1px solid var(--border)', color: 'var(--text-secondary)',
 }
 
+/** Tunes and listens on whatever radio is active: a web receiver's one channel, or the selected channel of a radio on this computer. */
 export default function KiwiTuner() {
-  const demod      = useReceiverStore(selectDemods).find(d => d.id === KIWI_ID)
-  const live       = useReceiverStore(s => s.backend === 'kiwi' && !!demod)
+  const isWeb      = useReceiverStore(s => s.backend === 'kiwi')
+  const demods     = useReceiverStore(selectDemods)
+  const activeId   = useReceiverStore(s => s.state.view.activeDemodId)
+  const radio      = useReceiverStore(s => s.radio)
+  const hardware   = useReceiverStore(selectHardware)
+  const demod      = isWeb ? demods.find(d => d.id === KIWI_ID) : (demods.find(d => d.id === activeId) ?? demods[0])
+  // A local radio is live as soon as it is connected: with no channel yet, tuning or Listen makes one.
+  const live       = isWeb ? !!demod : !!radio
   const setView    = useReceiverStore(s => s.kiwiSetView)
   const volume     = useReceiverStore(s => s.state.volume)
   const muted      = useReceiverStore(s => s.state.muted)
   const setVolume  = useReceiverStore(s => s.setVolume)
   const setMuted   = useReceiverStore(s => s.setMuted)
-  const { playing, start, stop } = useDemodAudio(KIWI_ID, volume, muted)
+  const { playing, start: startAudio, stop } = useDemodAudio(demod?.id ?? KIWI_ID, volume, muted)
   const shareTune = useCurrentTune()
   const [copied, setCopied] = useState(false)
 
@@ -69,9 +76,9 @@ export default function KiwiTuner() {
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { if (editing) inputRef.current?.select() }, [editing])
 
-  const hz   = demod?.frequencyHz ?? 0
+  const hz   = demod?.frequencyHz ?? (!isWeb && radio ? hardware.hwCenterHz : 0)
   const mode = demod ? toPresetMode(demod.mode) : 'AM'
-  const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
+  const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : live ? PASSBANDS[mode][1] - PASSBANDS[mode][0] : 0
   const band  = live ? bandAt(hz / 1000) : undefined
   const audioRate = useKiwiDetails(s => s.details.audioRateHz)
   // What this receiver can tune to right now: a Kiwi's whole range, or the slice an OpenWebRX is set to.
@@ -81,18 +88,20 @@ export default function KiwiTuner() {
   const profiles = useKiwiDetails(s => s.details.profiles)
   const [others, setOthers] = useState<ProfileRange[]>([])
   useEffect(() => { let live = true; void profileRanges().then(r => { if (live) setOthers(r) }); return () => { live = false } }, [host, port, profiles])
-  const here: [number, number] = rangeHz ?? [1_000, 30_000_000]
-  const range: [number, number] = others.length
+  const here: [number, number] = isWeb ? (rangeHz ?? [1_000, 30_000_000]) : radio ? [radio.capabilities.minHz, radio.capabilities.maxHz] : [1_000, 30_000_000]
+  const range: [number, number] = isWeb && others.length
     ? [Math.min(here[0], ...others.map(p => p.lo)), Math.max(here[1], ...others.map(p => p.hi))]
     : here
-  const owrx = useKiwiDetails(s => s.details.zoomMax === 0)
-  const nyq = owrx ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
+  const owrx = isWeb && fixedSlice
+  // A radio on this computer filters before it demodulates, so (like an OpenWebRX) it isn't held to a narrow audio rate.
+  const nyq = owrx || !isWeb ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
   const [wMin, wMax] = widthRange(mode, nyq)
 
   function tune(newHz: number, newMode: PresetMode = mode, lo?: number, hi?: number) {
     if (!live) return
     // Between the bands an OpenWebRX offers there is nothing to tune: go to the nearest edge of one.
-    const bands: [number, number][] = others.length ? [here, ...others.map(o => [o.lo, o.hi] as [number, number])] : [here]
+    const bands: [number, number][] = isWeb && others.length ? [here, ...others.map(o => [o.lo, o.hi] as [number, number])] : [here]
     const clampTo = (r: [number, number]) => Math.max(r[0], Math.min(r[1], newHz))
     const clamped = bands.map(clampTo).sort((x, y) => Math.abs(x - newHz) - Math.abs(y - newHz))[0]
     const [dl, dh] = PASSBANDS[newMode]
@@ -104,8 +113,11 @@ export default function KiwiTuner() {
   const seeker = useRef(new SignalSeek())
   const [seekMsg, setSeekMsg] = useState('')
   useEffect(() => subscribeWaterfall(line => {
-    if (line.loHz === undefined || line.hiHz === undefined) return
-    seeker.current.push({ bins: line.dbmBins, loHz: line.loHz, hiHz: line.hiHz })
+    // Web receivers say which frequencies a row covers; a local radio's rows cover its whole span.
+    const hw = useReceiverStore.getState().state.hardware
+    const loHz = line.loHz ?? hw.hwCenterHz - hw.sampleRateHz / 2, hiHz = line.hiHz ?? hw.hwCenterHz + hw.sampleRateHz / 2
+    if (!(hiHz > loHz)) return
+    seeker.current.push({ bins: line.dbmBins, loHz, hiHz })
   }), [subscribeWaterfall])
   function seek(dir: 1 | -1) {
     const sk = seeker.current
@@ -135,18 +147,28 @@ export default function KiwiTuner() {
   }
 
   // Only offer presets this receiver can actually reach (an OpenWebRX covers one slice; switch slice with the band strip).
-  const inRange = (p: Preset) => { const hz = p.kHz * 1000; return others.length ? others.some(o => hz >= o.lo && hz <= o.hi) || (hz >= here[0] && hz <= here[1]) : hz >= range[0] && hz <= range[1] }
+  const inRange = (p: Preset) => { const hz = p.kHz * 1000; return isWeb && others.length ? others.some(o => hz >= o.lo && hz <= o.hi) || (hz >= here[0] && hz <= here[1]) : hz >= range[0] && hz <= range[1] }
+
+  // On a local radio with no channel yet, Listen makes one at the middle of the span, then starts its audio.
+  const wantListen = useRef(false)
+  function start() {
+    if (!isWeb && !demod) { wantListen.current = true; tune(hz); return }
+    void startAudio()
+  }
+  useEffect(() => {
+    if (wantListen.current && demod) { wantListen.current = false; void startAudio() }
+  }, [demod?.id])   // eslint-disable-line react-hooks/exhaustive-deps
 
   function applyPreset(p: Preset) {
     if (!live) return
     // Back to where you were in this band, if you have been there; otherwise the band's usual spot.
     const was = bandStackFor(p.label)
     if (was) {
-      setView(p.zoom, was.hz)
+      if (isWeb) setView(p.zoom, was.hz)
       void tuneTo({ hz: was.hz, mode: was.mode, lowHz: was.lo, highHz: was.hi })
       return
     }
-    setView(p.zoom, p.kHz * 1000)
+    if (isWeb) setView(p.zoom, p.kHz * 1000)
     tune(p.kHz * 1000, p.mode)
   }
 
@@ -227,7 +249,7 @@ export default function KiwiTuner() {
                    onClick={() => { if (live) { setText((hz / 1e6).toFixed(4)); setEditing(true) } }} />
         )}
         <div className="freq-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>{live ? `${mode} · ${width} Hz` : 'NOT CONNECTED'}</span>
+          <span>{live ? `${mode} · ${width} Hz` : isWeb ? 'NOT CONNECTED' : 'NO RADIO CONNECTED'}</span>
           <span style={{ color: band ? 'var(--accent)' : 'var(--text-dim)' }}>
             {band ? `${band.name} ${band.kind === 'ham' ? 'amateur' : band.kind === 'time' ? 'time signal' : 'broadcast'}` : ''}
           </span>
@@ -283,7 +305,7 @@ export default function KiwiTuner() {
       {/* Mode + width */}
       {!cond && <div style={{ marginBottom: 8 }}>
         <div style={label8}>Mode</div>
-        <Segmented value={live ? mode : null} disabled={!live} options={(owrx && range[0] < 108e6 && range[1] > 76e6 ? [...MODES, 'WFM' as PresetMode] : MODES).map(m => [m, m] as [PresetMode, string])} onChange={changeMode} />
+        <Segmented value={live ? mode : null} disabled={!live} options={((owrx || !isWeb) && range[0] < 108e6 && range[1] > 76e6 ? [...MODES, 'WFM' as PresetMode] : MODES).map(m => [m, m] as [PresetMode, string])} onChange={changeMode} />
         <div style={{ height: 6 }} />
         <Slider stacked label="Bandwidth" disabled={!live} min={wMin} max={wMax} step={wMax > 5000 ? 100 : wMin < 100 ? 10 : 50}
                 value={Math.max(wMin, Math.min(wMax, width || wMin))} format={v => live ? `${v} Hz` : ''}
