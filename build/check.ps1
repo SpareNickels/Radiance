@@ -25,7 +25,7 @@ function Step([string]$Name, [scriptblock]$Body) {
 # ── Repository ────────────────────────────────────────────────────────────────
 Step 'Changelog: newest entry has the expected heading' {
     $text = [System.IO.File]::ReadAllText((Join-Path $ui 'src\content\changelog.md'), [System.Text.Encoding]::UTF8)
-    $first = [regex]::Match($text, '(?m)^## .*$').Value
+    $first = [regex]::Match($text, '(?m)^## .*$').Value.TrimEnd("`r")  # a Windows checkout has CRLF line endings
     if ($first -notmatch "^## v\d+\.\d+\.\d+ $([char]0xB7) \w+ \d{1,2}, \d{4}`$") { Write-Host "Unexpected heading: '$first' (see docs/dev/changelog-format.md)"; $global:LASTEXITCODE = 1 }
 }
 
@@ -46,8 +46,9 @@ if (-not $SkipUi) {
 if (-not $SkipDotnet) {
     Push-Location $root
     try {
+        # One build node (-m:1): the server and the tests copy the same Data file, and in parallel the copies can collide.
         # Release output, so a running dev server (which locks bin\Debug) does not get in the way.
-        Step '.NET: build with warnings as errors' { dotnet build Radiance.sln -c Release -p:SkipFrontend=true -warnaserror --nologo -v q }
+        Step '.NET: build with warnings as errors' { dotnet build Radiance.sln -c Release -p:SkipFrontend=true -warnaserror --nologo -v q -m:1 }
         Step '.NET: tests' { dotnet test tests/Radiance.Tests -c Release --no-build -p:SkipFrontend=true --nologo }
         Step '.NET: vulnerable packages' {
             $out = dotnet list Radiance.sln package --vulnerable --include-transitive | Out-String
