@@ -2,9 +2,9 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { getConnection } from '../lib/signalr'
 import { Invoke } from '../lib/signalr'
 import { HubConnectionState } from '@microsoft/signalr'
-import { useReceiverStore } from '../store/receiverStore'
-import { kiwiAudio } from '../backends/kiwi/KiwiAudio'
-import { audioFx } from '../backends/kiwi/audioFx'
+import { useReceiverStore, selectOnWeb } from '../store/receiverStore'
+import { webAudio } from '../backends/web/webAudio'
+import { audioFx } from '../backends/web/audioFx'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -41,14 +41,14 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
   const nextTimeRef    = useRef(0)           // running playhead for gapless scheduling
   const abortRef       = useRef<AbortController | null>(null)
   const [playing, setPlaying] = useState(false)
-  const kiwiMode = useReceiverStore(s => s.backend === 'kiwi')
+  const webMode = useReceiverStore(selectOnWeb)
 
-  // Kiwi audio is owned by a singleton; mirror its playing flag.
+  // A web receiver's audio is owned by a singleton; mirror its playing flag.
   useEffect(() => {
-    if (!kiwiMode) return
-    setPlaying(kiwiAudio.playing)
-    return kiwiAudio.onPlayingChange(setPlaying)
-  }, [kiwiMode])
+    if (!webMode) return
+    setPlaying(webAudio.playing)
+    return webAudio.onPlayingChange(setPlaying)
+  }, [webMode])
 
   // ── Audio context init ────────────────────────────────────────────────────
 
@@ -77,7 +77,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
     }
     // Decoders and the waveform listen to the demodulator you are tuned to, whatever kind of radio it is.
     if (useReceiverStore.getState().state.view.activeDemodId === id) {
-      kiwiAudio.tap(data.slice(), SAMPLE_RATE)
+      webAudio.tap(data.slice(), SAMPLE_RATE)
       // The listening clean-up (noise reduction, blanker, notch) applies to what you hear, as on a web receiver.
       if (audioFx.active) audioFx.process(data, SAMPLE_RATE)
     }
@@ -97,7 +97,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
 
   const start = useCallback(async () => {
     if (playing) return
-    if (kiwiMode) { await kiwiAudio.setEnabled(true); return }
+    if (webMode) { await webAudio.setEnabled(true); return }
 
     const hub = getConnection()
     if (hub.state !== HubConnectionState.Connected) return
@@ -137,16 +137,16 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
       console.error(`[audio:${demodId}] stream failed`, e)
       setPlaying(false)
     }
-  }, [demodId, playing, kiwiMode])
+  }, [demodId, playing, webMode])
 
   // ── Stop streaming ────────────────────────────────────────────────────────
 
   const stop = useCallback(() => {
-    if (kiwiMode) { void kiwiAudio.setEnabled(false); return }
+    if (webMode) { void webAudio.setEnabled(false); return }
     abortRef.current?.abort()
     abortRef.current = null
     setPlaying(false)
-  }, [kiwiMode])
+  }, [webMode])
 
   // ── Sync global volume / mute to gain node ────────────────────────────────
 

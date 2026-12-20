@@ -1,6 +1,6 @@
 import { useSettings } from '../store/settingsStore'
 import { useReceiverStore, selectTuned } from '../store/receiverStore'
-import { audioFx, FX_OFF, type FxConfig } from '../backends/kiwi/audioFx'
+import { audioFx, FX_OFF, type FxConfig } from '../backends/web/audioFx'
 import type { DemodMode } from '../types/radio'
 
 // Listening options live in the settings store under the "AudioFx" id, so they persist and travel
@@ -52,7 +52,7 @@ function apply() {
   if (key !== lastAgc) {
     lastAgc = key
     const p = mode === 'off' ? { on: false } : { on: true, ...AGC_PRESETS[mode] }
-    useReceiverStore.getState().kiwiSetAgc({ ...p, thresh, gain })
+    useReceiverStore.getState().web.setAgc({ ...p, thresh, gain })
   }
 }
 

@@ -44,7 +44,7 @@ const MODES: ModeDef[] = [
 export function TextModesBody() {
   const demod       = useReceiverStore(selectTuned)
   const live        = !!demod
-  const setView     = useReceiverStore(s => s.kiwiSetView)
+  const setView     = useReceiverStore(s => s.web.setView)
 
   const enabled = useTextStore(s => s.enabled)
   const mode    = useTextStore(s => s.mode)

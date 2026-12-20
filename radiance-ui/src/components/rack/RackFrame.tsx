@@ -10,10 +10,10 @@ import TuneHistory from '../modules/TuneHistory'
 import RadioControl from '../modules/RadioControl'
 import MemoryPanel from '../modules/MemoryPanel'
 import DemodPanel from '../modules/DemodPanel'
-import KiwiReceiver from '../modules/KiwiReceiver'
+import RadioPicker from '../modules/RadioPicker'
 import Waveform from '../modules/Waveform'
-import KiwiTuner from '../modules/KiwiTuner'
-import KiwiSignal from '../modules/KiwiSignal'
+import Tuner from '../modules/Tuner'
+import SignalMeter from '../modules/SignalMeter'
 import DecodersPanel from '../modules/DecodersPanel'
 import SpeechPanel from '../modules/SpeechPanel'
 import RecorderPanel from '../modules/RecorderPanel'
@@ -35,10 +35,10 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   RadioControl,
   MemoryPanel,
   DemodPanel,
-  KiwiReceiver,
+  RadioPicker,
   Waveform,
-  KiwiTuner,
-  KiwiSignal,
+  Tuner,
+  SignalMeter,
   DecodersPanel,
   SpeechPanel,
   RecorderPanel,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
-import { useReceiverStore, selectTuned } from '../../store/receiverStore'
+import { useWebDetails } from '../../backends/web/webDetails'
+import { useReceiverStore, selectTuned, selectOnWeb } from '../../store/receiverStore'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
@@ -22,12 +22,12 @@ function sLabel(dbm: number): string {
   return `S${Math.max(0, Math.round((dbm - FLOOR) / 6) )}`
 }
 
-export default function KiwiSignal() {
+export default function SignalMeter() {
   const live       = useReceiverStore(s => s.state.demods.length > 0)
   const remoteAgc  = useCapabilities().has('remoteAgc')
   const subscribe  = useReceiverStore(s => s.subscribeMetrics)
   // An OpenWebRX reports a level relative to its own full scale, not dBm, so S-units would be made up: show plain dB.
-  const rel        = useKiwiDetails(s => s.details.zoomMax === 0)
+  const rel        = useWebDetails(s => s.details.zoomMax === 0)
 
   const [dbm, setDbm] = useState(FLOOR)
   const [snr, setSnr] = useState(0)
@@ -48,7 +48,7 @@ export default function KiwiSignal() {
   useEffect(() => subscribe(m => {
     // A radio on this computer reports every channel: show the one you are tuned to.
     const st = useReceiverStore.getState(), t = selectTuned(st)
-    if (st.backend !== 'kiwi' && t && m.demodId !== t.id) return
+    if (!selectOnWeb(st) && t && m.demodId !== t.id) return
     if (typeof m.signalDbm !== 'number') return
     setDbm(m.signalDbm); setSnr(m.snrDb)
     peak.current = Math.max(m.signalDbm, peak.current - 1.5)       // slow-falling peak hold
@@ -62,10 +62,10 @@ export default function KiwiSignal() {
   const s9seg = rel ? SEGS + 1 : Math.round(norm(S9) * SEGS)
   const reading = (v: number) => rel ? `${Math.round(v)} dB` : sLabel(v)
 
-  const cond = useModuleSize('KiwiSignal').size === 'condensed'
+  const cond = useModuleSize('SignalMeter').size === 'condensed'
 
   return (
-    <RackModule moduleId="KiwiSignal" title="Signal" condensed meta={<span>{live ? reading(dbm) : '—'}</span>}>
+    <RackModule moduleId="SignalMeter" title="Signal" condensed meta={<span>{live ? reading(dbm) : '—'}</span>}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
         <div className="freq-readout" style={{ fontSize: fs(22), opacity: live ? 1 : 0.4 }}>
           {live ? reading(dbm) : '—'}

@@ -4,7 +4,7 @@
 //   language model takes a look → the guesses add up over time and fade, so a change of speaker or station shows.
 
 import { create } from 'zustand'
-import { kiwiAudio } from '../kiwi/KiwiAudio'
+import { webAudio } from '../web/webAudio'
 import { useReceiverStore, selectTuned } from '../../store/receiverStore'
 import { VoiceDetector } from './vad'
 import { LANGUAGES, LANGUAGE_COUNT } from './languages'
@@ -128,8 +128,8 @@ class SpeechEngine {
   private lastText = ''
 
   start() {
-    this.unsub ??= kiwiAudio.subscribe((s, rate) => this.feed(s, rate))
-    this.unsubReset ??= kiwiAudio.onReset(() => this.clear())
+    this.unsub ??= webAudio.subscribe((s, rate) => this.feed(s, rate))
+    this.unsubReset ??= webAudio.onReset(() => this.clear())
     // A new frequency or mode is a different signal: forget what the last one sounded like.
     let last = ''
     this.unsubTune ??= useReceiverStore.subscribe(s => {

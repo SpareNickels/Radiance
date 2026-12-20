@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { useWebDetails } from '../../backends/web/webDetails'
 import { fs } from '../../lib/fs'
 import { useReceiverStore } from '../../store/receiverStore'
 import { KIWI_SPEC } from '../../lib/radioSpecs'
@@ -19,11 +19,11 @@ function Row({ k, v, warn }: { k: string; v?: string | number; warn?: boolean })
 }
 
 /** Self-reported details of the connected Kiwi: station, antenna, firmware, channel usage. */
-export default function KiwiDetailsPanel() {
-  const d = useKiwiDetails(s => s.details)
-  const st = useKiwiDetails(s => s.status)
-  const refresh = useKiwiDetails(s => s.refresh)
-  const zoom = useReceiverStore(s => s.kiwiZoom)
+export default function WebDetailsPanel() {
+  const d = useWebDetails(s => s.details)
+  const st = useWebDetails(s => s.status)
+  const refresh = useWebDetails(s => s.refresh)
+  const zoom = useReceiverStore(s => s.webZoom)
   const spanHz = useReceiverStore(s => s.state.hardware.sampleRateHz)
 
   const owrx = d.zoomMax === 0          // OpenWebRX: no Kiwi-style /status page or fixed spec

@@ -3,9 +3,9 @@
 // receiver to allow cross-origin reads and is blocked for plain-http receivers on an https page.
 
 import { create } from 'zustand'
-import type { KiwiDetails } from './KiwiSession'
+import type { WebDetails } from './webTypes'
 
-export interface KiwiLiveStatus {
+export interface WebLiveStatus {
   users?: number; usersMax?: number; snr?: string; swVersion?: string
   gpsGood?: number; fixesMin?: number; offline?: boolean
 }
@@ -14,15 +14,15 @@ interface Target { host: string; port: number; secure: boolean }
 
 interface DetailsState {
   target:  Target | null
-  details: KiwiDetails
-  status:  KiwiLiveStatus | null
+  details: WebDetails
+  status:  WebLiveStatus | null
   begin:   (t: Target) => void
-  merge:   (d: KiwiDetails) => void
+  merge:   (d: WebDetails) => void
   clear:   () => void
   refresh: () => Promise<void>
 }
 
-function parseStatus(text: string): KiwiLiveStatus {
+function parseStatus(text: string): WebLiveStatus {
   const kv: Record<string, string> = {}
   for (const line of text.split('\n')) {
     const i = line.indexOf('=')
@@ -36,7 +36,7 @@ function parseStatus(text: string): KiwiLiveStatus {
   }
 }
 
-export const useKiwiDetails = create<DetailsState>((set, get) => ({
+export const useWebDetails = create<DetailsState>((set, get) => ({
   target: null, details: {}, status: null,
   begin: t => set({ target: t, details: {}, status: null }),
   merge: d => set(s => ({ details: { ...s.details, ...d } })),

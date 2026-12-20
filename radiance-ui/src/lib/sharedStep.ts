@@ -1,4 +1,4 @@
-// The tuning step is UI state shared by the tuner panel (VFO or Kiwi Tuner) and the
+// The tuning step is UI state shared by the tuner panel (the Tuner) and the
 // waterfall, which snaps its hover cursor and clicks to it. Whichever panel owns the
 // step buttons calls setSharedStep(); the waterfall subscribes.
 

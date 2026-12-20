@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useReceiverStore, selectDevices, selectStatus } from '../../store/receiverStore'
+import { useReceiverStore, selectDevices, selectStatus, selectOnWeb } from '../../store/receiverStore'
 import VfdScreen from '../rack/VfdScreen'
 import { fs } from '../../lib/fs'
 import { localSpec } from '../../lib/radioSpecs'
@@ -21,9 +21,9 @@ export default function LocalRadio() {
   const connect  = useReceiverStore(s => s.connectDevice)
   const stop     = useReceiverStore(s => s.disconnectDevice)
   const hubUp    = useReceiverStore(s => s.hubUp)
-  const onWeb    = useReceiverStore(s => s.backend === 'kiwi')
-  const webHost  = useReceiverStore(s => s.kiwiHost)
-  const dropWeb  = useReceiverStore(s => s.kiwiDisconnect)
+  const onWeb    = useReceiverStore(selectOnWeb)
+  const webHost  = useReceiverStore(s => s.webHost)
+  const dropWeb  = useReceiverStore(s => s.disconnectWeb)
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
 

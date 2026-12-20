@@ -22,8 +22,8 @@ function begin() {
     tracker.feed(line.dbmBins, lo, hi, line.reset)
   })
   // A different receiver is a different spectrum.
-  let host = useReceiverStore.getState().kiwiHost
-  const unsubHost = useReceiverStore.subscribe(s => { if (s.kiwiHost !== host) { host = s.kiwiHost; tracker.reset(); usePeakStore.setState({ peaks: [] }) } })
+  let host = useReceiverStore.getState().webHost
+  const unsubHost = useReceiverStore.subscribe(s => { if (s.webHost !== host) { host = s.webHost; tracker.reset(); usePeakStore.setState({ peaks: [] }) } })
   const timer = setInterval(() => usePeakStore.setState({ peaks: tracker.analyze() }), 250)
   return () => { unsubRows(); unsubHost(); clearInterval(timer); tracker.reset(); usePeakStore.setState({ peaks: [] }) }
 }

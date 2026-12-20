@@ -1,4 +1,4 @@
-// Web Audio playback + sample tap for Kiwi audio.
+// Playback and a sample tap for a web receiver's audio, through the browser's Web Audio API.
 //
 // Samples are always tapped (so scopes keep running) but only played while
 // `enabled`. Playback runs in an AudioWorklet that owns a small jitter buffer:
@@ -15,7 +15,7 @@ const TARGET_SEC = 0.25
 
 const WORKLET_SOURCE = `
 const MASK = (1 << 17) - 1;
-class KiwiPlayer extends AudioWorkletProcessor {
+class WebPlayer extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.ring = new Float32Array(MASK + 1);
@@ -63,10 +63,10 @@ class KiwiPlayer extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'stats', fillSec: (this.w - this.r) / this.inRate, underruns: this.underruns, trim: this.trim });
   }
 }
-registerProcessor('kiwi-player', KiwiPlayer);
+registerProcessor('web-player', WebPlayer);
 `
 
-class KiwiAudio {
+class WebAudio {
   private ctx:  AudioContext | null = null
   private gain: GainNode | null = null
   private node: AudioWorkletNode | null = null
@@ -110,7 +110,7 @@ class KiwiAudio {
         await this.ctx!.resume()
         this.node!.port.postMessage({ type: 'flush' })
       } catch (e) {
-        console.error('[kiwi audio] failed to start', e)
+        console.error('[web audio] failed to start', e)
         this.enabled = false
         this.stateListeners.forEach(fn => fn(false))
       }
@@ -167,7 +167,7 @@ class KiwiAudio {
       const ctx = new AudioContext()
       const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }))
       try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
-      const node = new AudioWorkletNode(ctx, 'kiwi-player', {
+      const node = new AudioWorkletNode(ctx, 'web-player', {
         numberOfInputs: 0, outputChannelCount: [2], processorOptions: { inRate: 12000 },
       })
       node.port.onmessage = e => { if (e.data?.type === 'stats') this.stats = e.data }
@@ -181,7 +181,7 @@ class KiwiAudio {
   }
 }
 
-export const kiwiAudio = new KiwiAudio()
+export const webAudio = new WebAudio()
 
 // Dev-only handle for inspecting buffer health from the browser console.
-if (import.meta.env.DEV) (window as unknown as { __kiwiAudio: KiwiAudio }).__kiwiAudio = kiwiAudio
+if (import.meta.env.DEV) (window as unknown as { __webAudio: WebAudio }).__webAudio = webAudio

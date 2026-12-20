@@ -1,38 +1,45 @@
-// Bridges a KiwiSession into the receiver store so the existing rack modules
-// (spectrum/waterfall, VFO, demod) work unchanged against a remote receiver.
+// The web backend: a public receiver (a KiwiSDR or an OpenWebRX) reached from the browser.
+//
+// It bridges a session into the receiver store so the rack modules (spectrum/waterfall, tuner, demod) work the same against a
+// remote receiver as against a radio on this computer.
 //
 // Mapping:
-//   Kiwi waterfall window  →  "hardware span"  (hwCenterHz / sampleRateHz)
-//   Kiwi's single channel  →  one demod with id KIWI_DEMOD_ID
-//   Kiwi zoom/pan          →  setHwCenter() / zoomBy()
+//   the receiver's waterfall window  becomes the "hardware span"  (hwCenterHz / sampleRateHz)
+//   the receiver's single channel    becomes one demod with id WEB_DEMOD_ID
+//   the receiver's zoom and pan      become recenter(), zoomAt(), panBy() and the web-only zoomStep() and setView()
 
 import type {
-  ConnectionStatus, DemodDescriptor, DemodMode, ReceiverState,
+  ConnectionStatus, DemodDescriptor, DemodMode,
   SignalMetrics, WaterfallLine,
 } from '../../types/radio'
-import { KiwiSession, KIWI_MAX_ZOOM, DEFAULT_AGC, type KiwiAgc, type KiwiConnectOptions, type KiwiInfo } from './KiwiSession'
+import { isInSpan } from '../../types/radio'
+import { isCropped, type BackendHost, type Crop, type RadioBackend } from '../radioBackend'
+import { KiwiSession, KIWI_MAX_ZOOM } from './KiwiSession'
+import { DEFAULT_AGC, type WebAgc, type WebConnectOptions, type WebInfo } from './webTypes'
 import { OwrxSession, type OwrxCallbacks } from './OwrxSession'
-import { kiwiAudio } from './KiwiAudio'
-import { useKiwiDetails } from './kiwiDetails'
+import { webAudio } from './webAudio'
+import { useWebDetails } from './webDetails'
 import { PASSBANDS, type PresetMode } from '../../lib/bands'
 
-export const KIWI_DEMOD_ID = 'kiwi'
+/** A web receiver has exactly one channel; this is its demodulator id. */
+export const WEB_DEMOD_ID = 'web'
 
-export interface KiwiBridge {
-  getState:     () => ReceiverState
-  patchState:   (fn: (s: ReceiverState) => ReceiverState) => void
+export interface WebBridge extends BackendHost {
   setStatus:    (s: ConnectionStatus, message?: string) => void
   emitWaterfall:(l: WaterfallLine) => void
   emitMetrics:  (m: SignalMetrics) => void
   onZoom?:      (zoom: number) => void
 }
 
+/** The deepest zoom the connected receiver offers (an OpenWebRX offers none). */
+const remoteZoomMax = () => useWebDetails.getState().details.zoomMax ?? KIWI_MAX_ZOOM
+
 const KIWI_MODES: Record<DemodMode, string> = {
   AM: 'am', FM: 'nbfm', NFM: 'nbfm', WFM: 'nbfm',
   USB: 'usb', LSB: 'lsb', CW: 'cw', DSBSC: 'am',
 }
 
-export function createKiwiController(bridge: KiwiBridge) {
+export function createWebBackend(bridge: WebBridge) {
   let owrx = false                 // OpenWebRX tells wide and narrow FM apart; a Kiwi has one FM mode
   const modName = (m: DemodMode) => (owrx && m === 'WFM' ? 'wfm' : KIWI_MODES[m])
   let session: KiwiSession | OwrxSession | null = null
@@ -42,10 +49,10 @@ export function createKiwiController(bridge: KiwiBridge) {
   // ... and what the rows actually show (read from each row header).
   let pubZoom = 4
   let pubCf = 15000
-  let info: KiwiInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
+  let info: WebInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
   let noiseEst = -120
   let lastMetrics = 0
-  let agc: KiwiAgc = { ...DEFAULT_AGC }
+  let agc: WebAgc = { ...DEFAULT_AGC }
 
   const zMax = () => info.zoomMax
   function clampCenter(cfKHz: number, z: number) {
@@ -87,14 +94,14 @@ export function createKiwiController(bridge: KiwiBridge) {
   }
 
   function demod(): DemodDescriptor | undefined {
-    return bridge.getState().demods.find(d => d.id === KIWI_DEMOD_ID)
+    return bridge.getState().demods.find(d => d.id === WEB_DEMOD_ID)
   }
 
   function applyDemod(d: DemodDescriptor) {
     bridge.patchState(s => ({
       ...s,
       demods: [d],
-      view: { ...s.view, activeDemodId: KIWI_DEMOD_ID },
+      view: { ...s.view, activeDemodId: WEB_DEMOD_ID },
     }))
     session?.setTune({
       mod: modName(d.mode), freqKHz: d.frequencyHz / 1000,
@@ -102,25 +109,31 @@ export function createKiwiController(bridge: KiwiBridge) {
     })
   }
 
-  return {
+  /** Whether a wheel notch or +/- press should go to the receiver (true) or crop what it already sent (false). */
+  function serverZoomable(zoomIn: boolean, crop: Crop) {
+    return !((zoomIn && pubZoom >= remoteZoomMax()) || (!zoomIn && isCropped(crop)))
+  }
+
+  const api = {
+    kind: 'web' as const,
     get active() { return session !== null },
     get zoom() { return reqZoom },
     get zoomMax() { return info.zoomMax },
 
-    connect(opts: KiwiConnectOptions, startHz = 10_000_000, startMode: DemodMode = 'AM', startZoom = 4) {
+    connect(opts: WebConnectOptions, startHz = 10_000_000, startMode: DemodMode = 'AM', startZoom = 4) {
       this.disconnect()
       info = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
       owrx = opts.kind === 'openwebrx'
       reqZoom = pubZoom = startZoom
       noiseEst = -120
       bridge.setStatus('Connecting')
-      useKiwiDetails.getState().begin({ host: opts.host, port: opts.port, secure: opts.secure })
-      if (opts.kind === 'openwebrx') useKiwiDetails.getState().merge({ zoomMax: 0 })
+      useWebDetails.getState().begin({ host: opts.host, port: opts.port, secure: opts.secure })
+      if (opts.kind === 'openwebrx') useWebDetails.getState().merge({ zoomMax: 0 })
 
       // The filter that goes with the starting mode (a shared link can start in any of them: wideband FM needs 150 kHz).
       const [startLo, startHi] = PASSBANDS[(startMode === 'FM' ? 'NFM' : startMode === 'DSBSC' ? 'AM' : startMode) as PresetMode] ?? PASSBANDS.AM
       const startD: DemodDescriptor = {
-        id: KIWI_DEMOD_ID, frequencyHz: startHz, mode: startMode,
+        id: WEB_DEMOD_ID, frequencyHz: startHz, mode: startMode,
         filterLowHz: startLo, filterHighHz: startHi,
         squelchDb: -120, squelchEnabled: false,
       }
@@ -131,11 +144,11 @@ export function createKiwiController(bridge: KiwiBridge) {
           if (st === 'closed') bridge.setStatus('Disconnected')
           if (st === 'error')  { bridge.setStatus('Error', msg); this.teardown() }
         },
-        onDetails: d => useKiwiDetails.getState().merge(d),
-        onInfo: (i: KiwiInfo) => {
+        onDetails: d => useWebDetails.getState().merge(d),
+        onInfo: (i: WebInfo) => {
           info = i
           const lo = (i.bandStartKHz ?? 0) * 1000
-          useKiwiDetails.getState().merge({ rangeHz: [lo, lo + i.maxFreqKHz * 1000] })
+          useWebDetails.getState().merge({ rangeHz: [lo, lo + i.maxFreqKHz * 1000] })
           if (i.zoomMax === 0) reqZoom = pubZoom = 0       // no server-side zoom: the whole band is the view
           const cf = clampCenter(startHz / 1000, reqZoom)
           reqCf = cf
@@ -150,7 +163,7 @@ export function createKiwiController(bridge: KiwiBridge) {
           // display can magnify what it sends instead of waiting for a level the receiver will never serve.
           if (rowZoom >= 1 && rowZoom < reqZoom && !viewTimer && performance.now() - lastViewSend > 3000) {
             info = { ...info, zoomMax: rowZoom }
-            useKiwiDetails.getState().merge({ zoomMax: rowZoom })
+            useWebDetails.getState().merge({ zoomMax: rowZoom })
             reqZoom = rowZoom
           }
           const span = info.maxFreqKHz / Math.pow(2, rowZoom)
@@ -162,11 +175,11 @@ export function createKiwiController(bridge: KiwiBridge) {
             loHz: startKHz * 1000, hiHz: (startKHz + span) * 1000,
           })
         },
-        onAudio: (samples: Float32Array, rate: number, gap: number) => kiwiAudio.push(samples, rate, gap),
-        onBandChange: () => kiwiAudio.reset(),     // drop audio queued from the old band (its rate and content differ)
+        onAudio: (samples: Float32Array, rate: number, gap: number) => webAudio.push(samples, rate, gap),
+        onBandChange: () => webAudio.reset(),     // drop audio queued from the old band (its rate and content differ)
         onRetune: (hz: number, mod: string, lo: number, hi: number) => {
           const m = (mod === 'wfm' ? 'WFM' : Object.entries(KIWI_MODES).find(([, v]) => v === mod)?.[0] ?? 'AM') as DemodMode
-          bridge.patchState(s => ({ ...s, demods: [{ id: KIWI_DEMOD_ID, frequencyHz: hz, mode: m, filterLowHz: lo, filterHighHz: hi, squelchDb: -120, squelchEnabled: false }], view: { ...s.view, activeDemodId: KIWI_DEMOD_ID } }))
+          bridge.patchState(s => ({ ...s, demods: [{ id: WEB_DEMOD_ID, frequencyHz: hz, mode: m, filterLowHz: lo, filterHighHz: hi, squelchDb: -120, squelchEnabled: false }], view: { ...s.view, activeDemodId: WEB_DEMOD_ID } }))
         },
         onSmeter: (dbm: number) => {
           // Slow-attack/fast-release floor tracker so SNR is meaningful.
@@ -175,7 +188,7 @@ export function createKiwiController(bridge: KiwiBridge) {
           if (now - lastMetrics < 250) return
           lastMetrics = now
           bridge.emitMetrics({
-            demodId: KIWI_DEMOD_ID, signalDbm: dbm, noiseFloorDbm: noiseEst,
+            demodId: WEB_DEMOD_ID, signalDbm: dbm, noiseFloorDbm: noiseEst,
             snrDb: Math.max(0, dbm - noiseEst), squelched: false,
           })
         },
@@ -184,7 +197,7 @@ export function createKiwiController(bridge: KiwiBridge) {
 
       const cf = clampCenter(startHz / 1000, reqZoom)
       reqCf = cf
-      bridge.patchState(s => ({ ...s, demods: [startD], view: { ...s.view, activeDemodId: KIWI_DEMOD_ID } }))
+      bridge.patchState(s => ({ ...s, demods: [startD], view: { ...s.view, activeDemodId: WEB_DEMOD_ID } }))
       publishSpan(cf, reqZoom)
       session.connect(
         { mod: modName(startMode), freqKHz: startHz / 1000, lowCut: startD.filterLowHz, highCut: startD.filterHighHz },
@@ -199,14 +212,14 @@ export function createKiwiController(bridge: KiwiBridge) {
 
     teardown() {
       session = null
-      useKiwiDetails.getState().clear()
+      useWebDetails.getState().clear()
       if (viewTimer) { clearTimeout(viewTimer); viewTimer = null }
-      kiwiAudio.reset()
+      webAudio.reset()
       bridge.patchState(s => ({ ...s, demods: [], view: { ...s.view, activeDemodId: null } }))
     },
 
-    /** Re-center the waterfall window (replaces hardware retune). */
-    recenter(hz: number) {
+    /** Re-center the waterfall window (the web receiver's version of retuning the hardware). */
+    async recenter(hz: number) {
       reqCf = clampCenter(hz / 1000, reqZoom)
       scheduleView()
     },
@@ -218,46 +231,71 @@ export function createKiwiController(bridge: KiwiBridge) {
       scheduleView()
     },
 
-    /** Remembered across connects, so the saved AGC setting applies to the next receiver too. */
     /** OpenWebRX: switch to another of the receiver's band setups. */
     selectProfile(id: string) { if (session instanceof OwrxSession) session.selectProfile(id) },
 
-    setAgc(p: Partial<KiwiAgc>) { agc = { ...agc, ...p }; session?.setAgc(p) },
+    /** Remembered across connects, so the saved AGC setting applies to the next receiver too. */
+    setAgc(p: Partial<WebAgc>) { agc = { ...agc, ...p }; session?.setAgc(p) },
 
-    /** Drag-pan: shift the window by deltaHz. Returns how far it actually moved (less than asked at a band edge). */
-    panBy(deltaHz: number) {
-      const before = reqCf
-      reqCf = clampCenter(reqCf + deltaHz / 1000, reqZoom)
-      if (reqCf !== before) scheduleView()
-      return (reqCf - before) * 1000
+    // ── RadioBackend ─────────────────────────────────────────────────────────
+
+    tuned: (s: { demods: DemodDescriptor[] }) => s.demods.find(d => d.id === WEB_DEMOD_ID),
+
+    /** The channel is always there, so "create" and "update" are the same thing: retune it. */
+    async tune(_id: string | null, hz: number, mode: DemodMode, lo: number, hi: number) {
+      if (!isInSpan(bridge.getState().hardware, hz)) await this.recenter(hz)
+      applyDemod({
+        id: WEB_DEMOD_ID, frequencyHz: hz, mode,
+        filterLowHz: lo, filterHighHz: hi, squelchDb: -120, squelchEnabled: false,
+      })
+      return WEB_DEMOD_ID
     },
 
-    /** Zoom one level, keeping the frequency under the cursor fixed. */
-    zoomAt(zoomIn: boolean, pivotHz: number, pivotFrac: number) {
+    select() {},
+
+    /** The channel cannot be removed, only disconnected. */
+    async removeDemod() {},
+    async removeAllDemods() {},
+
+    /** The audio arrives already demodulated and there is no signal level to gate on yet, so squelch does nothing here. */
+    async setSquelch() {},
+
+    zoomAt(zoomIn: boolean, pivotHz: number, pivotFrac: number, crop: Crop) {
+      if (!serverZoomable(zoomIn, crop)) return false
       const z = Math.max(0, Math.min(zMax(), reqZoom + (zoomIn ? 1 : -1)))
-      if (z === reqZoom) return
+      if (z === reqZoom) return true
       reqZoom = z
       const span = info.maxFreqKHz / Math.pow(2, z)
       reqCf = clampCenter(pivotHz / 1000 - (pivotFrac - 0.5) * span, z)
       scheduleView()
+      return true
     },
 
-    zoomBy(delta: number) {
-      const z = Math.max(0, Math.min(zMax(), reqZoom + delta))
-      if (z === reqZoom) return
+    panBy(deltaHz: number, crop: Crop) {
+      if (remoteZoomMax() === 0) return false   // no server-side window: slide the crop on screen
+      if (isCropped(crop)) return false         // panning inside a crop on screen
+      const before = reqCf
+      reqCf = clampCenter(reqCf + deltaHz / 1000, reqZoom)
+      if (reqCf !== before) scheduleView()
+      return (reqCf - before) * 1000            // less than asked at a band edge
+    },
+
+    // ── Web only ─────────────────────────────────────────────────────────────
+
+    /** The + and - buttons. False means the receiver is at its deepest zoom (or the picture is cropped), so crop on screen instead. */
+    zoomStep(dir: 1 | -1, crop: Crop) {
+      if (!serverZoomable(dir > 0, crop)) return false
+      const z = Math.max(0, Math.min(zMax(), reqZoom + dir))
+      if (z === reqZoom) return true
       reqZoom = z
       const center = demod()?.frequencyHz ?? bridge.getState().hardware.hwCenterHz
       reqCf = clampCenter(center / 1000, z)
       scheduleView()
-    },
-
-    tune(hz: number, mode: DemodMode, lo: number, hi: number) {
-      applyDemod({
-        id: KIWI_DEMOD_ID, frequencyHz: hz, mode,
-        filterLowHz: lo, filterHighHz: hi, squelchDb: -120, squelchEnabled: false,
-      })
+      return true
     },
   }
+
+  return api satisfies RadioBackend
 }
 
-export type KiwiController = ReturnType<typeof createKiwiController>
+export type WebBackend = ReturnType<typeof createWebBackend>

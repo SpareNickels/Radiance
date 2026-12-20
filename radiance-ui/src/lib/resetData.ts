@@ -1,6 +1,7 @@
 import { useSettings, localStorageAdapter, GLOBAL_DEFAULTS as DEFAULTS, BEHAVIOR_KEYS } from '../store/settingsStore'
 import { useMemories } from '../store/memoryStore'
 import { useLayoutStore, layoutStorageKeys } from '../store/layoutStore'
+import { FAVS_KEY, RECENT_KEY } from './receiverCatalog'
 import type { Viewport } from './useIsMobile'
 
 // Put parts of this browser's Radiance data back to how a new install starts. Each part is separate, and the
@@ -20,8 +21,6 @@ export const RESET_ITEMS: { id: ResetId; label: string; hint: string }[] = [
 
 const VIEWPORTS: Viewport[] = ['phone', 'tablet', 'desktop']
 const LOCATION_MODULE = 'Location'
-const FAVS_KEY = 'radiance.kiwi.favs'
-const RECENT_KEY = 'radiance.kiwi.recent'
 const HISTORY_KEY = 'radiance.tuneHistory.v1'
 const MEMORY_KEYS = ['radiance.memories.v3', 'radiance.memories.v2', 'radiance.memories']   // older ones would be read back in
 

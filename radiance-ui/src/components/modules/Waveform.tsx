@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { kiwiAudio } from '../../backends/kiwi/KiwiAudio'
+import { webAudio } from '../../backends/web/webAudio'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
@@ -38,7 +38,7 @@ export default function Waveform() {
 
     // Only the drawing stops while the scope can't be seen (folded, scrolled away, tab hidden).
     let visible = true
-    const unsub = kiwiAudio.subscribe((samples, r) => {
+    const unsub = webAudio.subscribe((samples, r) => {
       rate = r
       if (!visible) return
       pending.push(samples)

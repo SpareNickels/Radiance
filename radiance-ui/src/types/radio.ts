@@ -244,8 +244,8 @@ export const DEFAULT_LAYOUT: RackLayout = {
   columnCount: 3,
   columns: [
     { slots: [
-      { moduleId: 'KiwiReceiver',     colSpan: 1, rowSpan: 1 },
-      { moduleId: 'KiwiTuner',        colSpan: 1, rowSpan: 1 },
+      { moduleId: 'RadioPicker',     colSpan: 1, rowSpan: 1 },
+      { moduleId: 'Tuner',        colSpan: 1, rowSpan: 1 },
       { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
       { moduleId: 'DemodPanel',       colSpan: 1, rowSpan: 1 },
     ]},
@@ -255,7 +255,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
       { moduleId: 'DecodersPanel',    colSpan: 1, rowSpan: 1 },
     ]},
     { slots: [
-      { moduleId: 'KiwiSignal',       colSpan: 1, rowSpan: 1 },
+      { moduleId: 'SignalMeter',       colSpan: 1, rowSpan: 1 },
       { moduleId: 'PropagationPanel',  colSpan: 1, rowSpan: 1 },
       { moduleId: 'CallsignPanel',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },
@@ -267,7 +267,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
 export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
   columnCount: 1,
   columns: [{
-    slots: ['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner', 'KiwiSignal', 'DecodersPanel', 'Waveform',
+    slots: ['RadioPicker', 'SpectrumWaterfall', 'Tuner', 'SignalMeter', 'DecodersPanel', 'Waveform',
             'DemodPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl']
       .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })),
   }],
@@ -277,7 +277,7 @@ export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
 export const DEFAULT_TABLET_LAYOUT: RackLayout = {
   columnCount: 2,
   columns: [
-    { slots: ['KiwiReceiver', 'KiwiTuner', 'KiwiSignal', 'DemodPanel', 'MemoryPanel', 'RadioControl']
+    { slots: ['RadioPicker', 'Tuner', 'SignalMeter', 'DemodPanel', 'MemoryPanel', 'RadioControl']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
     { slots: ['SpectrumWaterfall', 'Waveform', 'DecodersPanel', 'PropagationPanel', 'CallsignPanel']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
@@ -297,9 +297,9 @@ export interface ModuleDefinition {
 }
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
-  { id: 'KiwiReceiver',       displayName: 'Radio', blurb: 'Choose and connect to a radio: public receivers from the catalog, favorites, or an address you type.',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
+  { id: 'RadioPicker',       displayName: 'Radio', blurb: 'Choose and connect to a radio: public receivers from the catalog, favorites, or an address you type.',    role: 'Source',    affects: ['source', 'view'],   requires: [] },
   { id: 'RadioControl',       displayName: 'Local Radio Controls', blurb: 'Settings for the radio on this computer: span, gain and the options its hardware has.',      role: 'Source',    affects: ['source', 'gain'],   requires: ['hardwareControl'] },
-  { id: 'KiwiTuner',          displayName: 'Tuner', blurb: 'Frequency, mode and bandwidth. Step up or down, or Seek to jump to the next signal.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
+  { id: 'Tuner',          displayName: 'Tuner', blurb: 'Frequency, mode and bandwidth. Step up or down, or Seek to jump to the next signal.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['tune'] },
   { id: 'TuneHistory',        displayName: 'History', blurb: 'Where you have tuned, with undo and redo.',            role: 'Controls',  affects: ['tuning'],           requires: [] },
   { id: 'DemodPanel',         displayName: 'Multi-Demodulator', blurb: 'Several listening channels at once on the radio on this computer. The selected channel is the one the Tuner and decoders change.',              role: 'Controls',  affects: ['tuning', 'audio'],  requires: ['multiDemod'] },
   { id: 'MemoryPanel',        displayName: 'Memory', blurb: 'Save frequencies and settings, and go back to them with one click.',             role: 'Controls',  affects: ['tuning', 'view'],   requires: ['tune'] },
@@ -309,7 +309,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'PeaksPanel',         displayName: 'Peaks', blurb: 'The strongest signals in view. Click one to tune.',              role: 'Displays',  affects: ['tuning'],           requires: [] },
   { id: 'MiniWaterfall',      displayName: 'Mini waterfall', blurb: 'A small waterfall around the frequency you are tuned to.',     role: 'Displays',  affects: ['tuning'],           requires: [] },
   { id: 'Waveform',           displayName: 'Waveform', blurb: 'The sound you are hearing, drawn as it plays.',           role: 'Displays',  affects: [],                   requires: [] },
-  { id: 'KiwiSignal',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
+  { id: 'SignalMeter',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'RecorderPanel',      displayName: 'Recorder', blurb: 'Record what you hear and play it back.',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
   { id: 'DecodersPanel',      displayName: 'Decoders', blurb: 'Turn signals into text or pictures: FT8, Morse, weather faxes and more.',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
   { id: 'SpeechPanel',        displayName: 'Speech', blurb: 'Notices speech, guesses the language and writes out what is said, in your browser.',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },

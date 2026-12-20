@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
-import { useReceiverStore, selectActiveDemod } from '../../store/receiverStore'
+import { useWebDetails } from '../../backends/web/webDetails'
+import { useReceiverStore, selectActiveDemod, selectOnWeb } from '../../store/receiverStore'
 import { useMemories, useRadioKey, allTags, parseTags, type Memory } from '../../store/memoryStore'
 import { bandAt } from '../../lib/bands'
 import { tuneTo } from '../../lib/radio'
@@ -43,11 +43,11 @@ const radioLabel = (m: Pick<Memory, 'radio' | 'radioName'>) => m.radioName || m.
  *  receiver's zoom and view) or work on any receiver. Filter by radio and tag, or search labels and notes. */
 export default function MemoryPanel() {
   const demod     = useReceiverStore(selectActiveDemod)
-  const backend   = useReceiverStore(s => s.backend)
-  const kiwiHost  = useReceiverStore(s => s.kiwiHost)
+  const onWeb     = useReceiverStore(selectOnWeb)
+  const webHost  = useReceiverStore(s => s.webHost)
   const radio     = useRadioKey()
-  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)   // OpenWebRX: no zoom to remember; recalling switches band instead
-  const radioName = useKiwiDetails(s => s.details.name)
+  const fixedSlice = useWebDetails(s => s.details.zoomMax === 0)   // OpenWebRX: no zoom to remember; recalling switches band instead
+  const radioName = useWebDetails(s => s.details.name)
 
   const [scopeSel, setScope] = useModuleSetting<Scope>('MemoryPanel', 'scope', 'all')
   // "This radio" only exists while connected to one.
@@ -98,8 +98,8 @@ export default function MemoryPanel() {
     if (otherRadio(m)) { setAsk(m); return }          // never switch receivers without asking
     if (!live) return
     await tuneTo({ hz: m.hz, mode: m.mode, lowHz: m.lowHz, highHz: m.highHz })
-    if (backend === 'kiwi' && !fixedSlice && m.zoom !== undefined)
-      useReceiverStore.getState().kiwiSetView(m.zoom, m.viewHz ?? m.hz)
+    if (onWeb && !fixedSlice && m.zoom !== undefined)
+      useReceiverStore.getState().web.setView(m.zoom, m.viewHz ?? m.hz)
   }
 
   async function connectAndTune(m: Memory) {
@@ -117,7 +117,7 @@ export default function MemoryPanel() {
       label: band ? `${band.name} ${fmtMHz(demod.frequencyHz)}` : `${fmtMHz(demod.frequencyHz)} MHz`,
       hz: demod.frequencyHz, mode: demod.mode, lowHz: demod.filterLowHz, highHz: demod.filterHighHz,
       ...(activeTag ? { tags: [activeTag] } : {}),
-      ...(tie ? { radio: radio!, radioName: radioName || kiwiHost || undefined, ...(backend === 'kiwi' && !fixedSlice ? { zoom: s.kiwiZoom, viewHz: s.state.view.viewCenterHz } : {}) } : {}),
+      ...(tie ? { radio: radio!, radioName: radioName || webHost || undefined, ...(onWeb && !fixedSlice ? { zoom: s.webZoom, viewHz: s.state.view.viewCenterHz } : {}) } : {}),
     }
     add(m)
     // Open the new one for editing, so a label, tags and a note are one tap away.
@@ -126,7 +126,7 @@ export default function MemoryPanel() {
   }
 
   const editMem = editing ? items.find(m => m.id === editing) : undefined
-  const host = radio ? kiwiHost : null
+  const host = radio ? webHost : null
 
   return (
     <RackModule
@@ -219,7 +219,7 @@ export default function MemoryPanel() {
         {ask ? (
           <div role="alertdialog" aria-label="Switch receiver" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontFamily: 'var(--font-mono)', fontSize: fs(10), color: 'var(--text-secondary)' }}>
             <span>
-              {radio ? `Disconnect from ${kiwiHost} and connect` : 'Connect'} to <b style={{ color: 'var(--accent)' }}>{radioLabel(ask)}</b> and
+              {radio ? `Disconnect from ${webHost} and connect` : 'Connect'} to <b style={{ color: 'var(--accent)' }}>{radioLabel(ask)}</b> and
               tune <b style={{ color: 'var(--accent)' }}>{fmtMHz(ask.hz)} {ask.mode}</b>?
             </span>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -228,13 +228,13 @@ export default function MemoryPanel() {
             </div>
           </div>
         ) : editMem ? (
-          <EditStrip key={editMem.id} m={editMem} tags={tags} radio={radio} radioName={radioName || kiwiHost || undefined}
+          <EditStrip key={editMem.id} m={editMem} tags={tags} radio={radio} radioName={radioName || webHost || undefined}
                      onChange={p => update(editMem.id, p)}
                      onTie={() => {
                        const s = useReceiverStore.getState()
                        update(editMem.id, editMem.radio
                          ? { radio: undefined, radioName: undefined, zoom: undefined, viewHz: undefined }
-                         : { radio: radio!, radioName: radioName || kiwiHost || undefined, ...(backend === 'kiwi' && !fixedSlice ? { zoom: s.kiwiZoom, viewHz: s.state.view.viewCenterHz } : {}) })
+                         : { radio: radio!, radioName: radioName || webHost || undefined, ...(onWeb && !fixedSlice ? { zoom: s.webZoom, viewHz: s.state.view.viewCenterHz } : {}) })
                      }}
                      onDelete={() => { remove(editMem.id); setEditing(null) }}
                      onClose={() => setEditing(null)} />

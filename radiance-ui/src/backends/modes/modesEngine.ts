@@ -1,12 +1,12 @@
 // Narrowband "mode" decoders (CW / RTTY / PSK31 text, WEFAX / SSTV pictures).
 //
-// One tap on the Kiwi audio (12 kHz mono) feeds whichever decoders are switched on. Everything
+// One tap on the received audio (12 kHz mono) feeds whichever decoders are switched on. Everything
 // runs on the main thread: these decoders cost a few percent of one core, far less than FT8.
 // Pictures are painted into an off-screen canvas owned by the engine, so they survive the panel
 // being collapsed or re-mounted.
 
 import { create } from 'zustand'
-import { kiwiAudio } from '../kiwi/KiwiAudio'
+import { webAudio } from '../web/webAudio'
 import { CwDecoder, type CwInfo } from './cw'
 import { RttyDecoder, type RttyInfo } from './rtty'
 import { Psk31Decoder, type PskInfo } from './psk31'
@@ -100,14 +100,14 @@ class ModesEngine {
   constructor() {
     this.canvas.width = 320; this.canvas.height = 240
     this.clearPicture()
-    kiwiAudio.onReset(() => { this.resetText(); this.sstv.reset() })
+    webAudio.onReset(() => { this.resetText(); this.sstv.reset() })
   }
 
   /** Subscribe to audio only while something is switched on. */
   refresh() {
     const want = useTextStore.getState().enabled || useImageStore.getState().enabled
     if (want && !this.unsub) {
-      this.unsub = kiwiAudio.subscribe((s, rate) => this.feed(s, rate))
+      this.unsub = webAudio.subscribe((s, rate) => this.feed(s, rate))
     } else if (!want && this.unsub) {
       this.unsub(); this.unsub = null
     }

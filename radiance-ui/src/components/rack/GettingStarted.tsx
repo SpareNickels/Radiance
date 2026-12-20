@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { MODULE_REGISTRY, MODULE_ROLES } from '../../types/radio'
 import { introDone } from '../../lib/intro'
-import KiwiReceiver from '../modules/KiwiReceiver'
+import RadioPicker from '../modules/RadioPicker'
 import RadioSupport from './RadioSupport'
 import AboutPanel from './AboutPanel'
 import radioImg from '../../assets/guide/radio.png'
@@ -207,7 +207,7 @@ export function IntroScreen() {
       </div>
       <div className="gs-cols">
         <div className="gs-card"><GuideFlip onDone={introDone} doneLabel="Done, show me everything" /></div>
-        <div className="gs-radio"><KiwiReceiver /></div>
+        <div className="gs-radio"><RadioPicker /></div>
       </div>
     </div>
   )

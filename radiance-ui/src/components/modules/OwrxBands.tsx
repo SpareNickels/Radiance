@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { useWebDetails } from '../../backends/web/webDetails'
 import { useReceiverStore } from '../../store/receiverStore'
 import { getHealth } from '../../lib/receiverCatalog'
 import { fs } from '../../lib/fs'
@@ -18,12 +18,12 @@ export function fmtBand([lo, hi]: Range): string {
 }
 
 export default function OwrxBands() {
-  const profiles  = useKiwiDetails(s => s.details.profiles)
-  const activeId  = useKiwiDetails(s => s.details.profileId)
-  const rangeHz   = useKiwiDetails(s => s.details.rangeHz)
-  const host      = useReceiverStore(s => s.kiwiHost)
-  const port      = useReceiverStore(s => s.kiwiPort)
-  const select    = useReceiverStore(s => s.kiwiSelectProfile)
+  const profiles  = useWebDetails(s => s.details.profiles)
+  const activeId  = useWebDetails(s => s.details.profileId)
+  const rangeHz   = useWebDetails(s => s.details.rangeHz)
+  const host      = useReceiverStore(s => s.webHost)
+  const port      = useReceiverStore(s => s.webPort)
+  const select    = useReceiverStore(s => s.web.selectProfile)
 
   // Each setup's frequencies, learned from the receiver's status page by the catalog check (keyed by its websocket name).
   const [ranges, setRanges] = useState<Record<string, Range>>({})

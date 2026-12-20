@@ -39,7 +39,9 @@ export function locationOf(r: ReceiverRef): string {
   return c || r.region || ''
 }
 
-const FAVS_KEY = 'radiance.kiwi.favs'
+/** Where the browser keeps the favorite and recently used receivers. */
+export const FAVS_KEY = 'radiance.web.favs'
+export const RECENT_KEY = 'radiance.web.recent'
 
 export const refKey = (r: Pick<ReceiverRef, 'host' | 'port'>) => `${r.host}:${r.port}`
 

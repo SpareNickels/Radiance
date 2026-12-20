@@ -96,7 +96,7 @@ The two receiver types behave differently where it matters:
 | Audio | 12 kHz | 12 kHz, or 48 kHz for wide FM |
 | Health page | `/status` | `/status.json` |
 
-Both sit behind one controller (`kiwiController.ts`), so the rest of the app tunes, draws and decodes the same way.
+Both sit behind the web backend (`webBackend.ts`), which implements the same `RadioBackend` interface (`backends/radioBackend.ts`) as the radio on this computer, so the rest of the app tunes, draws and decodes the same way.
 When you ask for a frequency in a band the receiver isn't showing, `lib/bandSwitch.ts` finds the profile that
 covers it, switches, and then tunes.
 
@@ -302,7 +302,7 @@ A new backend would be modeled on `OwrxSession.ts`: connect, decode the stream, 
 
 | Part | Code |
 |---|---|
-| Receiver protocols | `radiance-ui/src/backends/kiwi/` (`KiwiSession`, `OwrxSession`, `kiwiController`, `KiwiAudio`) |
+| Receiver protocols | `radiance-ui/src/backends/web/` (`KiwiSession`, `OwrxSession`, `webBackend`, `WebAudio`) |
 | Band switching, Seek | `radiance-ui/src/lib/bandSwitch.ts`, `lib/signalSeek.ts` |
 | Catalog (browser) | `radiance-ui/src/lib/receiverCatalog.ts`, `components/rack/CatalogBrowser.tsx` |
 | Catalog (server) | `Radiance.Server/Services/CatalogService.cs`, `RegionIndex.cs` |

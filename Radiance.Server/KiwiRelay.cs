@@ -172,8 +172,8 @@ sealed class KiwiRelay(IConfiguration config, IWebHostEnvironment env, ILogger<K
         finally { Release(ip); }
     }
 
-    // EXPERIMENT: some receivers kick any client that has not fetched a few of their web files
-    // (they treat it as an outside app and say too_busy=0). Fetch a few small ones first (status, version, snr, home), like a browser tab would.
+    // Some receivers kick any client that has not fetched a few of their web files (they treat it as an outside app and say
+    // too_busy=0). So fetch a few small ones first (status, version, snr, home), like a browser tab would.
     // Done for every connection: the receiver clears its download count each time it judges a connection. Turn off with Relay:VisitStatic=false.
     static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = TimeSpan.FromSeconds(6) };
     static readonly string[] VisitPaths = ["/status", "/VER", "/snr", "/"];

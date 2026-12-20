@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import { useReceiverStore } from './receiverStore'
-import { KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController'
+import { useReceiverStore, selectOnWeb, selectTuned } from './receiverStore'
 import { tuneTo } from '../lib/radio'
 import { bandAt } from '../lib/bands'
 import type { DemodMode } from '../types/radio'
@@ -48,9 +47,9 @@ const same = (a: Tuning, b: Tuning) => a.hz === b.hz && a.mode === b.mode && a.l
 function current(): { src: string; tuning: Tuning } | null {
   const s = useReceiverStore.getState()
   if (s.connectionStatus !== 'Receiving') return null
-  const d = s.state.demods.find(x => x.id === (s.backend === 'kiwi' ? KIWI_DEMOD_ID : s.state.view.activeDemodId))
+  const d = selectTuned(s)
   if (!d) return null
-  const src = s.backend === 'kiwi' ? `kiwi:${s.kiwiHost ?? ''}` : 'local'
+  const src = selectOnWeb(s) ? `web:${s.webHost ?? ''}` : 'local'
   return { src, tuning: { hz: Math.round(d.frequencyHz), mode: d.mode, lo: Math.round(d.filterLowHz), hi: Math.round(d.filterHighHz) } }
 }
 

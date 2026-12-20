@@ -2,9 +2,9 @@
 // so "copy the URL" works and a reload comes back to the same place. Opening one asks before connecting.
 
 import { useEffect, useState } from 'react'
-import { useReceiverStore } from '../store/receiverStore'
-import { useKiwiDetails } from '../backends/kiwi/kiwiDetails'
-import { KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController'
+import { useReceiverStore, selectOnWeb } from '../store/receiverStore'
+import { useWebDetails } from '../backends/web/webDetails'
+import { WEB_DEMOD_ID } from '../backends/web/webBackend'
 import { connectToRadio, type ConnectHint } from './connectRadio'
 import type { DemodMode } from '../types/radio'
 
@@ -35,12 +35,12 @@ export function parseShareHash(hash: string): SharedTune | null {
 
 /** What we are listening to right now, as a link target. Null unless on a web receiver. */
 export function useCurrentTune(): SharedTune | null {
-  const web   = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving')
-  const host  = useReceiverStore(s => s.kiwiHost)
-  const port  = useReceiverStore(s => s.kiwiPort)
-  const demod = useReceiverStore(s => s.state.demods.find(d => d.id === KIWI_DEMOD_ID))
-  const secure = useKiwiDetails(s => s.target?.secure)
-  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
+  const web   = useReceiverStore(s => selectOnWeb(s) && s.connectionStatus === 'Receiving')
+  const host  = useReceiverStore(s => s.webHost)
+  const port  = useReceiverStore(s => s.webPort)
+  const demod = useReceiverStore(s => s.state.demods.find(d => d.id === WEB_DEMOD_ID))
+  const secure = useWebDetails(s => s.target?.secure)
+  const fixedSlice = useWebDetails(s => s.details.zoomMax === 0)
   if (!web || !host || !demod) return null
   return { radioKey: `${host}:${port ?? 8073}`, hz: demod.frequencyHz, mode: demod.mode, secure, kind: fixedSlice ? 'openwebrx' : 'kiwi' }
 }

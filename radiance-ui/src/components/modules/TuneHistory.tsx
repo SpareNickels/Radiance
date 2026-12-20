@@ -16,7 +16,7 @@ const ago = (t: number, now: number) => {
 /** Where you have been. Entries are only added once a tuning has settled, so this reads as a trail, not a log of every step. */
 export default function TuneHistory() {
   const status = useReceiverStore(s => s.connectionStatus)
-  useReceiverStore(s => s.kiwiHost)            // re-read the receiver key when the receiver changes
+  useReceiverStore(s => s.webHost)            // re-read the receiver key when the receiver changes
   const src = status === 'Receiving' ? sourceKey() : null
   const h = useTuneHistory(s => (src ? s.sources[src] : undefined))
   const bands = useTuneHistory(s => s.bands)

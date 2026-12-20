@@ -13,7 +13,7 @@ instructions see the root `README.md` and [getting-started.md](getting-started.m
   updates the app. It is installed with Velopack (see [architecture.md](architecture.md#the-desktop-app)).
 - **radiance-ui** is a rack of independent *modules* (panels) the user arranges. Most state lives in a few zustand
   stores; modules are thin views over them.
-- The browser talks to Kiwi receivers directly (`src/backends/kiwi`), and to the local hub through SignalR
+- The browser talks to Kiwi receivers directly (`src/backends/web`), and to the local hub through SignalR
   (`src/store/receiverStore.ts`). `receiverStore` exposes one interface for both; the active one is `backend`.
 
 ## Modules
@@ -62,11 +62,11 @@ hardwareControl`.
 
 ### The Radio module (source selector)
 
-The first module (id `KiwiReceiver`, shown as **Radio**) picks the source: **Local** (a physical radio on the server) or
+The first module (id `RadioPicker`, shown as **Radio**) picks the source: **Local** (a physical radio on the server) or
 **Web** (a KiwiSDR). Rules:
 
 - With no explicit choice, Local is the default when the server is reachable and reports at least one device; otherwise Web.
-- An explicit choice is stored in settings (`KiwiReceiver.source`) and wins, except that being connected to a web
+- An explicit choice is stored in settings (`RadioPicker.source`) and wins, except that being connected to a web
   receiver always counts as Web. Switching to Local disconnects the web receiver (one source at a time).
 - The header badge next to "RADIANCE" shows a radio name only when one is confirmed in use (a connected web receiver's
   name/host, or the local device's hardware name while receiving). Otherwise it shows nothing.
@@ -85,13 +85,16 @@ which looks blocky next to fresh rows. "Rows from before a zoom" (⚙ menu) keep
 
 ### Adding a new radio type (WebSDR, OpenWebRX, ...)
 
-1. Write the backend under `src/backends/<name>/`. Model it on `kiwi/kiwiController.ts`: it receives a small
-   bridge (`getState`, `patchState`, `setStatus`, `emitWaterfall`, `emitMetrics`) and keeps the demod list in the
-   shared store so `tuneTo` works unchanged.
-2. Add the source to `SourceKind` and `SOURCE_CAPABILITIES` in `capabilities.ts`, listing only what it really
+1. Write the backend under `src/backends/<name>/` and implement `RadioBackend` (`backends/radioBackend.ts`): which
+   demodulator is tuned, how to tune, select and remove one, and what the wheel and a drag do to the view. Model it
+   on `hub/hubBackend.ts` (a radio on this computer) or `kiwi/webBackend.ts` (a public receiver). It receives a small
+   host (`getState`, `patchState`, plus whatever it needs) and keeps the demod list in the shared store, so `tuneTo`
+   works unchanged.
+2. Add the source to `BackendKind` and `SOURCE_CAPABILITIES` in `capabilities.ts`, listing only what it really
    supports. Update `useSource()` so it is selected when connected.
-3. Wire connect/disconnect into `receiverStore` next to the Kiwi calls (`kiwiConnect` is the pattern). Record
-   the target in the store (`kiwiHost`/`kiwiPort` are used for per-radio memories and location).
+3. Register the backend in `receiverStore` next to `hub` and `web`, and wire connect/disconnect there
+   (`connectWeb` is the pattern). Record the target in the store (`webHost`/`webPort` are used for per-radio
+   memories and location). Nothing outside the store should compare the backend kind: ask `selectBackend(s)`.
 4. Decide each module's behavior: if a module's `requires` is unmet it simply disappears. Add `requires` to a
    module only when it genuinely cannot work without a capability.
 5. Provide a location if the radio can (see Location). If it cannot, location features switch off by themselves.
@@ -135,7 +138,7 @@ Rules:
 - The Data tab exports/imports a JSON backup of settings, memories, layouts and receiver favorites (`lib/backup.ts`).
 
 Other keys still in `localStorage`: layouts and presets (`radiance.layout*`, one set per viewport), Kiwi
-favorites and recents (`radiance.kiwi.*`), the decoder tab, `radiance.memories.v3` (older versions migrate on load),
+favorites and recents (`radiance.web.*`), the decoder tab, `radiance.memories.v3` (older versions migrate on load),
 and two flags for the what's-new dialog (`radiance.seenVersion.v1`, `radiance.whatsNewOff.v1`). Everything is per browser
 profile and per address (`radiance.localhost:4747` and `localhost:4747` keep separate copies).
 
@@ -162,7 +165,7 @@ exist while connected to that radio. The old fixed 20-slot list migrates into gl
   private and full receivers by default, shows load and SNR, and sorts by signal or free slots. Re-run it
   whenever the list feels stale; "full" goes out of date within hours.
 - Entries have a `kind`: none means a KiwiSDR, `openwebrx` means an OpenWebRX / OpenWebRX+ receiver (about 430 of them,
-  from the same receiverbook page). `backends/kiwi/OwrxSession.ts` speaks its protocol (one `/ws/` socket, JSON control,
+  from the same receiverbook page). `backends/web/OwrxSession.ts` speaks its protocol (one `/ws/` socket, JSON control,
   IMA-ADPCM audio and waterfall) behind the same controller as a Kiwi. It shows the receiver's whole band with no
   server-side zoom (zoom crops locally), tunes by moving an offset inside that band, and gets health from `/status.json`.
   The relay reaches it at `/relay/owrx/{host:port}`.

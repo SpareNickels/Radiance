@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReceiverStore, selectDemods, selectHardware } from '../../store/receiverStore'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { useReceiverStore, selectHardware, selectOnWeb, selectTuned } from '../../store/receiverStore'
+import { WEB_DEMOD_ID } from '../../backends/web/webBackend'
+import { useWebDetails } from '../../backends/web/webDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import {
   DEFAULT_NYQUIST, WIDE_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
@@ -20,7 +21,6 @@ import { profileRanges, type ProfileRange } from '../../lib/bandSwitch'
 import { SignalSeek } from '../../lib/signalSeek'
 import { buildShareUrl, useCurrentTune } from '../../lib/shareLink'
 
-const KIWI_ID = 'kiwi'
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
 const STEPS = [
   { label: '100',  hz: 100 },
@@ -49,21 +49,19 @@ const presetBtn: React.CSSProperties = {
 }
 
 /** Tunes and listens on whatever radio is active: a web receiver's one channel, or the selected channel of a radio on this computer. */
-export default function KiwiTuner() {
-  const isWeb      = useReceiverStore(s => s.backend === 'kiwi')
-  const demods     = useReceiverStore(selectDemods)
-  const activeId   = useReceiverStore(s => s.state.view.activeDemodId)
+export default function Tuner() {
+  const isWeb      = useReceiverStore(selectOnWeb)
   const radio      = useReceiverStore(s => s.radio)
   const hardware   = useReceiverStore(selectHardware)
-  const demod      = isWeb ? demods.find(d => d.id === KIWI_ID) : (demods.find(d => d.id === activeId) ?? demods[0])
+  const demod      = useReceiverStore(selectTuned)
   // A local radio is live as soon as it is connected: with no channel yet, tuning or Listen makes one.
   const live       = isWeb ? !!demod : !!radio
-  const setView    = useReceiverStore(s => s.kiwiSetView)
+  const setView    = useReceiverStore(s => s.web.setView)
   const volume     = useReceiverStore(s => s.state.volume)
   const muted      = useReceiverStore(s => s.state.muted)
   const setVolume  = useReceiverStore(s => s.setVolume)
   const setMuted   = useReceiverStore(s => s.setMuted)
-  const { playing, start: startAudio, stop } = useDemodAudio(demod?.id ?? KIWI_ID, volume, muted)
+  const { playing, start: startAudio, stop } = useDemodAudio(demod?.id ?? WEB_DEMOD_ID, volume, muted)
   const shareTune = useCurrentTune()
   const [copied, setCopied] = useState(false)
 
@@ -80,19 +78,19 @@ export default function KiwiTuner() {
   const mode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : live ? PASSBANDS[mode][1] - PASSBANDS[mode][0] : 0
   const band  = live ? bandAt(hz / 1000) : undefined
-  const audioRate = useKiwiDetails(s => s.details.audioRateHz)
+  const audioRate = useWebDetails(s => s.details.audioRateHz)
   // What this receiver can tune to right now: a Kiwi's whole range, or the slice an OpenWebRX is set to.
-  const rangeHz = useKiwiDetails(s => s.details.rangeHz)
+  const rangeHz = useWebDetails(s => s.details.rangeHz)
   // An OpenWebRX can also reach the other bands it offers (by switching to them), so those count as in range.
-  const host = useReceiverStore(s => s.kiwiHost), port = useReceiverStore(s => s.kiwiPort)
-  const profiles = useKiwiDetails(s => s.details.profiles)
+  const host = useReceiverStore(s => s.webHost), port = useReceiverStore(s => s.webPort)
+  const profiles = useWebDetails(s => s.details.profiles)
   const [others, setOthers] = useState<ProfileRange[]>([])
   useEffect(() => { let live = true; void profileRanges().then(r => { if (live) setOthers(r) }); return () => { live = false } }, [host, port, profiles])
   const here: [number, number] = isWeb ? (rangeHz ?? [1_000, 30_000_000]) : radio ? [radio.capabilities.minHz, radio.capabilities.maxHz] : [1_000, 30_000_000]
   const range: [number, number] = isWeb && others.length
     ? [Math.min(here[0], ...others.map(p => p.lo)), Math.max(here[1], ...others.map(p => p.hi))]
     : here
-  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
+  const fixedSlice = useWebDetails(s => s.details.zoomMax === 0)
   const owrx = isWeb && fixedSlice
   // A radio on this computer filters before it demodulates, so (like an OpenWebRX) it isn't held to a narrow audio rate.
   const nyq = owrx || !isWeb ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
@@ -178,10 +176,10 @@ export default function KiwiTuner() {
     if (parsed) tune(parsed)
   }
 
-  const { size } = useModuleSize('KiwiTuner')
+  const { size } = useModuleSize('Tuner')
   const cond = size === 'condensed'
-  const [keyboard] = useModuleSetting('KiwiTuner', 'keyboard', true)
-  const look = useReadoutStyle('KiwiTuner')
+  const [keyboard] = useModuleSetting('Tuner', 'keyboard', true)
+  const look = useReadoutStyle('Tuner')
 
   // Keyboard: ←/→ tune by the step, ↑/↓ change bandwidth; Shift = 10× / 5× bigger jumps.
   // Active anywhere on the page except while typing in a text field.
@@ -219,7 +217,7 @@ export default function KiwiTuner() {
 
   return (
     <RackModule
-      moduleId="KiwiTuner"
+      moduleId="Tuner"
       title="Tuner"
       condensed
       options={[{ key: 'keyboard', label: 'Keyboard tuning', type: 'toggle', default: true }, READOUT_OPTION]}

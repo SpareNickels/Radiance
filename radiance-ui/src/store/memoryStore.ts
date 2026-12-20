@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { useReceiverStore } from './receiverStore'
+import { useReceiverStore, selectOnWeb } from './receiverStore'
 import type { DemodMode } from '../types/radio'
 
 // ── Memories ────────────────────────────────────────────────────────────────
@@ -91,15 +91,15 @@ export function setMemoryAdapter(a: MemoryAdapter) {
 }
 
 /** Scope name for the receiver we are connected to, or null when not connected to one. */
-export function radioKey(backend: string, host: string | null, port: number | null): string | null {
-  if (backend === 'kiwi') return host ? `${host}:${port ?? 8073}` : null
+export function radioKey(onWeb: boolean, host: string | null, port: number | null): string | null {
+  if (onWeb) return host ? `${host}:${port ?? 8073}` : null
   return null
 }
 export function useRadioKey(): string | null {
-  const backend = useReceiverStore(s => s.backend)
-  const host = useReceiverStore(s => s.kiwiHost)
-  const port = useReceiverStore(s => s.kiwiPort)
-  return radioKey(backend, host, port)
+  const onWeb = useReceiverStore(selectOnWeb)
+  const host = useReceiverStore(s => s.webHost)
+  const port = useReceiverStore(s => s.webPort)
+  return radioKey(onWeb, host, port)
 }
 
 /** host and port from a radio key ("sdr.example.org:8073"). */

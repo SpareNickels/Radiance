@@ -23,7 +23,7 @@ const NEAREST_SHOWN = 3
 export function ImageModesBody() {
   const demod       = useReceiverStore(selectTuned)
   const live        = !!demod
-  const setView     = useReceiverStore(s => s.kiwiSetView)
+  const setView     = useReceiverStore(s => s.web.setView)
 
   const enabled   = useImageStore(s => s.enabled)
   const mode      = useImageStore(s => s.mode)

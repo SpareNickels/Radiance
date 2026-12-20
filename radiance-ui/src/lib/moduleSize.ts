@@ -6,7 +6,7 @@ import { useViewport, type Viewport } from './useIsMobile'
 export type { ModuleSize }
 
 // A phone is one long column, so everything else starts minimized.
-const OPEN_ON_PHONE = new Set(['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner'])
+const OPEN_ON_PHONE = new Set(['RadioPicker', 'SpectrumWaterfall', 'Tuner'])
 
 export const defaultSize = (id: string, v: Viewport): ModuleSize =>
   v === 'phone' && !OPEN_ON_PHONE.has(id) ? 'minimized' : 'full'

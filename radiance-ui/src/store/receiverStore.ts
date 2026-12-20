@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { getConnection, HubConnectionState, Push, Invoke } from '../lib/signalr';
 import { useSettings } from './settingsStore';
-import { canRetune } from '../lib/auth';
 import {
   type ReceiverState,
   type HardwareState,
@@ -13,13 +12,14 @@ import {
   type DemodMode,
   type RadioCapabilities,
   DEFAULT_RECEIVER_STATE,
-  isInSpan,
 } from '../types/radio';
-import { createKiwiController, KIWI_DEMOD_ID } from '../backends/kiwi/kiwiController';
-import { kiwiAudio } from '../backends/kiwi/KiwiAudio';
-import type { KiwiConnectOptions } from '../backends/kiwi/KiwiSession';
+import { createWebBackend, type WebBackend } from '../backends/web/webBackend';
+import { createHubBackend, type HubBackend } from '../backends/hub/hubBackend';
+import type { BackendKind, RadioBackend } from '../backends/radioBackend';
+import { webAudio } from '../backends/web/webAudio';
+import type { WebConnectOptions } from '../backends/web/webTypes';
 
-export type BackendKind = 'hub' | 'kiwi';
+export type { BackendKind };
 
 /** The connected local radio: what it is, its current gain and option values, and what it can do (the controls are drawn from that). */
 export interface RadioInfo {
@@ -29,8 +29,6 @@ export interface RadioInfo {
   options: Record<string, string>;
   capabilities: RadioCapabilities;
 }
-
-const OUT_OF_SPAN = 'That frequency is outside what the radio is covering now, and your account cannot retune it.';
 
 // ── Store shape ───────────────────────────────────────────────────────────────
 
@@ -43,21 +41,20 @@ interface ReceiverStore {
   /** The connected local radio, or null when none is. */
   radio:             RadioInfo | null;
 
-  // Which source feeds the rack: the local SignalR hub, or a remote KiwiSDR
-  // reached directly from the browser.
+  // Which source feeds the rack: the radio on this computer (through the server's SignalR hub), or a public web receiver reached
+  // directly from the browser. Both implement RadioBackend; `backend` says which one is in use, and everything that
+  // differs between them lives behind that interface (see selectBackend).
   backend:       BackendKind;
-  kiwiError:     string | null;
-  kiwiHost:      string | null;
-  kiwiPort:      number | null;
-  kiwiZoom:      number;
-  kiwiConnect:   (opts: KiwiConnectOptions, startHz?: number, mode?: DemodMode) => void;
-  kiwiDisconnect:() => void;
-  kiwiZoomBy:    (delta: number) => void;
-  kiwiZoomAt:    (zoomIn: boolean, pivotHz: number, pivotFrac: number) => void;
-  kiwiPanBy:     (deltaHz: number) => number;
-  kiwiSetView:   (zoom: number, centerHz: number) => void;
-  kiwiSelectProfile: (id: string) => void;
-  kiwiSetAgc:    (p: Partial<import('../backends/kiwi/KiwiSession').KiwiAgc>) => void;
+  /** The two backends. `hub` also owns hardware-only controls and `web` the receiver-only ones (zoom steps, band setups, AGC). */
+  hub:           HubBackend;
+  web:           WebBackend;
+  webError:      string | null;
+  webHost:       string | null;
+  webPort:       number | null;
+  /** The web receiver's own zoom level. */
+  webZoom:       number;
+  connectWeb:    (opts: WebConnectOptions, startHz?: number, mode?: DemodMode) => void;
+  disconnectWeb: () => void;
 
   // Per-demod metrics keyed by demodId.
   // Updated at ~4 Hz — read via subscribeMetrics or selectMetrics(id).
@@ -113,41 +110,52 @@ interface ReceiverStore {
 export const useReceiverStore = create<ReceiverStore>((set, get) => {
   const hub = getConnection();
 
-  // ── Kiwi backend bridge ────────────────────────────────────────────────────
-  const kiwi = createKiwiController({
+  // ── The backends ───────────────────────────────────────────────────────────
+  const patchState = (fn: (s: ReceiverState) => ReceiverState) => set(s => ({ state: fn(s.state) }));
+
+  const webBackend = createWebBackend({
     getState:   () => get().state,
-    patchState: fn => set(s => ({ state: fn(s.state) })),
+    patchState,
     setStatus:  (st, msg) => set(s => ({
       connectionStatus: st,
-      kiwiError: st === 'Error' ? (msg ?? 'Connection failed') : (st === 'Receiving' ? null : s.kiwiError),
+      webError: st === 'Error' ? (msg ?? 'Connection failed') : (st === 'Receiving' ? null : s.webError),
       backend: st === 'Disconnected' ? 'hub' : s.backend,
     })),
     emitWaterfall: l => get()._waterfallSubs.forEach(fn => fn(l)),
-    onZoom: z => { if (get().kiwiZoom !== z) set({ kiwiZoom: z }); },
+    onZoom: z => { if (get().webZoom !== z) set({ webZoom: z }); },
     emitMetrics:   m => {
       set(s => ({ metricsById: { ...s.metricsById, [m.demodId]: m } }));
       get()._metricsSubs.forEach(fn => fn(m));
     },
   });
-  const isKiwi = () => get().backend === 'kiwi';
+
+  const hubBackend = createHubBackend({
+    getState: () => get().state,
+    patchState,
+    invoke: (method, ...args) => invoke(method, ...args),
+    radio: () => get().radio,
+  });
+
+  /** Pushes from the server only matter while the radio on this computer is the one in use. */
+  const hubActive = () => get().backend === 'hub';
 
   // ── Server → client handlers ───────────────────────────────────────────────
 
   hub.on(Push.WaterfallLine, (line: WaterfallLine) => {
-    if (isKiwi()) return;
+    if (!hubActive()) return;
     get()._waterfallSubs.forEach(fn => fn(line));
   });
 
   // The server sends the demodulator's id and its metrics as two arguments.
   hub.on(Push.Metrics, (demodId: string, metrics: SignalMetrics) => {
-    if (isKiwi() || !metrics) return;
+    if (!hubActive() || !metrics) return;
     const m = { ...metrics, demodId };
     set(s => ({ metricsById: { ...s.metricsById, [m.demodId]: m } }));
     get()._metricsSubs.forEach(fn => fn(m));
   });
 
   hub.on(Push.DeviceState, (ds: DeviceState) => {
-    if (isKiwi()) return;
+    if (!hubActive()) return;
     // A radio that has just (re)started gets a fresh picture feed, so the waterfall cannot be left holding a stream from before.
     const starting = ds.connected && !get().radio;
     set(s => {
@@ -210,7 +218,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
         const stream = hub.stream(Invoke.StreamWaterfall);
         const sub = stream.subscribe({
           next:     (line: WaterfallLine) => {
-            if (signal.aborted || isKiwi()) return;
+            if (signal.aborted || !hubActive()) return;
             // Say which frequencies this row covers, so rows drawn before the radio's center moved stay where they were
             // and the new area fills in from the live rows (as on a web receiver) instead of the old picture sliding along.
             if (line.loHz === undefined) {
@@ -252,10 +260,12 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     availableDevices:  [],
     radio:             null,
     backend:           'hub',
-    kiwiError:         null,
-    kiwiHost:          null,
-    kiwiPort:          null,
-    kiwiZoom:          4,
+    hub:               hubBackend,
+    web:               webBackend,
+    webError:          null,
+    webHost:           null,
+    webPort:           null,
+    webZoom:           4,
     metricsById:       {},
     _waterfallSubs:    new Set(),
     _metricsSubs:      new Set(),
@@ -264,38 +274,31 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     async start() {
       if (hub.state !== HubConnectionState.Disconnected) return;
-      if (!isKiwi()) set({ connectionStatus: 'Connecting' });
+      if (hubActive()) set({ connectionStatus: 'Connecting' });
       try {
         await hub.start();
         set({ hubUp: true });
-        if (!isKiwi()) set({ connectionStatus: 'Connected' });
+        if (hubActive()) set({ connectionStatus: 'Connected' });
         startWaterfallStream();
         void invoke(Invoke.ListDevices);   // so the Radio module knows right away whether a local radio exists
       } catch {
-        // No local hub (e.g. static hosting) — that's fine, Kiwi mode still works.
-        if (!isKiwi()) set({ connectionStatus: 'Disconnected' });
+        // No local hub (e.g. static hosting) — that's fine, web receivers still work.
+        if (hubActive()) set({ connectionStatus: 'Disconnected' });
       }
     },
 
-    kiwiConnect(opts, startHz, mode) {
-      set({ backend: 'kiwi', kiwiError: null, kiwiHost: opts.host, kiwiPort: opts.port, kiwiZoom: 4 });
-      kiwi.connect(opts, startHz, mode);
+    connectWeb(opts, startHz, mode) {
+      set({ backend: 'web', webError: null, webHost: opts.host, webPort: opts.port, webZoom: 4 });
+      webBackend.connect(opts, startHz, mode);
       // Connecting is the user's own action, so the browser lets the audio start with it.
-      if (useSettings.getState().global.listenOnConnect) void kiwiAudio.setEnabled(true);
+      if (useSettings.getState().global.listenOnConnect) void webAudio.setEnabled(true);
     },
 
-    kiwiDisconnect() {
-      kiwi.disconnect();
+    disconnectWeb() {
+      webBackend.disconnect();
       // Back to the local side: the server link may well still be up, so say so rather than 'Disconnected'.
-      set({ backend: 'hub', kiwiHost: null, kiwiPort: null, connectionStatus: hub.state === HubConnectionState.Connected ? 'Connected' : 'Disconnected' });
+      set({ backend: 'hub', webHost: null, webPort: null, connectionStatus: hub.state === HubConnectionState.Connected ? 'Connected' : 'Disconnected' });
     },
-
-    kiwiZoomBy(delta) { kiwi.zoomBy(delta); },
-    kiwiZoomAt(zoomIn, pivotHz, pivotFrac) { kiwi.zoomAt(zoomIn, pivotHz, pivotFrac); },
-    kiwiPanBy(deltaHz) { return kiwi.panBy(deltaHz); },
-    kiwiSetView(zoom, centerHz) { kiwi.setView(zoom, centerHz); },
-    kiwiSelectProfile(id) { kiwi.selectProfile(id); },
-    kiwiSetAgc(p) { kiwi.setAgc(p); },
 
     async refreshDevices() {
       await invoke(Invoke.ListDevices);
@@ -322,33 +325,8 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     // ── Hardware ─────────────────────────────────────────────────────────────
 
-    async setHwCenter(hz) {
-      if (isKiwi()) { kiwi.recenter(hz); return; }
-      // Optimistic update — server will confirm via DeviceState push
-      set(s => {
-        const sr = s.state.hardware.sampleRateHz;
-        return { state: { ...s.state, hardware: {
-          ...s.state.hardware,
-          hwCenterHz: hz,
-          spanLowHz:  hz - sr / 2,
-          spanHighHz: hz + sr / 2,
-        }}};
-      });
-      await invoke(Invoke.SetHwCenter, { hz });
-    },
-
-    async setSampleRate(hz) {
-      set(s => {
-        const center = s.state.hardware.hwCenterHz;
-        return { state: { ...s.state, hardware: {
-          ...s.state.hardware,
-          sampleRateHz: hz,
-          spanLowHz:    center - hz / 2,
-          spanHighHz:   center + hz / 2,
-        }}};
-      });
-      await invoke(Invoke.SetSampleRate, { sps: hz });
-    },
+    async setHwCenter(hz) { await selectBackend(get()).recenter(hz); },
+    async setSampleRate(hz) { await hubBackend.setSampleRate(hz); },
 
     // The server answers each of these with a DeviceState, which is what updates the screen.
     async setGainStage(stage, value) { await invoke(Invoke.SetGainStage, { stage, value }); },
@@ -371,88 +349,21 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
     // ── Demodulator lifecycle ─────────────────────────────────────────────────
 
-    async createDemod(hz, mode, loHz, hiHz) {
-      if (isKiwi()) {
-        // A Kiwi channel has exactly one demodulator — "create" just retunes it.
-        if (!isInSpan(get().state.hardware, hz)) kiwi.recenter(hz);
-        kiwi.tune(hz, mode, loHz, hiHz);
-        return KIWI_DEMOD_ID;
-      }
-      const { hardware } = get().state;
-
-      // If outside the current span, retune hardware first.
-      // The server would also do this, but retuning here first keeps the
-      // optimistic hardware state consistent before the DeviceState push arrives.
-      if (!isInSpan(hardware, hz)) {
-        if (!canRetune()) throw new Error(OUT_OF_SPAN);
-        await get().setHwCenter(hz);
-      }
-
-      const id = await invoke<string>(Invoke.CreateDemod, {
-        id:           '',    // let server assign
-        frequencyHz:  hz,
-        mode,
-        filterLowHz:  loHz,
-        filterHighHz: hiHz,
-      });
-
-      // Server push will update demods[] — but set activeDemodId immediately
-      // so the UI responds without waiting for the round-trip
-      if (id) {
-        set(s => ({ state: { ...s.state, view: { ...s.state.view, activeDemodId: id } } }));
-      }
-      return id;
-    },
-
-    async updateDemod(id, hz, mode, loHz, hiHz) {
-      if (isKiwi()) {
-        if (!isInSpan(get().state.hardware, hz)) kiwi.recenter(hz);
-        kiwi.tune(hz, mode, loHz, hiHz);
-        return;
-      }
-      const { hardware } = get().state;
-      if (!isInSpan(hardware, hz)) {
-        if (!canRetune()) throw new Error(OUT_OF_SPAN);
-        await get().setHwCenter(hz);
-      }
-      await invoke(Invoke.UpdateDemod, { id, frequencyHz: hz, mode, filterLowHz: loHz, filterHighHz: hiHz });
-    },
-
-    async destroyDemod(id) {
-      if (isKiwi()) return;   // the Kiwi channel can't be removed, only disconnected
-      await invoke(Invoke.DestroyDemod, { id });
-      // If this was the active demod, clear the selection
-      set(s => ({
-        state: {
-          ...s.state,
-          view: {
-            ...s.state.view,
-            activeDemodId: s.state.view.activeDemodId === id ? null : s.state.view.activeDemodId,
-          },
-        },
-      }));
-    },
-
-    async destroyAllDemods() {
-      if (isKiwi()) return;
-      await invoke(Invoke.DestroyAllDemods);
-      set(s => ({ state: { ...s.state, view: { ...s.state.view, activeDemodId: null } } }));
-    },
-
-    async setSquelch(demodId, db, enabled) {
-      if (isKiwi()) return;   // TODO: client-side squelch gate for Kiwi audio
-      await invoke(Invoke.SetSquelch, { demodId, db, enabled });
-    },
+    createDemod: (hz, mode, loHz, hiHz) => selectBackend(get()).tune(null, hz, mode, loHz, hiHz),
+    updateDemod: async (id, hz, mode, loHz, hiHz) => { await selectBackend(get()).tune(id, hz, mode, loHz, hiHz); },
+    destroyDemod: id => selectBackend(get()).removeDemod(id),
+    destroyAllDemods: () => selectBackend(get()).removeAllDemods(),
+    setSquelch: (demodId, db, enabled) => selectBackend(get()).setSquelch(demodId, db, enabled),
 
     // ── Audio ─────────────────────────────────────────────────────────────────
 
     setVolume: vol => {
       const v = Math.max(0, Math.min(1, vol));
-      kiwiAudio.setVolume(v, get().state.muted);
+      webAudio.setVolume(v, get().state.muted);
       set(s => ({ state: { ...s.state, volume: v } }));
     },
     setMuted: muted => {
-      kiwiAudio.setVolume(get().state.volume, muted);
+      webAudio.setVolume(get().state.volume, muted);
       set(s => ({ state: { ...s.state, muted } }));
     },
     setNoiseBlanker: enabled => set(s => ({ state: { ...s.state, noiseBlanker: enabled } })),
@@ -474,10 +385,14 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
 
+/** The backend in use. Ask this, not which kind it is. */
+export const selectBackend = (s: ReceiverStore): RadioBackend => s[s.backend];
+
 /** The demodulator you are tuned to, whatever kind of radio: a web receiver's one channel, or the selected channel of a radio on this computer. */
-export const selectTuned = (s: ReceiverStore) => s.backend === 'kiwi'
-  ? s.state.demods.find(d => d.id === KIWI_DEMOD_ID)
-  : (s.state.demods.find(d => d.id === s.state.view.activeDemodId) ?? s.state.demods[0]);
+export const selectTuned = (s: ReceiverStore) => selectBackend(s).tuned(s.state);
+
+/** True while a web receiver (not the radio on this computer) is in use. */
+export const selectOnWeb = (s: ReceiverStore) => s.backend === 'web';
 
 export const selectHardware    = (s: ReceiverStore) => s.state.hardware;
 export const selectRadio       = (s: ReceiverStore) => s.radio;

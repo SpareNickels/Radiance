@@ -4,7 +4,7 @@
 // clicking; decoders and memories ask the radio to move to a known frequency. They all go through
 // `tuneTo`, so passband defaults and demod bookkeeping live in exactly one place.
 
-import { useReceiverStore, selectTuned } from '../store/receiverStore'
+import { useReceiverStore, selectBackend, selectTuned } from '../store/receiverStore'
 import { PASSBANDS, type PresetMode } from './bands'
 import type { DemodMode } from '../types/radio'
 import { ensureBandFor } from './bandSwitch'
@@ -19,7 +19,7 @@ export interface TuneRequest {
   highHz?:  number
 }
 
-/** Retune the active demodulator (the Kiwi's single channel, or the selected hub demod). */
+/** Retune the active demodulator (a web receiver's single channel, or the selected channel of a radio on this computer). */
 export async function tuneTo(req: TuneRequest): Promise<void> {
   try { await doTune(req) }
   catch (e) {
@@ -30,8 +30,8 @@ export async function tuneTo(req: TuneRequest): Promise<void> {
 }
 
 async function doTune(req: TuneRequest): Promise<void> {
-  // An OpenWebRX shows one band at a time: a frequency in another band switches to it first.
-  if (useReceiverStore.getState().backend === 'kiwi' && !(await ensureBandFor(req.hz))) return
+  // An OpenWebRX shows one band at a time: a frequency in another band switches to it first (anything else passes straight through).
+  if (!(await ensureBandFor(req.hz))) return
   const s = useReceiverStore.getState()
   const demod = selectTuned(s)
   const mode = req.mode ?? demod?.mode
@@ -40,6 +40,6 @@ async function doTune(req: TuneRequest): Promise<void> {
   const def = PASSBANDS[mode as PresetMode]
   const lo = req.lowHz ?? (modeChanged && def ? def[0] : demod?.filterLowHz ?? def?.[0] ?? -3000)
   const hi = req.highHz ?? (modeChanged && def ? def[1] : demod?.filterHighHz ?? def?.[1] ?? 3000)
-  if (demod) { await s.updateDemod(demod.id, req.hz, mode, lo, hi); if (s.backend !== 'kiwi' && s.state.view.activeDemodId !== demod.id) s.setActiveDemod(demod.id) }
+  if (demod) { await s.updateDemod(demod.id, req.hz, mode, lo, hi); selectBackend(s).select(demod.id) }
   else { const id = await s.createDemod(req.hz, mode, lo, hi); if (id) s.setActiveDemod(id) }
 }

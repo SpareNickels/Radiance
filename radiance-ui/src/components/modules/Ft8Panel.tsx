@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReceiverStore, selectTuned } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned, selectOnWeb } from '../../store/receiverStore'
 import { useFt8Store, ft8Engine } from '../../backends/ft8/ft8Engine'
 import { PROTOCOLS, type Ft8Mode } from '../../backends/ft8/snr'
 import { tuneTo } from '../../lib/radio'
@@ -60,10 +60,10 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
   const slotMs = PROTOCOLS[proto].slotSec * 1000
   const demod       = useReceiverStore(selectTuned)
   // A freshly connected local radio has no channel yet; clicking a band creates one, so a radio being there is enough.
-  const hasRadio    = useReceiverStore(s => s.backend !== 'kiwi' && !!s.radio)
+  const hasRadio    = useReceiverStore(s => !selectOnWeb(s) && !!s.radio)
   const live        = !!demod
   const canTune     = live || hasRadio
-  const setView    = useReceiverStore(s => s.kiwiSetView)
+  const setView    = useReceiverStore(s => s.web.setView)
 
   const enabled = useFt8Store(s => s.enabled)
   const phase   = useFt8Store(s => s.phase)

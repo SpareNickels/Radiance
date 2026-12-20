@@ -2,7 +2,7 @@
 // frequency in another slice means switching to the setup that covers it first. The ranges come from the
 // receiver's status page, saved by the catalog check.
 
-import { useKiwiDetails } from '../backends/kiwi/kiwiDetails'
+import { useWebDetails } from '../backends/web/webDetails'
 import { useReceiverStore } from '../store/receiverStore'
 import { getHealth } from './receiverCatalog'
 
@@ -11,10 +11,10 @@ export interface ProfileRange { id: string; name: string; lo: number; hi: number
 /** Each band setup of the connected receiver with its frequencies; empty when unknown (or not an OpenWebRX). */
 export async function profileRanges(): Promise<ProfileRange[]> {
   const st = useReceiverStore.getState()
-  const { profiles, zoomMax } = useKiwiDetails.getState().details
+  const { profiles, zoomMax } = useWebDetails.getState().details
   if (zoomMax !== 0 || !profiles?.length) return []
   const h = await getHealth()
-  const known = h?.receivers[`${st.kiwiHost}:${st.kiwiPort}`]?.profiles ?? []
+  const known = h?.receivers[`${st.webHost}:${st.webPort}`]?.profiles ?? []
   const byName = new Map(known.map(p => [p.name, p]))
   return profiles.flatMap(p => { const r = byName.get(p.name); return r ? [{ id: p.id, name: p.name, lo: r.lo, hi: r.hi }] : [] })
 }
@@ -31,16 +31,16 @@ export function coveringProfile(list: ProfileRange[], hz: number): ProfileRange 
  * or the receiver did not switch in time.
  */
 export async function ensureBandFor(hz: number): Promise<boolean> {
-  const d = useKiwiDetails.getState().details
+  const d = useWebDetails.getState().details
   if (d.zoomMax !== 0) return true                              // a Kiwi covers everything it can tune
   const inBand = (r?: [number, number]) => !!r && hz >= r[0] && hz <= r[1]
   if (inBand(d.rangeHz)) return true
   const p = coveringProfile(await profileRanges(), hz)
   if (!p) return false
-  useReceiverStore.getState().kiwiSelectProfile(p.id)
+  useReceiverStore.getState().web.selectProfile(p.id)
   return new Promise<boolean>(resolve => {
     const done = (ok: boolean) => { unsub(); clearTimeout(timer); resolve(ok) }
-    const unsub = useKiwiDetails.subscribe(s => { if (inBand(s.details.rangeHz)) done(true) })
+    const unsub = useWebDetails.subscribe(s => { if (inBand(s.details.rangeHz)) done(true) })
     const timer = setTimeout(() => done(false), 10_000)
   })
 }

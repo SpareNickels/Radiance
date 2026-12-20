@@ -1,6 +1,7 @@
 import { useSettings, localStorageAdapter } from '../store/settingsStore'
 import { useMemories, localMemoryAdapter, normalizeSnapshot, type MemorySnapshot } from '../store/memoryStore'
 import { layoutStorageKeys } from '../store/layoutStore'
+import { FAVS_KEY, RECENT_KEY } from './receiverCatalog'
 import type { Viewport } from './useIsMobile'
 
 // One file that carries everything a person has set up in this browser, so it can be moved to a phone,
@@ -17,8 +18,6 @@ export const SECTIONS: { id: Section; label: string; hint: string }[] = [
 
 const VIEWPORTS: Viewport[] = ['phone', 'tablet', 'desktop']
 // Same keys as lib/receiverCatalog.ts and the receiver picker.
-const FAVS_KEY = 'radiance.kiwi.favs'
-const RECENT_KEY = 'radiance.kiwi.recent'
 
 interface LayoutBackup { tabs?: unknown; presets?: unknown }
 export interface Backup {

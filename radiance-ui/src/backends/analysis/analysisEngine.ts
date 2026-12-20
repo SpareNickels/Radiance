@@ -2,7 +2,7 @@
 // publishes what the signal looks like. Runs only while a panel asks for it (retainAnalysis).
 
 import { create } from 'zustand'
-import { kiwiAudio } from '../kiwi/KiwiAudio'
+import { webAudio } from '../web/webAudio'
 import { useReceiverStore } from '../../store/receiverStore'
 import { FeatureExtractor } from './features'
 import { classify, findPeriod, type Guess, type Measures } from './classify'
@@ -38,8 +38,8 @@ function std(a: number[]) { if (a.length < 3) return 0; const m = a.reduce((x, y
 
 function begin() {
   let lastMetric: { signalDbm: number; noiseFloorDbm: number } | null = null
-  const un1 = kiwiAudio.subscribe((samples, rate) => fx.push(samples, rate, Date.now()))
-  const un2 = kiwiAudio.onReset(() => { fx.reset(); smoother.reset() })
+  const un1 = webAudio.subscribe((samples, rate) => fx.push(samples, rate, Date.now()))
+  const un2 = webAudio.onReset(() => { fx.reset(); smoother.reset() })
   const un3 = useReceiverStore.getState().subscribeMetrics(m => { lastMetric = m })
   const timer = setInterval(() => {
     if (lastMetric) {

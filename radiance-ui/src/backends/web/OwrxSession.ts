@@ -17,7 +17,7 @@
 //
 // Presents the same surface as KiwiSession so the controller can drive either.
 
-import type { KiwiCallbacks, KiwiConnectOptions, KiwiInfo, KiwiTune, KiwiAgc } from './KiwiSession'
+import type { WebCallbacks, WebConnectOptions, WebInfo, WebTune, WebAgc } from './webTypes'
 
 const FFT_PAD = 10
 const AUDIO_RATE = 12000
@@ -99,7 +99,7 @@ interface OwrxConfig {
 
 const MODS: Record<string, string> = { am: 'am', usb: 'usb', lsb: 'lsb', cw: 'cw', nbfm: 'nfm', wfm: 'wfm' }
 
-export type OwrxCallbacks = KiwiCallbacks & {
+export type OwrxCallbacks = WebCallbacks & {
   /** The receiver's own band does not contain the requested frequency: tuned here instead. */
   onRetune?: (hz: number, mod: string, lowCut: number, highCut: number) => void
   /** The receiver switched to another band setup. */
@@ -113,7 +113,7 @@ export class OwrxSession {
   private cfg: OwrxConfig = {}
   private audioCodec = new ImaAdpcm()
   private fftCodec = new ImaAdpcm()
-  private tune: KiwiTune = { mod: 'am', freqKHz: 0, lowCut: -4900, highCut: 4900 }
+  private tune: WebTune = { mod: 'am', freqKHz: 0, lowCut: -4900, highCut: 4900 }
   private seq = 0
   private gotWf = false
   private watchdog: ReturnType<typeof setInterval> | null = null
@@ -123,18 +123,18 @@ export class OwrxSession {
   private cfHz = NaN
   private sampHz = NaN
 
-  private opts: KiwiConnectOptions
+  private opts: WebConnectOptions
   private cb: OwrxCallbacks
 
-  constructor(opts: KiwiConnectOptions, cb: OwrxCallbacks) { this.opts = opts; this.cb = cb }
+  constructor(opts: WebConnectOptions, cb: OwrxCallbacks) { this.opts = opts; this.cb = cb }
 
-  get currentInfo(): KiwiInfo | null { return Number.isFinite(this.sampHz) ? this.info() : null }
+  get currentInfo(): WebInfo | null { return Number.isFinite(this.sampHz) ? this.info() : null }
 
-  private info(): KiwiInfo {
+  private info(): WebInfo {
     return { maxFreqKHz: this.sampHz / 1000, bandStartKHz: (this.cfHz - this.sampHz / 2) / 1000, sampleRate: AUDIO_RATE, wfCal: 0, zoomMax: 0 }
   }
 
-  connect(initialTune: KiwiTune, _zoom?: number, _cfKHz?: number, _agc?: KiwiAgc) {
+  connect(initialTune: WebTune, _zoom?: number, _cfKHz?: number, _agc?: WebAgc) {
     this.tune = initialTune
     this.closed = false
     this.startedAt = Date.now()
@@ -188,14 +188,14 @@ export class OwrxSession {
 
   // ── Control ───────────────────────────────────────────────────────────────
 
-  setTune(t: KiwiTune) {
+  setTune(t: WebTune) {
     this.tune = t
     if (this.ready) this.sendTune()
   }
 
   /** No server-side zoom or pan here: the whole band is always on screen. */
   setView(_zoom: number, _cfKHz: number) { /* nothing to do */ }
-  setAgc(_p: Partial<KiwiAgc>) { /* the receiver's AGC is not exposed */ }
+  setAgc(_p: Partial<WebAgc>) { /* the receiver's AGC is not exposed */ }
 
   /** Switch to another band setup the owner offers (the id looks like "sdr|profile"). The new band arrives as a config message. */
   selectProfile(id: string) {

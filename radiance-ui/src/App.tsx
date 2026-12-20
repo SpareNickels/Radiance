@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useLayoutStore } from './store/layoutStore'
-import { useReceiverStore } from './store/receiverStore'
+import { useReceiverStore, selectOnWeb } from './store/receiverStore'
 import RackFrame from './components/rack/RackFrame'
 import { useViewport } from './lib/useIsMobile'
 import TabBar from './components/rack/TabBar'
 import LayoutEditor from './components/rack/LayoutEditor'
 import SettingsPanel from './components/rack/SettingsPanel'
-import { useKiwiDetails } from './backends/kiwi/kiwiDetails'
+import { useWebDetails } from './backends/web/webDetails'
 import { fs } from './lib/fs'
 import { useUpdateAvailable } from './lib/updateCheck'
 import UpdateBadge from './components/rack/UpdateBadge'
@@ -33,10 +33,10 @@ export default function App() {
   // Phone, tablet and desktop each keep their own layout; follow the viewport.
   useEffect(() => { setViewport(viewport) }, [viewport, setViewport])
   // Only name a radio we have confirmed: the connected web receiver, or the local device that is in use.
-  const kiwiHost   = useReceiverStore(s => s.backend === 'kiwi' && s.connectionStatus === 'Receiving' ? s.kiwiHost : null)
-  const kiwiName   = useKiwiDetails(s => s.details.name)
-  const localName  = useReceiverStore(s => s.backend !== 'kiwi' && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.name : undefined)
-  const radioName  = kiwiHost ? (kiwiName || kiwiHost) : localName || null
+  const webHost   = useReceiverStore(s => selectOnWeb(s) && s.connectionStatus === 'Receiving' ? s.webHost : null)
+  const webName   = useWebDetails(s => s.details.name)
+  const localName  = useReceiverStore(s => !selectOnWeb(s) && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.name : undefined)
+  const radioName  = webHost ? (webName || webHost) : localName || null
 
   useShareHashSync()
   const hasRecorder = useLayoutStore(s => s.tabs.some(t => t.layout.columns.some(c => c.slots.some(x => x.moduleId === 'RecorderPanel'))))

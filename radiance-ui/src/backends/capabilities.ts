@@ -1,13 +1,14 @@
 // What a radio backend can do, and how modules say what they need.
 //
-// A backend (Kiwi today; the local SDRplay hub; a WebSDR/OpenWebRX later) is described by the set of
+// A backend (the radio on this computer, or a public web receiver; see radioBackend.ts) is described by the set of
 // capabilities it offers. A module lists the capabilities it requires (MODULE_REGISTRY[].requires) and is
 // shown only while the active source offers all of them. To support a new radio, add a source below
 // and give it the capabilities it really has; no module needs to know the radio's name.
 
-import { useReceiverStore } from '../store/receiverStore'
+import { useReceiverStore, selectOnWeb } from '../store/receiverStore'
 import { useSettings } from '../store/settingsStore'
-import { useKiwiDetails } from './kiwi/kiwiDetails'
+import { useWebDetails } from './web/webDetails'
+import type { BackendKind } from './radioBackend'
 
 export type Capability =
   | 'tune'            // retune the demodulator frequency / mode / passband
@@ -17,10 +18,8 @@ export type Capability =
   | 'serverZoom'      // the server zooms and pans the waterfall (we ask for a view)
   | 'audioTap'        // demodulated audio is available in the browser, so in-browser decoders can run
 
-export type SourceKind = 'kiwi' | 'hub'
-
-export const SOURCE_CAPABILITIES: Record<SourceKind, ReadonlySet<Capability>> = {
-  kiwi: new Set<Capability>(['tune', 'serverZoom', 'remoteAgc', 'audioTap']),
+export const SOURCE_CAPABILITIES: Record<BackendKind, ReadonlySet<Capability>> = {
+  web: new Set<Capability>(['tune', 'serverZoom', 'remoteAgc', 'audioTap']),
   hub:  new Set<Capability>(['tune', 'multiDemod', 'hardwareControl', 'audioTap']),
 }
 
@@ -34,7 +33,7 @@ export const meets = (required: readonly Capability[], have: ReadonlySet<Capabil
 /** Where the user is listening from: the radio attached to this computer's server, or a web SDR. */
 export type SourceChoice = 'local' | 'web'
 
-const SOURCE_MODULE = 'KiwiReceiver'   // the Radio module owns this choice
+const SOURCE_MODULE = 'RadioPicker'   // the Radio module owns this choice
 const SOURCE_KEY = 'source'
 
 /** A local radio is "available" when the server is reachable and reports at least one device. */
@@ -52,7 +51,7 @@ export function useSourceChoice(): { choice: SourceChoice; auto: boolean; setCho
   const stored = useSettings(s => s.modules[SOURCE_MODULE]?.[SOURCE_KEY]) as SourceChoice | undefined
   const setModule = useSettings(s => s.setModule)
   const localAvailable = useLocalAvailable()
-  const onWeb = useReceiverStore(s => s.backend === 'kiwi')
+  const onWeb = useReceiverStore(selectOnWeb)
   // Local needs a radio to be there, whatever was remembered.
   const choice: SourceChoice = onWeb || !localAvailable ? 'web' : stored ?? 'local'
   return {
@@ -67,23 +66,23 @@ export function useSourceChoice(): { choice: SourceChoice; auto: boolean; setCho
 }
 
 /** The source whose capabilities apply right now. */
-export function useSource(): SourceKind {
-  return useSourceChoice().choice === 'local' ? 'hub' : 'kiwi'
+export function useSource(): BackendKind {
+  return useSourceChoice().choice === 'local' ? 'hub' : 'web'
 }
 
 // An OpenWebRX receiver is a web source that shows one fixed slice at a time and does its own gain
 // control: no server-side zoom/pan, no remote AGC.
 const NO_SLICE_CONTROL = new Set<Capability>(['serverZoom', 'remoteAgc'])
 const OWRX_CAPABILITIES: ReadonlySet<Capability> =
-  new Set([...SOURCE_CAPABILITIES.kiwi].filter(c => !NO_SLICE_CONTROL.has(c)))
+  new Set([...SOURCE_CAPABILITIES.web].filter(c => !NO_SLICE_CONTROL.has(c)))
 
 /** The three kinds of radio you can listen to, for the "what works with what" view. */
 export type RadioKind = 'kiwi' | 'openwebrx' | 'local'
 export const capabilitiesOf = (k: RadioKind): ReadonlySet<Capability> =>
-  k === 'local' ? SOURCE_CAPABILITIES.hub : k === 'openwebrx' ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES.kiwi
+  k === 'local' ? SOURCE_CAPABILITIES.hub : k === 'openwebrx' ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES.web
 
 export function useCapabilities(): ReadonlySet<Capability> {
   const source = useSource()
-  const fixedSlice = useKiwiDetails(s => s.details.zoomMax === 0)
-  return source === 'kiwi' && fixedSlice ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES[source]
+  const fixedSlice = useWebDetails(s => s.details.zoomMax === 0)
+  return source === 'web' && fixedSlice ? OWRX_CAPABILITIES : SOURCE_CAPABILITIES[source]
 }

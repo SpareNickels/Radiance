@@ -13,69 +13,9 @@
 //         dBm = byte - 255 + wfCal
 //   - MSG: tag(3) skip(1) "name=value name=value ..."
 //
-// Everything here is verified against the python client only; behavior on a
-// live receiver should be checked (see TODO markers).
+// Follows the protocol of the python client.
 
-export type KiwiStatus = 'connecting' | 'open' | 'closed' | 'error'
-
-export interface KiwiCallbacks {
-  onStatus:    (status: KiwiStatus, message?: string) => void
-  /** startKHz / zoom come from the row header, so the window is always exact. */
-  onWaterfall: (row: Float32Array, seq: number, startKHz: number, zoom: number) => void
-  /** gapPackets > 0 means that many audio packets were lost just before this one. */
-  onAudio:     (samples: Float32Array, sampleRate: number, gapPackets: number) => void
-  onSmeter:    (dbm: number) => void
-  onInfo:      (info: KiwiInfo) => void
-  /** Receiver self-description; called as pieces arrive (merge them). */
-  onDetails?:  (d: KiwiDetails) => void
-}
-
-export interface KiwiInfo {
-  maxFreqKHz: number     // receiver bandwidth in kHz (30000 for a standard Kiwi)
-  sampleRate: number     // audio sample rate advertised by the receiver (≈12000)
-  wfCal:      number
-  zoomMax:    number
-  /** Where the receiver's band starts (kHz). 0 for a Kiwi; an OpenWebRX receiver is set to some slice of spectrum. */
-  bandStartKHz?: number
-}
-
-export interface KiwiTune {
-  mod:     string   // kiwi mode name: am, usb, lsb, cw, nbfm, ...
-  freqKHz: number
-  lowCut:  number   // Hz relative to carrier
-  highCut: number
-}
-
-/** What the receiver says about itself (from its config and connect messages). All optional. */
-export interface KiwiDetails {
-  name?: string; device?: string; location?: string; grid?: string; aslM?: string
-  antenna?: string; gps?: string; owner?: string; adminEmail?: string
-  audioRateHz?: number
-  /** 0 = the receiver has no zoom of its own (OpenWebRX): the page crops instead. Unset = a Kiwi. */
-  zoomMax?: number
-  /** The frequencies this receiver can be tuned to right now (Hz): a Kiwi's whole range, or the slice an OpenWebRX is set to. */
-  rangeHz?: [number, number]
-  /** OpenWebRX only: the band setups (profiles) the owner offers, and which one is active. */
-  profiles?: { id: string; name: string }[]
-  profileId?: string
-  version?: string; rxChans?: number; noPwdChans?: number; myChan?: number; inactivityMins?: number; ipLimitMins?: number
-}
-
-export interface KiwiConnectOptions {
-  host:      string
-  port:      number
-  secure:    boolean
-  /** What kind of receiver this is. Defaults to a KiwiSDR. */
-  kind?:     'kiwi' | 'openwebrx'
-  /** Go through this server's /relay/kiwi endpoint (for plain ws:// receivers on an HTTPS page). */
-  relay?:    boolean
-  password?: string
-  ident?:    string
-}
-
-/** The receiver's AGC. decay is in ms; thresh in dB; gain applies when AGC is off. */
-export interface KiwiAgc { on: boolean; hang: boolean; thresh: number; slope: number; decay: number; gain: number }
-export const DEFAULT_AGC: KiwiAgc = { on: true, hang: false, thresh: -100, slope: 6, decay: 1000, gain: 50 }
+import { DEFAULT_AGC, type WebAgc, type WebCallbacks, type WebConnectOptions, type WebDetails, type WebInfo, type WebTune } from './webTypes'
 
 const WF_BINS = 1024
 export const KIWI_MAX_ZOOM = 14
@@ -88,20 +28,20 @@ export class KiwiSession {
   private keepalive: ReturnType<typeof setInterval> | null = null
   private closed = false
 
-  private info: KiwiInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
+  private info: WebInfo = { maxFreqKHz: 30000, sampleRate: 12000, wfCal: -13, zoomMax: KIWI_MAX_ZOOM }
   private audioRateSent = false
   private sndReady = false
   private lastSndSeq: number | null = null
   private wfReady  = false
 
   // Last requested state, replayed once the receiver says it is ready.
-  private tune: KiwiTune = { mod: 'am', freqKHz: 10000, lowCut: -4900, highCut: 4900 }
+  private tune: WebTune = { mod: 'am', freqKHz: 10000, lowCut: -4900, highCut: 4900 }
   private zoom = 0
   private cfKHz = 15000
-  private agc: KiwiAgc = { ...DEFAULT_AGC }
+  private agc: WebAgc = { ...DEFAULT_AGC }
 
-  private opts: KiwiConnectOptions
-  private cb: KiwiCallbacks
+  private opts: WebConnectOptions
+  private cb: WebCallbacks
 
   // How far the conversation with the receiver has got, so a stall can say where it stopped.
   private socketsOpen = { snd: false, wf: false }
@@ -112,16 +52,16 @@ export class KiwiSession {
   private watchdog: ReturnType<typeof setInterval> | null = null
   private startedAt = 0
 
-  constructor(opts: KiwiConnectOptions, cb: KiwiCallbacks) {
+  constructor(opts: WebConnectOptions, cb: WebCallbacks) {
     this.opts = opts
     this.cb = cb
   }
 
-  get currentInfo(): KiwiInfo { return this.info }
+  get currentInfo(): WebInfo { return this.info }
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-  connect(initialTune: KiwiTune, zoom: number, cfKHz: number, agc?: KiwiAgc) {
+  connect(initialTune: WebTune, zoom: number, cfKHz: number, agc?: WebAgc) {
     if (agc) this.agc = { ...agc }
     this.tune = initialTune
     this.zoom = zoom
@@ -139,7 +79,7 @@ export class KiwiSession {
       ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay/kiwi/${this.opts.host}:${this.opts.port}/${ts}`
       : `${this.opts.secure ? 'wss' : 'ws'}://${this.opts.host}:${this.opts.port}/kiwi/${ts}`
 
-    // EXPERIMENT: see visitStatic(). Direct connections visit the receiver's web files first; the relay does it server-side.
+    // See visitStatic(). Direct connections visit the receiver's web files first; the relay does it server-side.
     void (this.opts.relay ? Promise.resolve() : this.visitStatic()).then(() => {
       if (this.closed) return
       try {
@@ -161,7 +101,7 @@ export class KiwiSession {
   }
 
   /**
-   * EXPERIMENT. Many KiwiSDRs count how many of their own web files a listener's IP has downloaded; ~10 s after
+   * Many KiwiSDRs count how many of their own web files a listener's IP has downloaded; ~10 s after
    * connecting, a client with fewer than 3 is treated as an outside app and kicked (`too_busy=0`) when the
    * receiver allows 0 outside apps. Fetch a few small, meaningful pages first (status, version, config, home), as a normal browser tab would.
    * no-cors: we can't read the replies, we only need the receiver to serve them.
@@ -190,7 +130,7 @@ export class KiwiSession {
 
   // ── Live control ──────────────────────────────────────────────────────────
 
-  setTune(t: KiwiTune) {
+  setTune(t: WebTune) {
     this.tune = t
     if (this.sndReady) this.sendTune()
   }
@@ -203,7 +143,7 @@ export class KiwiSession {
   }
 
   /** Receiver-side AGC. Remembered, so a reconnect (or the first connect) starts with the same settings. */
-  setAgc(p: Partial<KiwiAgc>) {
+  setAgc(p: Partial<WebAgc>) {
     this.agc = { ...this.agc, ...p }
     const a = this.agc
     this.send(this.snd, `SET agc=${a.on ? 1 : 0} hang=${a.hang ? 1 : 0} thresh=${Math.round(a.thresh)} slope=${a.slope} decay=${a.decay} manGain=${Math.round(a.gain)}`)
@@ -363,7 +303,7 @@ export class KiwiSession {
 
   private readDetails(kv: Record<string, string>) {
     if (!this.cb.onDetails) return
-    const d: KiwiDetails = {}
+    const d: WebDetails = {}
     if (kv.version_maj) d.version = `v${kv.version_maj}.${kv.version_min ?? '0'}`
     if (kv.sample_rate) d.audioRateHz = Math.round(parseFloat(kv.sample_rate))
     if (kv.rx_chans)    d.rxChans = parseInt(kv.rx_chans, 10)
@@ -386,7 +326,7 @@ export class KiwiSession {
         if (typeof j.ip_limit_mins === 'number' && j.ip_limit_mins > 0) d.ipLimitMins = j.ip_limit_mins
       } catch { /* config not JSON — ignore */ }
     }
-    for (const k of Object.keys(d) as (keyof KiwiDetails)[]) if (d[k] === undefined) delete d[k]
+    for (const k of Object.keys(d) as (keyof WebDetails)[]) if (d[k] === undefined) delete d[k]
     if (Object.keys(d).length) this.cb.onDetails(d)
   }
 

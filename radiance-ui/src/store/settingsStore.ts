@@ -131,7 +131,7 @@ export const useSettings = create<SettingsState>((set, get) => {
   }
 })
 
-/** One module option: `const [step, setStep] = useModuleSetting('KiwiTuner', 'step', 100)`. */
+/** One module option: `const [step, setStep] = useModuleSetting('Tuner', 'step', 100)`. */
 export function useModuleSetting<T>(moduleId: string, key: string, fallback: T): [T, (v: T) => void] {
   const v = useSettings(s => s.modules[moduleId]?.[key]) as T | undefined
   const setModule = useSettings(s => s.setModule)

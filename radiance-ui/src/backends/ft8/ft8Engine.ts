@@ -1,6 +1,6 @@
 // FT8 / FT4 slot scheduler + decode results store.
 //
-// Taps the Kiwi audio (12 kHz mono), keeps ~45 s of it, and at the end of every UTC slot
+// Taps the received audio (12 kHz mono), keeps ~45 s of it, and at the end of every UTC slot
 // (FT8: 15 s, at :00 :15 :30 :45; FT4: 7.5 s) cuts that slot out and sends it to the worker.
 //
 // Timing: audio arrives in network bursts, so arrival time is a poor clock. We keep a
@@ -9,7 +9,7 @@
 // Dropped packets (Kiwi sequence gaps) are replaced with silence so alignment holds.
 
 import { create } from 'zustand'
-import { kiwiAudio } from '../kiwi/KiwiAudio'
+import { webAudio } from '../web/webAudio'
 import type { RawDecode, WorkerRequest, WorkerResult } from './ft8.worker'
 import { PROTOCOLS, RATE as OUT_RATE, type Ft8Mode } from './snr'
 
@@ -127,7 +127,7 @@ class Ft8Engine {
   setActive(on: boolean) {
     if (on) {
       if (this.unsub) return
-      this.unsub = kiwiAudio.subscribe((s, rate, gap) => this.push(s, rate, gap ?? 0))
+      this.unsub = webAudio.subscribe((s, rate, gap) => this.push(s, rate, gap ?? 0))
       this.timer = setInterval(() => this.tick(), 250)
       this.getWorker()          // load the WASM now so the first slot isn't delayed by a cold start
     } else {
@@ -273,7 +273,7 @@ const engine = new Ft8Engine()
 export const ft8Engine = engine
 
 // A new stream (connect/disconnect/receiver switch) invalidates the buffered audio.
-kiwiAudio.onReset(() => engine.resetStream())
+webAudio.onReset(() => engine.resetStream())
 
 // Dev-only handle for testing from the browser console.
 if (import.meta.env.DEV) (window as unknown as { __ft8: unknown }).__ft8 = { useFt8Store, ft8Engine }

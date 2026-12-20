@@ -21,11 +21,11 @@ interface Template {
 export const TAB_TEMPLATES: Template[] = [
   // Radio Control and Demod only appear for local hardware; for a web receiver they stay hidden.
   { id: 'listen', label: 'Listen', hint: 'Radio, tuner, waterfall, signal, memory and more',
-    order: ['KiwiReceiver', 'SpectrumWaterfall', 'KiwiTuner', 'KiwiSignal', 'PeaksPanel', 'Waveform', 'MemoryPanel', 'RecorderPanel', 'TuneHistory', 'ClockPanel',
+    order: ['RadioPicker', 'SpectrumWaterfall', 'Tuner', 'SignalMeter', 'PeaksPanel', 'Waveform', 'MemoryPanel', 'RecorderPanel', 'TuneHistory', 'ClockPanel',
             'RadioControl', 'DemodPanel'] },
   { id: 'decode', label: 'Decode', hint: 'Decoders, tuner, mini waterfall, map and callsigns',
-    order: ['DecodersPanel', 'AnalysisPanel', 'KiwiTuner', 'MiniWaterfall', 'MapPanel', 'CallsignPanel', 'SpeechPanel', 'KiwiSignal'],
-    condensed: ['KiwiTuner', 'KiwiSignal'] },
+    order: ['DecodersPanel', 'AnalysisPanel', 'Tuner', 'MiniWaterfall', 'MapPanel', 'CallsignPanel', 'SpeechPanel', 'SignalMeter'],
+    condensed: ['Tuner', 'SignalMeter'] },
   { id: 'reference', label: 'Reference', hint: 'Radio reference, propagation, map and clock',
     order: ['RadioReference', 'OnAirPanel', 'PropagationPanel', 'MapPanel', 'ClockPanel'] },
   { id: 'blank', label: 'Blank', hint: 'Empty. Add modules in Layout', order: [] },

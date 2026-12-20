@@ -1,28 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { useReceiverStore, selectStatus } from '../../store/receiverStore'
+import { useReceiverStore, selectStatus, selectOnWeb } from '../../store/receiverStore'
 import {
-  availability, fetchCatalog, getCatalog, locationOf, KIND_LABEL, type ReceiverKind, kindOf, fetchConfigFavorites, fetchHealth, fetchRelayEnabled, loadSavedFavorites, refKey, saveFavorites,
+  availability, fetchCatalog, getCatalog, locationOf, KIND_LABEL, type ReceiverKind, kindOf, fetchConfigFavorites, fetchHealth, fetchRelayEnabled, loadSavedFavorites, refKey, saveFavorites, RECENT_KEY,
   type Catalog, type Health, type HealthReport, type ReceiverRef,
 } from '../../lib/receiverCatalog'
-import KiwiDetailsPanel from './KiwiDetailsPanel'
+import WebDetailsPanel from './WebDetailsPanel'
 import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
 import { useLocalAvailable, useSourceChoice, type SourceChoice } from '../../backends/capabilities'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { useWebDetails } from '../../backends/web/webDetails'
 import { fmtMins } from '../../lib/duration'
 import LocalRadio from './LocalRadio'
 import { useModuleSetting } from '../../store/settingsStore'
 import CatalogBrowser from '../rack/CatalogBrowser'
 import { Segmented } from '../ui/Controls'
 
-const LS_RECENT = 'radiance.kiwi.recent'
 
 type Tab = 'favorites' | 'catalog' | 'manual'
 
 function loadRecent(): ReceiverRef[] {
-  try { return JSON.parse(localStorage.getItem(LS_RECENT) ?? '[]') } catch { return [] }
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') } catch { return [] }
 }
 
 const field: React.CSSProperties = {
@@ -50,16 +49,16 @@ function fmtSpan(khz: number) {
   return khz >= 1000 ? `${(khz / 1000).toFixed(2)} MHz` : `${khz.toFixed(1)} kHz`
 }
 
-export default function KiwiReceiver() {
+export default function RadioPicker() {
   const status      = useReceiverStore(selectStatus)
-  const backend     = useReceiverStore(s => s.backend)
-  const kiwiHost    = useReceiverStore(s => s.kiwiHost)
-  const kiwiError   = useReceiverStore(s => s.kiwiError)
-  const limits      = useKiwiDetails(s => s.details)
-  const target      = useKiwiDetails(s => s.target)
+  const onWeb       = useReceiverStore(selectOnWeb)
+  const webHost    = useReceiverStore(s => s.webHost)
+  const webError   = useReceiverStore(s => s.webError)
+  const limits      = useWebDetails(s => s.details)
+  const target      = useWebDetails(s => s.target)
   const spanHz      = useReceiverStore(s => s.state.hardware.sampleRateHz)
-  const connect     = useReceiverStore(s => s.kiwiConnect)
-  const disconnect  = useReceiverStore(s => s.kiwiDisconnect)
+  const connect     = useReceiverStore(s => s.connectWeb)
+  const disconnect  = useReceiverStore(s => s.disconnectWeb)
 
   const httpsPage = typeof location !== 'undefined' && location.protocol === 'https:'
 
@@ -92,7 +91,7 @@ export default function KiwiReceiver() {
   }, [tab, catalog])
   useEffect(() => { if (tab !== 'manual') void fetchHealth().then(setHealth) }, [tab])
 
-  const live = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
+  const live = onWeb && (status === 'Receiving' || status === 'Connecting')
 
   function go(r: ReceiverRef) {
     retry.current = null
@@ -103,7 +102,7 @@ export default function KiwiReceiver() {
     const next = [{ name: r.name || h, host: h, port: r.port, secure: r.secure, kind: r.kind },
       ...recent.filter(x => refKey(x) !== `${h}:${r.port}`)].slice(0, 6)
     setRecent(next)
-    localStorage.setItem(LS_RECENT, JSON.stringify(next))
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
   }
 
   const isSaved = (r: ReceiverRef) => saved.some(s => refKey(s) === refKey(r))
@@ -202,29 +201,29 @@ export default function KiwiReceiver() {
     )
   }
 
-  const { size } = useModuleSize('KiwiReceiver')
+  const { size } = useModuleSize('RadioPicker')
   const { choice, setChoice } = useSourceChoice()
   const localAvailable = useLocalAvailable()
   // Which panel is showing. Looking at the other side must not disconnect you, so this is separate from
   // the radio that is actually in use (`choice`).
   const [looking, setLooking] = useState<SourceChoice | null>(null)
   const pick = (c: SourceChoice) => { setLooking(c); setChoice(c) }
-  const webOn = backend === 'kiwi' && (status === 'Receiving' || status === 'Connecting')
+  const webOn = onWeb && (status === 'Receiving' || status === 'Connecting')
   const localOn = !webOn && status === 'Receiving'
   // The Local/Web switch only appears once there is a local radio to switch to (or one is in use, or the user
   // asked to look at the local setup). Everyone else just sees the web receivers.
   const showSwitch = localAvailable || localOn || looking === 'local'
   const shown: SourceChoice = showSwitch ? (looking ?? choice) : 'web'
-  const [showDetails] = useModuleSetting('KiwiReceiver', 'details', true)
+  const [showDetails] = useModuleSetting('RadioPicker', 'details', true)
 
   return (
     <RackModule
-      moduleId="KiwiReceiver"
+      moduleId="RadioPicker"
       title="Radio"
       condensed
       options={[{ key: 'details', label: 'Receiver details', type: 'toggle', default: true }]}
-      meta={<><div className={`faceplate-led ${status === 'Receiving' && backend === 'kiwi' ? '' : status === 'Error' ? 'danger' : 'off'}`} />
-        {size === 'minimized' && live && <span>{kiwiHost}</span>}</>}
+      meta={<><div className={`faceplate-led ${status === 'Receiving' && onWeb ? '' : status === 'Error' ? 'danger' : 'off'}`} />
+        {size === 'minimized' && live && <span>{webHost}</span>}</>}
     >
       {/* Which kind of radio: the one attached to this computer, or a web SDR. */}
       {showSwitch && (
@@ -242,10 +241,10 @@ export default function KiwiReceiver() {
       {shown === 'local' ? <LocalRadio /> : <>
       <VfdScreen
         palette="amber"
-        header={<span>{live ? (kiwiHost ?? '') : 'NO RECEIVER'}</span>}
+        header={<span>{live ? (webHost ?? '') : 'NO RECEIVER'}</span>}
       >
         <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>{backend === 'kiwi' ? status.toUpperCase() : 'IDLE'}</span>
+          <span>{onWeb ? status.toUpperCase() : 'IDLE'}</span>
           <span>{live ? `SPAN ${fmtSpan(spanHz / 1000)}` : '—'}</span>
         </div>
         {live && (limits.ipLimitMins || limits.inactivityMins) && (
@@ -255,7 +254,7 @@ export default function KiwiReceiver() {
             <span>{limits.inactivityMins ? `IDLE ${fmtMins(limits.inactivityMins).toUpperCase()}` : ''}</span>
           </div>
         )}
-        {kiwiError && <div className="vfd-text-dim">{kiwiError}</div>}
+        {webError && <div className="vfd-text-dim">{webError}</div>}
       </VfdScreen>
 
       {live ? (
@@ -270,7 +269,7 @@ export default function KiwiReceiver() {
               </button>
             )}
           </div>
-          {size === 'full' && showDetails && <KiwiDetailsPanel />}
+          {size === 'full' && showDetails && <WebDetailsPanel />}
         </>
       ) : (
         <>

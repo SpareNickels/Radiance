@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { canRetune } from '../../lib/auth'
 import {
   useReceiverStore,
+  selectBackend,
   selectHardware,
   selectView,
   selectDemods,
-  selectActiveDemod,
-} from '../../store/receiverStore'
+  selectActiveDemod, selectOnWeb } from '../../store/receiverStore'
 import { type WaterfallLine } from '../../types/radio'
 import { subscribeStep, sharedStepHz } from '../../lib/sharedStep'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
@@ -14,6 +13,7 @@ import BandStrip from './BandStrip'
 import OwrxBands from './OwrxBands'
 import * as Waterfall from '../../lib/waterfall'
 import { useSpectrumLabels } from '../../lib/spectrumLabels'
+import type { Crop } from '../../backends/radioBackend'
 import { useFt8Store } from '../../backends/ft8/ft8Engine'
 import type { PaletteName, WaterfallCallbacks, SpectrumStyle } from '../../lib/waterfall'
 import { tuneTo } from '../../lib/radio'
@@ -21,11 +21,9 @@ import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
 import { useSettings, useModuleSetting } from '../../store/settingsStore'
 import { FX_ID } from '../../lib/audioFxBinding'
-import { KIWI_MAX_ZOOM } from '../../backends/kiwi/KiwiSession'
-import { useKiwiDetails } from '../../backends/kiwi/kiwiDetails'
+import { useWebDetails } from '../../backends/web/webDetails'
 
 /** Deepest zoom the connected receiver can do itself (0 for OpenWebRX, which shows its whole band). */
-const remoteZoomMax = () => useKiwiDetails.getState().details.zoomMax ?? KIWI_MAX_ZOOM
 import { DEFAULT_NYQUIST, WIDE_NYQUIST, widthRange, stepWidth, edgesForWidth, toPresetMode } from '../../lib/bands'
 import type { DemodMode } from '../../types/radio'
 
@@ -88,31 +86,8 @@ function fmtHz(hz: number): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-// Panning a radio on this computer: inside a cropped view the picture just slides. Once the view reaches the edge of what the
-// radio captures (or isn't cropped at all) the radio's own center follows the drag, in steps so the radio isn't retuned on every mouse move.
-let hwTarget: number | null = null
-let hwTimer: ReturnType<typeof setTimeout> | null = null
-function panHardware(st: ReturnType<typeof useReceiverStore.getState>, deltaHz: number): number | false {
-  if (!st.radio || !canRetune()) return false
-  const hw = st.state.hardware
-  const v = st.state.view
-  const cropped = v.zoomStart > 0.001 || v.zoomEnd < 0.999
-  if (cropped && !((v.zoomStart <= 0.001 && deltaHz < 0) || (v.zoomEnd >= 0.999 && deltaHz > 0))) return false
-  const half = hw.sampleRateHz / 2, caps = st.radio.capabilities
-  const from = hwTarget ?? hw.hwCenterHz
-  const to = Math.max(caps.minHz + half, Math.min(caps.maxHz - half, from + deltaHz))
-  if (to === from) return 0
-  hwTarget = to
-  hwTimer ??= setTimeout(() => {
-    hwTimer = null
-    const t = hwTarget; hwTarget = null
-    if (t !== null) void useReceiverStore.getState().setHwCenter(t)
-  }, 200)
-  return to - from
-}
-
 export default function SpectrumWaterfall() {
-  const backend         = useReceiverStore(s => s.backend)
+  const onWeb           = useReceiverStore(selectOnWeb)
   const hardware        = useReceiverStore(selectHardware)
   const view            = useReceiverStore(selectView)
   const demods          = useReceiverStore(selectDemods)
@@ -145,7 +120,7 @@ export default function SpectrumWaterfall() {
   const ft8Labels = mod?.ft8Labels === true
   const overlayList = OVERLAY_KEYS.filter(k => mod?.[k] === true)
   const overlayKey = overlayList.join(',')
-  const kiwiZoom = useReceiverStore(s => s.kiwiZoom)
+  const webZoom = useReceiverStore(s => s.webZoom)
   const [minDbm,          setMinDbm]          = useState(-120)
   const [maxDbm,          setMaxDbm]          = useState(-20)
   // Auto-range: follow the incoming data so quiet bands (HF noise ~ -120 dBm)
@@ -162,6 +137,7 @@ export default function SpectrumWaterfall() {
   const [zoomEnd,   setZoomEndLocal]   = useState(() => useReceiverStore.getState().state.view.zoomEnd ?? 1)
   const localViewRef = useRef<[number, number]>([0, 1])
   localViewRef.current = [zoomStart, zoomEnd]
+  const cropRef = (): Crop => ({ start: localViewRef.current[0], end: localViewRef.current[1] })
 
   // The notch (shared with the Signal module through settings) is placed by clicking the display.
   const [notchHz, setNotchHz] = useModuleSetting<number | null>(FX_ID, 'notchHz', null)
@@ -249,34 +225,11 @@ export default function SpectrumWaterfall() {
         OnHoverHz:        (hz, pct) => callbacksRef.current.OnHoverHz(hz, pct),
         OnWaterfallClick: (hz) => callbacksRef.current.OnWaterfallClick(hz),
         OnPanShift:       (hz) => setPanShift(hz),
-        // Remote receivers zoom/pan on the server for real resolution.
-        OnWheelZoom: (zoomIn, pivotHz, pivotFrac) => {
-          const st = useReceiverStore.getState()
-          if (st.backend !== 'kiwi') {
-            // A radio on this computer: zooming in crops the picture; zooming out past the whole span widens what the radio captures.
-            const [zs, ze] = localViewRef.current
-            if (zoomIn || zs > 0.001 || ze < 0.999 || !st.radio || !canRetune()) return false
-            const rates = [...st.radio.capabilities.sampleRates].sort((a, b) => a - b)
-            const next = rates.find(r => r > st.state.hardware.sampleRateHz * 1.01)
-            if (next === undefined) return false
-            void st.setSampleRate(next)
-            return true
-          }
-          // Past the receiver's deepest zoom (or while cropped), zoom locally instead.
-          const [zs, ze] = localViewRef.current
-          const cropped = zs > 0.001 || ze < 0.999
-          if ((zoomIn && st.kiwiZoom >= remoteZoomMax()) || (!zoomIn && cropped)) return false
-          st.kiwiZoomAt(zoomIn, pivotHz, pivotFrac)
-          return true
-        },
-        OnPanHz: deltaHz => {
-          const st = useReceiverStore.getState()
-          if (st.backend !== 'kiwi') return panHardware(st, deltaHz)
-          if (remoteZoomMax() === 0) return false   // no server-side window: pan the crop here
-          const [zs, ze] = localViewRef.current
-          if (zs > 0.001 || ze < 0.999) return false   // panning inside a local crop
-          return st.kiwiPanBy(deltaHz)
-        },
+        // The source decides whether the wheel and a drag move its own view (a web receiver zooms and pans on the server for real
+        // resolution; a radio on this computer widens or moves what it captures). When it says no, the picture is cropped here instead.
+        OnWheelZoom: (zoomIn, pivotHz, pivotFrac) =>
+          selectBackend(useReceiverStore.getState()).zoomAt(zoomIn, pivotHz, pivotFrac, cropRef()),
+        OnPanHz: deltaHz => selectBackend(useReceiverStore.getState()).panBy(deltaHz, cropRef()),
       } satisfies WaterfallCallbacks,
     )
 
@@ -389,8 +342,7 @@ export default function SpectrumWaterfall() {
   const zoomStep = useCallback((dir: 1 | -1) => {
     const st = useReceiverStore.getState()
     const [zs, ze] = localViewRef.current
-    const cropped = zs > 0.001 || ze < 0.999
-    if ((dir > 0 && st.kiwiZoom >= remoteZoomMax()) || (dir < 0 && cropped)) {
+    if (!st.web.zoomStep(dir, cropRef())) {
       const span = ze - zs
       const ns = Math.min(1, Math.max(0.004, span * (dir > 0 ? 0.5 : 2)))
       // Zooming in closes in on the tuned frequency (when it is in view); zooming out keeps the middle.
@@ -409,24 +361,24 @@ export default function SpectrumWaterfall() {
       a = Math.max(0, a)
       setZoomStartLocal(a); setZoomEndLocal(b); setZoom(a, b)
       if (initialized.current) Waterfall.updateState(specId, { zoomStart: a, zoomEnd: b })
-    } else st.kiwiZoomBy(dir)
+    }
   }, [setZoom, specId])
 
   // A new receiver zoom level replaces any local crop.
-  const seenZoom = useRef(kiwiZoom)
+  const seenZoom = useRef(webZoom)
   useEffect(() => {
-    if (seenZoom.current === kiwiZoom) return   // first run after a remount: keep the restored crop
-    seenZoom.current = kiwiZoom
+    if (seenZoom.current === webZoom) return   // first run after a remount: keep the restored crop
+    seenZoom.current = webZoom
     resetZoom()
-  }, [kiwiZoom]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [webZoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Filter width, from the active demod. Steps along a ladder that is fine at CW widths.
-  const demod = backend === 'kiwi' ? activeDemod ?? demods[0] : activeDemod
+  const demod = onWeb ? activeDemod ?? demods[0] : activeDemod
   const pMode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
-  const audioRate = useKiwiDetails(s => s.details.audioRateHz)
-  const noServerZoom = useKiwiDetails(s => s.details.zoomMax === 0)
-  const nyq = noServerZoom || backend !== 'kiwi' ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
+  const audioRate = useWebDetails(s => s.details.audioRateHz)
+  const noServerZoom = useWebDetails(s => s.details.zoomMax === 0)
+  const nyq = noServerZoom || !onWeb ? WIDE_NYQUIST : audioRate && audioRate > 4000 ? audioRate / 2 : DEFAULT_NYQUIST
   const [wMin, wMax] = widthRange(pMode, nyq)
   const changeWidth = (dir: 1 | -1) => {
     if (!demod) return
@@ -471,11 +423,11 @@ export default function SpectrumWaterfall() {
         </>
       }
     >
-      {backend === 'kiwi' && !cond && !noServerZoom && <BandStrip />}
-      {backend === 'kiwi' && !cond && noServerZoom && <OwrxBands />}
+      {onWeb && !cond && !noServerZoom && <BandStrip />}
+      {onWeb && !cond && noServerZoom && <OwrxBands />}
 
       {/* Spectrum canvas */}
-      <div className={`wf-spec ${SZ[specSize === 'off' ? 'medium' : specSize]}${backend !== 'kiwi' ? ' wf-spec--rf' : ''}`}
+      <div className={`wf-spec ${SZ[specSize === 'off' ? 'medium' : specSize]}${!onWeb ? ' wf-spec--rf' : ''}`}
            style={specSize === 'off' ? { display: 'none' } : undefined}>
         <canvas ref={specRef} className="display-canvas" style={{ width: '100%', height: '100%' }} />
       </div>
@@ -499,7 +451,7 @@ export default function SpectrumWaterfall() {
       </div>
 
       {/* Waterfall canvas */}
-      <div className={`${backend === 'kiwi' ? 'scope-wrap wf-kiwi' : 'scope-wrap'} ${SZ[wfSize === 'off' ? 'medium' : wfSize]}`}
+      <div className={`${onWeb ? 'scope-wrap wf-web' : 'scope-wrap'} ${SZ[wfSize === 'off' ? 'medium' : wfSize]}`}
            style={{ position: 'relative', ...(wfSize === 'off' ? { display: 'none' } : {}) }}>
         <canvas ref={wfRef} style={{ width: '100%', height: '100%' }} />
       </div>
@@ -512,12 +464,12 @@ export default function SpectrumWaterfall() {
       }}>
 
         {/* Server-side zoom (web receivers) */}
-        {backend === 'kiwi' && (
+        {onWeb && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             {/* Two fixed-width numbers so the buttons never move: the receiver's own zoom, then what is magnified locally. */}
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}
-                  title={`The receiver is zoomed ${kiwiZoom}${virtualZoom > 0 ? `, and ${virtualZoom} more levels are magnified here from what it sends` : '. Past its deepest level, zoom magnifies locally'}`}>
-              Zoom <span style={{ display: 'inline-block', minWidth: '2ch', textAlign: 'right' }}>{kiwiZoom}</span>
+                  title={`The receiver is zoomed ${webZoom}${virtualZoom > 0 ? `, and ${virtualZoom} more levels are magnified here from what it sends` : '. Past its deepest level, zoom magnifies locally'}`}>
+              Zoom <span style={{ display: 'inline-block', minWidth: '2ch', textAlign: 'right' }}>{webZoom}</span>
               <span style={{ display: 'inline-block', minWidth: '2.5ch', textAlign: 'left', marginLeft: 3, color: virtualZoom > 0 ? 'var(--accent)' : undefined, opacity: virtualZoom > 0 ? 1 : 0.4 }}>+{virtualZoom}</span>
             </span>
             <button className="wf-step" onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">−</button>
@@ -537,7 +489,7 @@ export default function SpectrumWaterfall() {
         )}
 
         {/* Notch (web receivers). The other clean-up switches live in the Signal module. */}
-        {backend === 'kiwi' && (
+        {onWeb && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <button aria-pressed={notchArmed || notchHz !== null}
                     title={notchHz !== null ? 'Remove the notch' : notchArmed ? 'Click the spectrum where the tone is. Click here to cancel' : 'Notch out a tone: click this, then click the spectrum on it'}

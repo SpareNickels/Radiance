@@ -470,9 +470,9 @@ html, body, #root {
 .rack-column--fixed .rack-slot--elastic .wf-spec   { flex: 1 1 0; height: auto; min-height: 50px; }
 .rack-column--fixed .rack-slot--elastic .wf-spec.wf-sz-s { flex-grow: 0.5; }
 .rack-column--fixed .rack-slot--elastic .wf-spec.wf-sz-l { flex-grow: 2; }
-.rack-column--fixed .rack-slot--elastic .wf-kiwi.wf-sz-s { flex-grow: 1; }
-.rack-column--fixed .rack-slot--elastic .wf-kiwi.wf-sz-l { flex-grow: 4; }
-.rack-column--fixed .rack-slot--elastic .wf-kiwi,
+.rack-column--fixed .rack-slot--elastic .wf-web.wf-sz-s { flex-grow: 1; }
+.rack-column--fixed .rack-slot--elastic .wf-web.wf-sz-l { flex-grow: 4; }
+.rack-column--fixed .rack-slot--elastic .wf-web,
 .rack-column--fixed .rack-slot--elastic .scope-wrap { flex: 2 1 0; height: auto; min-height: 50px; }
 .rack-column--fixed .rack-slot--elastic .wf-spec--rf ~ .scope-wrap { flex: 2 1 0; }
 
@@ -532,9 +532,9 @@ html, body, #root {
    receiver → tuner → waterfall → signal → waveform → the rest. */
 /* Kiwi waterfall: bounded height (rows arrive at ~23/s, 1px each, so a taller
    canvas just sits empty at the bottom). */
-.wf-kiwi { flex: none; min-height: 0; height: clamp(240px, 38vh, 380px); }
-.wf-kiwi.wf-sz-s { height: clamp(140px, 22vh, 220px); }
-.wf-kiwi.wf-sz-l { height: clamp(360px, 60vh, 620px); }
+.wf-web { flex: none; min-height: 0; height: clamp(240px, 38vh, 380px); }
+.wf-web.wf-sz-s { height: clamp(140px, 22vh, 220px); }
+.wf-web.wf-sz-l { height: clamp(360px, 60vh, 620px); }
 .faceplate-chevron {
   display: inline-block; margin-left: auto; padding: 0 2px 0 4px;
   font-size: max(var(--fs-floor), calc(12px * var(--ts))); color: var(--accent-dim); line-height: 1;
@@ -550,9 +550,9 @@ html, body, #root {
 .app-root { height: 100vh; height: 100dvh; }
 
 @media (max-width: 767px) {
-  .wf-kiwi { height: 240px; }
-  .wf-kiwi.wf-sz-s { height: 150px; }
-  .wf-kiwi.wf-sz-l { height: 360px; }
+  .wf-web { height: 240px; }
+  .wf-web.wf-sz-s { height: 150px; }
+  .wf-web.wf-sz-l { height: 360px; }
   .hide-mobile { display: none !important; }
   .rack-rail { display: none; }
   .module-faceplate { -webkit-tap-highlight-color: transparent; }

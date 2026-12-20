@@ -4,8 +4,8 @@
 // features turn themselves off instead of guessing.
 
 import { useEffect, useState } from 'react'
-import { useReceiverStore } from '../store/receiverStore'
-import { useKiwiDetails } from '../backends/kiwi/kiwiDetails'
+import { useReceiverStore, selectOnWeb } from '../store/receiverStore'
+import { useWebDetails } from '../backends/web/webDetails'
 import { getCatalog } from './receiverCatalog'
 import { useRadioKey } from '../store/memoryStore'
 import { useSettings } from '../store/settingsStore'
@@ -60,8 +60,8 @@ export const manualLocKey = (radio: string) => `manual.${radio}`
 /** The radio's location with its provenance, or null when it cannot be determined. */
 export function useRadioLocation(): RadioLocation | null {
   const radio    = useRadioKey()
-  const details  = useKiwiDetails(s => s.details)
-  const connected = useReceiverStore(s => s.backend === 'kiwi')
+  const details  = useWebDetails(s => s.details)
+  const connected = useReceiverStore(selectOnWeb)
   const manual   = useSettings(s => radio ? s.modules[MANUAL_LOC_MODULE]?.[manualLocKey(radio)] : undefined) as { lat: number; lon: number } | undefined
   const [dir, setDir] = useState<{ key: string; lat: number; lon: number; place?: string } | null>(null)
 

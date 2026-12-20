@@ -1,13 +1,13 @@
 // Recorder: a rolling buffer of the audio you are hearing, clips saved from it (kept in this browser), and replay.
 //
 // It listens to the same audio stream the decoders use, so it keeps buffering whatever module is on screen.
-// Replaying a clip silences the live audio's speaker output (kiwiAudio.setDuck) but nothing else: decoders, the
+// Replaying a clip silences the live audio's speaker output (webAudio.setDuck) but nothing else: decoders, the
 // waterfall and the buffer carry on, so you can come back to live without missing a thing.
 
 import { create } from 'zustand'
-import { kiwiAudio } from '../kiwi/KiwiAudio'
-import { useReceiverStore, selectTuned } from '../../store/receiverStore'
-import { useKiwiDetails } from '../kiwi/kiwiDetails'
+import { webAudio } from '../web/webAudio'
+import { useReceiverStore, selectTuned, selectOnWeb } from '../../store/receiverStore'
+import { useWebDetails } from '../web/webDetails'
 
 export interface ClipMeta {
   id: string
@@ -188,8 +188,8 @@ class Engine {
 
   start() {
     if (this.running) return
-    this.unsubs.push(kiwiAudio.subscribe((s, rate) => this.feed(s, rate)))
-    this.unsubs.push(kiwiAudio.onReset(() => this.clearBuffer()))
+    this.unsubs.push(webAudio.subscribe((s, rate) => this.feed(s, rate)))
+    this.unsubs.push(webAudio.onReset(() => this.clearBuffer()))
     this.timer = setInterval(() => this.tick(), 250)
     if (!this.loaded) { this.loaded = true; void dbList().then(async all => { const clips = all.filter(c => c.seconds > 0); for (const c of all) if (!(c.seconds > 0)) await dbDelete(c.id).catch(() => {}); patch({ clips }) }).catch(e => patch({ error: String(e?.message ?? e) })) }
   }
@@ -284,9 +284,9 @@ class Engine {
   private current() {
     const st = useReceiverStore.getState()
     const d = selectTuned(st)
-    const det = useKiwiDetails.getState().details
+    const det = useWebDetails.getState().details
     return {
-      freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: st.backend === 'kiwi' ? (det.name as string | undefined) || st.kiwiHost || '' : st.radio?.capabilities.model || 'Radio on this computer', host: st.kiwiHost || '',
+      freqHz: d?.frequencyHz ?? 0, mode: d?.mode ?? '', radio: selectOnWeb(st) ? (det.name as string | undefined) || st.webHost || '' : st.radio?.capabilities.model || 'Radio on this computer', host: st.webHost || '',
       bandwidthHz: d ? Math.abs(d.filterHighHz - d.filterLowHz) : 0,
     }
   }
@@ -377,7 +377,7 @@ class Engine {
     this.pcm = pcm; this.pcmRate = rate; this.offset = offset; this.from = from
     this.ctx ??= new AudioContext()
     await this.ctx.resume()
-    kiwiAudio.setDuck(true)
+    webAudio.setDuck(true)
     this.startSource(id)
   }
 
@@ -452,7 +452,7 @@ class Engine {
     this.killSource()
     if (this.pollId) clearInterval(this.pollId)
     this.pollId = null; this.pcm = null; this.from = undefined
-    kiwiAudio.setDuck(false)
+    webAudio.setDuck(false)
     patch({ playing: null })
   }
 }

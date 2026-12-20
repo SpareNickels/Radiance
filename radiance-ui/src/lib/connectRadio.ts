@@ -4,13 +4,12 @@
 
 import { useReceiverStore } from '../store/receiverStore'
 import { splitRadioKey } from '../store/memoryStore'
-import { getCatalog, loadSavedFavorites, fetchRelayEnabled, kindOf, refKey, type ReceiverRef, type ReceiverKind } from './receiverCatalog'
+import { getCatalog, loadSavedFavorites, fetchRelayEnabled, kindOf, refKey, RECENT_KEY, type ReceiverRef, type ReceiverKind } from './receiverCatalog'
 import type { DemodMode } from '../types/radio'
 
-const LS_RECENT = 'radiance.kiwi.recent'
 
 function recent(): ReceiverRef[] {
-  try { return JSON.parse(localStorage.getItem(LS_RECENT) ?? '[]') } catch { return [] }
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') } catch { return [] }
 }
 
 /** What a link already knows about the receiver, used when the catalog and our history do not. */
@@ -28,7 +27,7 @@ export async function connectToRadio(radioKey: string, hz: number, mode: DemodMo
   const httpsPage = location.protocol === 'https:'
   const secure = ref?.secure ?? hint.secure ?? httpsPage
   const relay = !secure && httpsPage && await fetchRelayEnabled()
-  useReceiverStore.getState().kiwiConnect(
+  useReceiverStore.getState().connectWeb(
     { host, port, secure, kind: ref ? kindOf(ref) : hint.kind ?? 'kiwi', relay, ident: 'Radiance' },
     hz, mode,
   )

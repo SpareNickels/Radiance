@@ -3,7 +3,7 @@ import { type RackLayout, type ModuleSize, type ColumnFit, DEFAULT_LAYOUT, DEFAU
 import { viewportNow, type Viewport } from '../lib/useIsMobile';
 import { STARTER_TABS, templateLayout } from '../lib/tabTemplates';
 
-// v2: the default layout gained the Kiwi modules; old saved layouts would hide them.
+// v2: the default layout gained the receiver modules; old saved layouts would hide them.
 // The phone has its own single-column layout and its own saved layouts.
 const storageKey = (v: Viewport) => ({ phone: 'radiance.layout.mobile.v1', tablet: 'radiance.layout.tablet.v1', desktop: 'radiance.layout.v7' })[v];
 const presetsKey = (v: Viewport) => ({ phone: 'radiance.layoutPresets.mobile.v1', tablet: 'radiance.layoutPresets.tablet.v1', desktop: 'radiance.layoutPresets.v1' })[v];
