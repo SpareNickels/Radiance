@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { type RackLayout, type ModuleSize, type ColumnFit, DEFAULT_LAYOUT, DEFAULT_MOBILE_LAYOUT, DEFAULT_TABLET_LAYOUT, type SlotEntry } from '../types/radio';
 import { viewportNow, type Viewport } from '../lib/useIsMobile';
 import { STARTER_TABS, templateLayout } from '../lib/tabTemplates';
+import { modernLayout } from '../lib/legacyNames';
 
 // v2: the default layout gained the receiver modules; old saved layouts would hide them.
 // The phone has its own single-column layout and its own saved layouts.
@@ -72,7 +73,8 @@ function persistTabs(t: TabSet, m: Viewport) {
 /** Modules that were folded into another. The VFO's center stepping and span now live in Radio Control, so a saved layout
  *  swaps the VFO for Radio Control, or just drops it where Radio Control is already placed. Nothing the user saved is erased. */
 const RETIRED: Record<string, string> = { VfoPanel: 'RadioControl' }
-function retire(l: RackLayout): RackLayout {
+function retire(layout: RackLayout): RackLayout {
+  const l = modernLayout(layout);
   if (!l?.columns?.some(c => c.slots.some(sl => sl.moduleId in RETIRED))) return l;
   const placed = new Set(l.columns.flatMap(c => c.slots.map(sl => sl.moduleId)));
   return { ...l, columns: l.columns.map(c => ({ ...c, slots: c.slots.flatMap(sl => {

@@ -245,7 +245,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
   columns: [
     { slots: [
       { moduleId: 'RadioPicker',     colSpan: 1, rowSpan: 1 },
-      { moduleId: 'Tuner',        colSpan: 1, rowSpan: 1 },
+      { moduleId: 'Tuner',           colSpan: 1, rowSpan: 1 },
       { moduleId: 'MemoryPanel',      colSpan: 1, rowSpan: 1 },
       { moduleId: 'DemodPanel',       colSpan: 1, rowSpan: 1 },
     ]},
@@ -255,7 +255,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
       { moduleId: 'DecodersPanel',    colSpan: 1, rowSpan: 1 },
     ]},
     { slots: [
-      { moduleId: 'SignalMeter',       colSpan: 1, rowSpan: 1 },
+      { moduleId: 'SignalMeter',      colSpan: 1, rowSpan: 1 },
       { moduleId: 'PropagationPanel',  colSpan: 1, rowSpan: 1 },
       { moduleId: 'CallsignPanel',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },

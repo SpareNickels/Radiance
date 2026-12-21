@@ -8,9 +8,11 @@ import { initKeepAwake } from './lib/keepAwake'
 import { initAudioFxBinding } from './lib/audioFxBinding'
 import { initTuneHistory } from './store/tuneHistory'
 import { initUpdateCheck } from './lib/updateCheck'
+import { moveOldStorageKeys } from './lib/legacyNames'
 import AdminApp, { ADMIN_HOST } from './admin/AdminApp'
 
 function startRadio() {
+  moveOldStorageKeys()
   initKeepAwake()
   initAudioFxBinding()
   initTuneHistory()

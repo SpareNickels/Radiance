@@ -3,6 +3,7 @@ import { useReceiverStore, selectOnWeb, selectTuned } from './receiverStore'
 import { tuneTo } from '../lib/radio'
 import { bandAt } from '../lib/bands'
 import type { DemodMode } from '../types/radio'
+import { modernHistoryKeys } from '../lib/legacyNames'
 
 // Tuning history, undo/redo and band stacking.
 //
@@ -24,7 +25,7 @@ interface Persisted { v: 1; sources: Record<string, SourceHistory>; bands: Recor
 function load(): Persisted {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Persisted | null
-    if (raw && raw.v === 1) return raw
+    if (raw && raw.v === 1) return { ...raw, sources: modernHistoryKeys(raw.sources) }
   } catch { /* ignore */ }
   return { v: 1, sources: {}, bands: {}, seq: 0 }
 }

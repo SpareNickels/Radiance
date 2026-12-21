@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { modernModuleKeys } from '../lib/legacyNames'
 
 // ── Settings ────────────────────────────────────────────────────────────────
 // Two scopes share one persisted snapshot:
@@ -68,7 +69,7 @@ export const localStorageAdapter: SettingsAdapter = {
       const raw = localStorage.getItem(KEY)
       if (!raw) return null
       const s = JSON.parse(raw) as SettingsSnapshot
-      return s && s.v === 1 ? s : null
+      return s && s.v === 1 ? { ...s, modules: modernModuleKeys(s.modules) } : null
     } catch { return null }
   },
   save(s) {
@@ -123,7 +124,7 @@ export const useSettings = create<SettingsState>((set, get) => {
       try {
         const s = JSON.parse(text) as SettingsSnapshot
         if (!s || s.v !== 1 || typeof s.global !== 'object') return 'Not a Radiance settings file'
-        set({ global: { ...GLOBAL_DEFAULTS, ...s.global }, modules: s.modules ?? {} })
+        set({ global: { ...GLOBAL_DEFAULTS, ...s.global }, modules: modernModuleKeys(s.modules) })
         persist()
         return null
       } catch { return 'That is not valid JSON' }
