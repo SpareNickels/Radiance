@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Logo from '../ui/Logo'
 import { useAuth } from '../../lib/auth'
 
 const NOTES: Record<string, string> = {
@@ -28,7 +29,7 @@ export default function LoginScreen() {
   return (
     <div className="login-wrap">
       <div className="login-card" role="dialog" aria-label="Sign in">
-        <div className="login-brand">RADIANCE</div>
+        <div className="login-brand"><Logo size={56} animate /><div>RADIANCE</div></div>
         {me?.needsSetup ? (
           <p className="login-text">
             Nobody has been added to this Radiance yet. Open it on the computer it runs on, then go to <b>Settings → Users</b> to add yourself.

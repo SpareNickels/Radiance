@@ -3,6 +3,7 @@ import { MODULE_REGISTRY, MODULE_ROLES } from '../../types/radio'
 import { introDone } from '../../lib/intro'
 import RadioPicker from '../modules/RadioPicker'
 import RadioSupport from './RadioSupport'
+import Logo from '../ui/Logo'
 import AboutPanel from './AboutPanel'
 import radioImg from '../../assets/guide/radio.png'
 import waterfallImg from '../../assets/guide/waterfall.png'
@@ -202,8 +203,7 @@ export function IntroScreen() {
   return (
     <div className="gs-screen">
       <div className="gs-welcome">
-        <div className="st-head"><span>Welcome to Radiance</span><button className="rack-tool-btn" onClick={introDone}>Skip, show me everything</button></div>
-        <div className="st-note" style={{ marginTop: 0 }}>Listen to radio from around the world. Connect to a radio to begin, and flip through the guide if you like.</div>
+        <div className="st-head"><span className="gs-welcome-title"><Logo size={96} animate="loop" />Welcome to Radiance</span><button className="rack-tool-btn" onClick={introDone}>Skip, show me everything</button></div>
       </div>
       <div className="gs-cols">
         <div className="gs-card"><GuideFlip onDone={introDone} doneLabel="Done, show me everything" /></div>

@@ -19,6 +19,7 @@ import WhatsNew from './components/rack/WhatsNew'
 import AboutPanel from './components/rack/AboutPanel'
 import { useWhatsNewDue } from './lib/whatsNew'
 import BottomBar from './components/rack/BottomBar'
+import Logo from './components/ui/Logo'
 import { useIntro, introConnected, introDone } from './lib/intro'
 import { IntroScreen, GuideDialog } from './components/rack/GettingStarted'
 import { dismissWhatsNew } from './lib/whatsNew'
@@ -30,6 +31,7 @@ export default function App() {
   const viewport     = useViewport()
   const updateReady  = useUpdateAvailable()
   const [showSettings, setShowSettings] = useState(false)
+  const [logoHover, setLogoHover] = useState(false)
   // Phone, tablet and desktop each keep their own layout; follow the viewport.
   useEffect(() => { setViewport(viewport) }, [viewport, setViewport])
   // Only name a radio we have confirmed: the connected web receiver, or the local device that is in use.
@@ -62,7 +64,9 @@ export default function App() {
       {/* Top bar */}
       <header className="flex items-center gap-3 px-4 flex-shrink-0"
               style={{ minHeight: 42, paddingTop: 'env(safe-area-inset-top)', background: '#0b1215', borderBottom: '1px solid var(--border)', zIndex: 20 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 4, color: 'var(--text-primary)', flexShrink: 0 }}>
+        <span className="flex items-center gap-2" onPointerEnter={() => setLogoHover(true)} onPointerLeave={() => setLogoHover(false)}
+              style={{ fontFamily: 'var(--font-mono)', fontSize: fs(13), letterSpacing: 4, color: 'var(--text-primary)', flexShrink: 0 }}>
+          <Logo size={24} pulse={logoHover} />
           RADIANCE
         </span>
         <UpdateBadge />
