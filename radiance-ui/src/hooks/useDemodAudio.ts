@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { getConnection } from '../lib/signalr'
 import { Invoke } from '../lib/signalr'
 import { HubConnectionState } from '@microsoft/signalr'
-import { useReceiverStore, selectOnWeb } from '../store/receiverStore'
+import { useReceiverStore, selectOnWeb, selectTuned } from '../store/receiverStore'
 import { webAudio } from '../backends/web/webAudio'
 import { audioFx } from '../backends/web/audioFx'
 
@@ -50,12 +50,28 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
     return webAudio.onPlayingChange(setPlaying)
   }, [webMode])
 
+  // ── Output level ──────────────────────────────────────────────────────────
+
+  // Kept here so a player made later starts at the right level, not at full volume until something changes.
+  const levelRef = useRef({ volume: globalVolume, muted: globalMuted })
+
+  /** Silent while muted or while the recorder is replaying; otherwise the volume setting. */
+  const applyGain = useCallback(() => {
+    const gain = gainRef.current
+    if (!gain) return
+    const { volume, muted } = levelRef.current
+    gain.gain.setTargetAtTime(muted || webAudio.isDucked ? 0 : volume, gain.context.currentTime, 0.02)   // 20 ms ramp avoids clicks
+  }, [])
+
+  useEffect(() => webAudio.onDuckChange(applyGain), [applyGain])
+
   // ── Audio context init ────────────────────────────────────────────────────
 
   function ensureContext(): AudioContext {
     if (!ctxRef.current || ctxRef.current.state === 'closed') {
       const ctx  = new AudioContext({ sampleRate: SAMPLE_RATE })
       const gain = ctx.createGain()
+      gain.gain.value = levelRef.current.muted || webAudio.isDucked ? 0 : levelRef.current.volume
       gain.connect(ctx.destination)
       ctxRef.current  = ctx
       gainRef.current = gain
@@ -76,7 +92,7 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
       data[i] = view.getInt16(i * 2, true) / INT16_MAX
     }
     // Decoders and the waveform listen to the demodulator you are tuned to, whatever kind of radio it is.
-    if (useReceiverStore.getState().state.view.activeDemodId === id) {
+    if (selectTuned(useReceiverStore.getState())?.id === id) {
       webAudio.tap(data.slice(), SAMPLE_RATE)
       // The listening clean-up (noise reduction, blanker, notch) applies to what you hear, as on a web receiver.
       if (audioFx.active) audioFx.process(data, SAMPLE_RATE)
@@ -151,13 +167,9 @@ export function useDemodAudio(demodId: string, globalVolume: number, globalMuted
   // ── Sync global volume / mute to gain node ────────────────────────────────
 
   useEffect(() => {
-    if (!gainRef.current) return
-    gainRef.current.gain.setTargetAtTime(
-      globalMuted ? 0 : globalVolume,
-      gainRef.current.context.currentTime,
-      0.02,   // 20 ms ramp — avoids clicks on mute/unmute
-    )
-  }, [globalVolume, globalMuted])
+    levelRef.current = { volume: globalVolume, muted: globalMuted }
+    applyGain()
+  }, [globalVolume, globalMuted, applyGain])
 
   // ── Cleanup on unmount ────────────────────────────────────────────────────
 

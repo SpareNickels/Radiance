@@ -78,6 +78,7 @@ class WebAudio {
   private volume = 0.75
   private muted = false
   private ducked = false
+  private duckListeners = new Set<(on: boolean) => void>()
 
   /** Latest buffer health reported by the worklet (for diagnostics). */
   stats = { fillSec: 0, underruns: 0, trim: 0 }
@@ -132,6 +133,15 @@ class WebAudio {
   setDuck(on: boolean) {
     this.ducked = on
     this.applyGain()
+    this.duckListeners.forEach(fn => fn(on))
+  }
+
+  /** Whether live audio is silenced just now, for players of their own (a local radio's demodulators) to follow. */
+  get isDucked() { return this.ducked }
+
+  onDuckChange(fn: (on: boolean) => void) {
+    this.duckListeners.add(fn)
+    return () => { this.duckListeners.delete(fn) }
   }
 
   private applyGain() {
