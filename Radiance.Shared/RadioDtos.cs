@@ -95,6 +95,10 @@ public record DeviceState(
     RadioCapabilities? Capabilities,
     DemodDescriptor[] Demods);
 
+/// <summary>One connected device, as owners see it. Listening holds the ids of the demodulators it is playing.</summary>
+public record PresenceEntry(
+    string ConnectionId, string Name, string Role, bool Guest, bool CanRetune, bool Local, string Device, DateTimeOffset Since, string[] Listening);
+
 /// <summary>A radio the server can open. Id is "backend:serial" and is what Connect takes.</summary>
 public record DeviceInfo(string Id, string Backend, string Name, string Serial, bool InUse);
 
@@ -126,8 +130,22 @@ public record DemodDescriptor(
     double SquelchDb,
 
     /// <summary>Whether squelch is active for this demodulator.</summary>
-    bool SquelchEnabled);
+    bool SquelchEnabled,
+
+    /// <summary>Who made it: only they and owners may change or remove it. Empty when nobody is recorded.</summary>
+    string MadeById = "",
+
+    /// <summary>The maker's name, for display.</summary>
+    string MadeBy = "");
 
 // ── Enumerations ───────────────────────────────────────────────────────────────
 
 public enum DemodMode { AM, FM, NFM, WFM, USB, LSB, CW, DSBSC }
+
+/// <summary>A device asking for the controls.</summary>
+public record ControlAsk(string Name, string Device, bool You, double ExpiresInSec);
+
+/// <summary>Who is at the controls, as one connection sees it. <paramref name="HolderConnections"/> is filled for owners only.</summary>
+public record ControlState(
+    bool Held, string HolderName, string HolderDevice, bool HolderLocal, bool You, bool YourAccount,
+    double? IdleInSec, double? EndsInSec, ControlAsk? Ask, bool CanTake, bool CanRequest, string[] HolderConnections);

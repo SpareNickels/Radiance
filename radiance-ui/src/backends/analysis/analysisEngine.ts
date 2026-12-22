@@ -3,7 +3,7 @@
 
 import { create } from 'zustand'
 import { webAudio } from '../web/webAudio'
-import { useReceiverStore } from '../../store/receiverStore'
+import { useReceiverStore, selectOnWeb, selectTuned } from '../../store/receiverStore'
 import { FeatureExtractor } from './features'
 import { classify, findPeriod, type Guess, type Measures } from './classify'
 import { GuessSmoother } from './smooth'
@@ -40,7 +40,7 @@ function begin() {
   let lastMetric: { signalDbm: number; noiseFloorDbm: number } | null = null
   const un1 = webAudio.subscribe((samples, rate) => fx.push(samples, rate, Date.now()))
   const un2 = webAudio.onReset(() => { fx.reset(); smoother.reset() })
-  const un3 = useReceiverStore.getState().subscribeMetrics(m => { lastMetric = m })
+  const un3 = useReceiverStore.getState().subscribeMetrics(m => { const st = useReceiverStore.getState(); if (selectOnWeb(st) || m.demodId === selectTuned(st)?.id) lastMetric = m })
   const timer = setInterval(() => {
     if (lastMetric) {
       levels.signal.push(lastMetric.signalDbm); levels.noise.push(lastMetric.noiseFloorDbm)

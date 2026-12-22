@@ -48,6 +48,9 @@ builder.Services.AddSignalR(o =>
 builder.Services.AddSingleton<IRadioBackend, SdrPlayBackend>();
 if (builder.Configuration.GetValue<bool>("Radio:Simulated")) builder.Services.AddSingleton<IRadioBackend, SimulatedBackend>();
 builder.Services.AddSingleton<RadioService>();
+builder.Services.AddSingleton<PresenceService>();
+builder.Services.AddSingleton(new ControlDesk(TimeProvider.System));
+builder.Services.AddHostedService<ControlHost>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogService>());
 builder.Services.AddSingleton<EibiService>();

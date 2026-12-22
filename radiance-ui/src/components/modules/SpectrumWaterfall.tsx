@@ -5,7 +5,7 @@ import {
   selectHardware,
   selectView,
   selectDemods,
-  selectActiveDemod, selectOnWeb } from '../../store/receiverStore'
+  selectTuned, selectOnWeb } from '../../store/receiverStore'
 import { type WaterfallLine } from '../../types/radio'
 import { subscribeStep, sharedStepHz } from '../../lib/sharedStep'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
@@ -91,7 +91,7 @@ export default function SpectrumWaterfall() {
   const hardware        = useReceiverStore(selectHardware)
   const view            = useReceiverStore(selectView)
   const demods          = useReceiverStore(selectDemods)
-  const activeDemod     = useReceiverStore(selectActiveDemod)
+  const activeDemod     = useReceiverStore(selectTuned)
   const createDemod     = useReceiverStore(s => s.createDemod)
   const updateDemod     = useReceiverStore(s => s.updateDemod)
   const setActiveDemod  = useReceiverStore(s => s.setActiveDemod)
@@ -185,7 +185,8 @@ export default function SpectrumWaterfall() {
   useEffect(() => {
     callbacksRef.current.OnWaterfallClick = async (clickedHz: number) => {
       if (notchArmedRef.current) { placeNotch.current(clickedHz); return }   // this click places the notch, not a tune
-      if (activeDemod) {
+      // The channel the Tuner is showing, so a click never adds a second one beside it.
+      if (selectTuned(useReceiverStore.getState())) {
         // Move the active demod to the clicked frequency, keeping its mode/filter.
         // updateDemod handles out-of-span by retuning the hardware if needed.
         await tuneTo({ hz: clickedHz })
@@ -348,8 +349,8 @@ export default function SpectrumWaterfall() {
       // Zooming in closes in on the tuned frequency (when it is in view); zooming out keeps the middle.
       let c = (zs + ze) / 2
       if (dir > 0) {
-        const { demods, hardware: hw } = st.state
-        const d = demods.find(x => x.id === st.state.view.activeDemodId) ?? demods[0]
+        const { hardware: hw } = st.state
+        const d = selectTuned(st)
         if (d && hw.sampleRateHz > 0) {
           const f = (d.frequencyHz - (hw.hwCenterHz - hw.sampleRateHz / 2)) / hw.sampleRateHz
           if (f > zs && f < ze) c = f
@@ -373,7 +374,7 @@ export default function SpectrumWaterfall() {
   }, [webZoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Filter width, from the active demod. Steps along a ladder that is fine at CW widths.
-  const demod = onWeb ? activeDemod ?? demods[0] : activeDemod
+  const demod = activeDemod
   const pMode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : 0
   const audioRate = useWebDetails(s => s.details.audioRateHz)

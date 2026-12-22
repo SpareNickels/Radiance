@@ -9,6 +9,7 @@ import { audibility, retainMuf, useMufMap, type Audibility } from '../../lib/aud
 import { useSpectrumLabels } from '../../lib/spectrumLabels'
 import { usePeakStore, retainPeaks } from '../../lib/peakService'
 import { tuneTo } from '../../lib/radio'
+import { useOutOfReach, OUT_OF_REACH } from '../../hooks/useOutOfReach'
 import { chipBtn, hint, label8 } from './modeStyles'
 import { fs } from '../../lib/fs'
 import type { DemodMode } from '../../types/radio'
@@ -43,6 +44,7 @@ export default function OnAirPanel() {
   const live = useReceiverStore(s => s.connectionStatus === 'Receiving')
   const hw = useReceiverStore(s => s.state.hardware)
   const tunedHz = useReceiverStore(s => selectTuned(s)?.frequencyHz)
+  const outOfReach = useOutOfReach()
   const { data, status, load } = useEibi()
   const loc = useRadioLocation()
   const [view, setView] = useModuleSetting<'now' | 'sched'>('OnAirPanel', 'view', 'now')
@@ -234,8 +236,8 @@ export default function OnAirPanel() {
               background: tunedHere ? 'linear-gradient(180deg, #1a2e38 0%, #0e1e28 100%)' : '#0a0d0f',
               border: `1px solid ${tunedHere ? 'var(--accent-dim)' : 'var(--border)'}`,
             }}>
-              <button onClick={() => listen(e, first)} title={`Tune ${first} kHz`}
-                      style={{ ...mono, display: 'flex', gap: 6, width: '100%', padding: 0, background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', fontSize: fs(10), color: tunedHere ? 'var(--accent)' : 'var(--text-primary)' }}>
+              <button onClick={() => listen(e, first)} title={outOfReach(first * 1000) ? OUT_OF_REACH : `Tune ${first} kHz`}
+                      style={{ ...mono, display: 'flex', gap: 6, width: '100%', padding: 0, background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', opacity: outOfReach(first * 1000) ? 0.4 : 1, fontSize: fs(10), color: tunedHere ? 'var(--accent)' : 'var(--text-primary)' }}>
                 <span title={s.heard.length ? 'A carrier is on the waterfall at this frequency' : 'No carrier seen'}
                       style={{ color: s.heard.length ? 'var(--ok, #6fcf97)' : 'transparent' }}>●</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.station}</span>
@@ -257,7 +259,7 @@ export default function OnAirPanel() {
                 <span style={{ flex: 1 }} />
                 {s.khz.slice(0, 6).map(k => (
                   <button key={k} onClick={() => listen(e, k)} title={`Tune ${k} kHz${s.heard.includes(k) ? ' (carrier seen)' : ''}${s.closed.get(k) ? `. Unlikely: ${s.closed.get(k)}` : ''}`}
-                          style={{ ...mono, fontSize: fs(9), padding: '1px 4px', cursor: 'pointer', background: 'transparent', opacity: s.closed.has(k) && !s.heard.includes(k) ? 0.45 : 1,
+                          style={{ ...mono, fontSize: fs(9), padding: '1px 4px', cursor: 'pointer', background: 'transparent', opacity: outOfReach(k * 1000) || (s.closed.has(k) && !s.heard.includes(k)) ? 0.45 : 1,
                                    border: `1px solid ${tunedHz !== undefined && Math.abs(tunedHz - k * 1000) < 600 ? 'var(--accent)' : 'var(--border)'}`,
                                    color: s.heard.includes(k) ? 'var(--ok, #6fcf97)' : 'var(--text-primary)' }}>{k}</button>
                 ))}

@@ -4,7 +4,13 @@ import GoogleSetup from './GoogleSetup'
 import { addPerson, editPerson, loadPeople, removePerson, saveAuth, type AuthSettings, type PeopleState, type PersonRow } from '../../lib/manage'
 
 type Access = 'listen' | 'tune' | 'owner'
-const ACCESS: [Access, string][] = [['listen', 'Listen only'], ['tune', 'Listen and tune'], ['owner', 'Full control']]
+const ACCESS: [Access, string][] = [['listen', 'Listener'], ['tune', 'Operator'], ['owner', 'Owner']]
+/** Said under the choice, since a name alone does not tell what it allows. */
+const MEANS: Record<Access, string> = {
+  listen: 'Listens, and tunes within what the radio is covering.',
+  tune:   'Can also take the controls when they are free, or ask for them.',
+  owner:  'Can take the controls at any time, and manages the radio and people.',
+}
 const accessOf = (u: { role: string; canTune: boolean }): Access => u.role === 'owner' ? 'owner' : u.canTune ? 'tune' : 'listen'
 const accessLabel = (u: PersonRow) => ACCESS.find(([a]) => a === accessOf(u))![1]
 
@@ -104,6 +110,7 @@ function PersonForm({ user, onDone }: { user?: PersonRow; onDone: () => void }) 
           {ACCESS.map(([a, label]) => <option key={a} value={a}>{label}</option>)}
         </select>
       </Field>
+      <div className="st-note">{MEANS[f.access]}</div>
       <Field label={user ? 'New password' : 'Password'}><input className="st-input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" placeholder={user ? 'leave empty to keep' : '8 or more characters'} /></Field>
       <Field label="Google address"><input className="st-input" type="email" value={f.email} onChange={set('email')} placeholder="optional" /></Field>
       {err && <div className="login-error" role="alert">{err}</div>}

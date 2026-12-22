@@ -5,6 +5,7 @@
 // `tuneTo`, so passband defaults and demod bookkeeping live in exactly one place.
 
 import { useReceiverStore, selectBackend, selectTuned } from '../store/receiverStore'
+import { canChangeDemod, isDeviceDemod } from './demodOwner'
 import { PASSBANDS, type PresetMode } from './bands'
 import type { DemodMode } from '../types/radio'
 import { ensureBandFor } from './bandSwitch'
@@ -33,7 +34,9 @@ async function doTune(req: TuneRequest): Promise<void> {
   // An OpenWebRX shows one band at a time: a frequency in another band switches to it first (anything else passes straight through).
   if (!(await ensureBandFor(req.hz))) return
   const s = useReceiverStore.getState()
-  const demod = selectTuned(s)
+  // A selected channel that is someone else's is only listened to: tuning from here goes to this device's own.
+  const shown = selectTuned(s)
+  const demod = !shown || canChangeDemod(shown) ? shown : s.state.demods.find(isDeviceDemod)
   const mode = req.mode ?? demod?.mode
   if (!mode) return
   const modeChanged = !!demod && mode !== demod.mode

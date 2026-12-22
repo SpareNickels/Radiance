@@ -1,3 +1,4 @@
+import { isOwner, useAuth } from '../../lib/auth'
 import { useState } from 'react'
 import { useLayoutStore, MAX_COLUMNS, editDirty } from '../../store/layoutStore'
 import { MODULE_REGISTRY, MODULE_ROLES, EFFECT_LABEL } from '../../types/radio'
@@ -13,6 +14,7 @@ const sectionHead = {
 /** Docked layout editor: a palette of modules (tap to add or remove) plus columns and saved layouts.
  *  Moving a module happens on the module itself, by its drag handle. */
 export default function LayoutEditor() {
+  const owner = useAuth(a => isOwner(a.me))
   const {
     layout, presets, viewport, editBase,
     setColumns, setColumnFit, addModule, removeModule, reset,
@@ -107,7 +109,7 @@ export default function LayoutEditor() {
           <div key={role}>
             <div style={sectionHead}>{role}</div>
             <div className="le-col">
-              {MODULE_REGISTRY.filter(m => m.role === role).map(m => {
+              {MODULE_REGISTRY.filter(m => m.role === role && (owner || !m.ownerOnly)).map(m => {
                 const placed = placedIds.has(m.id)
                 return (
                   <button key={m.id} className={`le-module ${placed ? 'placed' : ''}`}

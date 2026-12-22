@@ -62,7 +62,7 @@ export default function GoogleSetup({ settings, onChange, onClose }: { settings:
       <div className="st-section">Who may sign in</div>
       <div className="bk-hint">
         People you add in the list above, using the Google address you gave them. To let in a whole club or company, list its domain
-        too: anyone with a verified address there joins as a viewer. Public services such as gmail.com are not allowed.
+        too: anyone with a verified address there joins as a listener. Public services such as gmail.com are not allowed.
       </div>
       <label className="usr-field"><span>Domains</span><input className="st-input" value={domains} onChange={e => setDomains(e.target.value)} placeholder="optional: myclub.org" autoCapitalize="none" /></label>
 

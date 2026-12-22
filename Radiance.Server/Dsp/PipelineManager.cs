@@ -246,8 +246,10 @@ public sealed class PipelineManager : IDisposable
     /// </summary>
     private void OnIqBlock(IqBlock block)
     {
+        // One the radio has moved away from gets nothing: shifting to it would fold some other signal into its audio.
         foreach (var (_, demod) in _demods)
-            demod.Process(block);
+            if (Math.Abs(demod.FrequencyHz - _source.HwCenterHz) <= _source.SampleRateHz / 2)
+                demod.Process(block);
     }
 
     // ── Event forwarders ──────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ function sLabel(dbm: number): string {
 }
 
 export default function SignalMeter() {
-  const live       = useReceiverStore(s => s.state.demods.length > 0)
+  const live       = useReceiverStore(s => !!selectTuned(s))
   const remoteAgc  = useCapabilities().has('remoteAgc')
   const subscribe  = useReceiverStore(s => s.subscribeMetrics)
   // An OpenWebRX reports a level relative to its own full scale, not dBm, so S-units would be made up: show plain dB.
@@ -46,9 +46,9 @@ export default function SignalMeter() {
   const [notchHz, setNotchHz] = useModuleSetting<number | null>(FX_ID, 'notchHz', null)
 
   useEffect(() => subscribe(m => {
-    // A radio on this computer reports every channel: show the one you are tuned to.
+    // A radio on this computer reports every channel: show the one you are tuned to, never another device's.
     const st = useReceiverStore.getState(), t = selectTuned(st)
-    if (!selectOnWeb(st) && t && m.demodId !== t.id) return
+    if (!selectOnWeb(st) && m.demodId !== t?.id) return
     if (typeof m.signalDbm !== 'number') return
     setDbm(m.signalDbm); setSnr(m.snrDb)
     peak.current = Math.max(m.signalDbm, peak.current - 1.5)       // slow-falling peak hold

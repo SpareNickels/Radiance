@@ -3,6 +3,7 @@ import { useReceiverStore, selectTuned, selectOnWeb } from '../../store/receiver
 import { useFt8Store, ft8Engine } from '../../backends/ft8/ft8Engine'
 import { PROTOCOLS, type Ft8Mode } from '../../backends/ft8/snr'
 import { tuneTo } from '../../lib/radio'
+import { useOutOfReach, OUT_OF_REACH } from '../../hooks/useOutOfReach'
 import CallsignText from '../CallsignText'
 import { fs } from '../../lib/fs'
 
@@ -63,6 +64,7 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
   const hasRadio    = useReceiverStore(s => !selectOnWeb(s) && !!s.radio)
   const live        = !!demod
   const canTune     = live || hasRadio
+  const outOfReach  = useOutOfReach()
   const setView    = useReceiverStore(s => s.web.setView)
 
   const enabled = useFt8Store(s => s.enabled)
@@ -126,8 +128,8 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
       <div style={label8}>Band (USB, standard {NAME} frequency)</div>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${BANDS.length}, 1fr)`, gap: 3, marginBottom: 8 }}>
         {BANDS.map(b => (
-          <button key={b.label} style={chipBtn(nearFt8?.label === b.label, !canTune)} disabled={!canTune}
-                  title={`${b.mhz.toFixed(3)} MHz USB`} onClick={() => goBand(b.mhz)}>{b.label}</button>
+          <button key={b.label} style={chipBtn(nearFt8?.label === b.label, !canTune || outOfReach(b.mhz * 1e6))} disabled={!canTune}
+                  title={outOfReach(b.mhz * 1e6) ? OUT_OF_REACH : `${b.mhz.toFixed(3)} MHz USB`} onClick={() => goBand(b.mhz)}>{b.label}</button>
         ))}
       </div>
 

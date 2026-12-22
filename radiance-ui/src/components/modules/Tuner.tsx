@@ -5,6 +5,7 @@ import { useWebDetails } from '../../backends/web/webDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
 import {
   DEFAULT_NYQUIST, WIDE_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
+  FREQ_UNITS, formatIn, type FreqUnit,
   type Preset, type PresetMode,
 } from '../../lib/bands'
 import RackModule from '../rack/RackModule'
@@ -14,6 +15,8 @@ import { useModuleSize } from '../../lib/moduleSize'
 import { useModuleSetting, useReadoutStyle } from '../../store/settingsStore'
 import Readout, { READOUT_OPTION } from '../ui/Readout'
 import { tuneTo } from '../../lib/radio'
+import { useControls } from '../../lib/controls'
+import { useOutOfReach, OUT_OF_REACH } from '../../hooks/useOutOfReach'
 import { bandStackFor } from '../../store/tuneHistory'
 import { fs } from '../../lib/fs'
 import { Slider, Segmented } from '../ui/Controls'
@@ -74,6 +77,11 @@ export default function Tuner() {
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { if (editing) inputRef.current?.select() }, [editing])
 
+  // The radio moved away from what this device was on: say so, and stop until something new is tuned.
+  const lost = useControls(s => s.lost)
+  const outOfReach = useOutOfReach()
+  const gone = !isWeb && !demod ? lost : null
+  useEffect(() => { if (lost) stop() }, [lost])   // eslint-disable-line react-hooks/exhaustive-deps
   const hz   = demod?.frequencyHz ?? (!isWeb && radio ? hardware.hwCenterHz : 0)
   const mode = demod ? toPresetMode(demod.mode) : 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : live ? PASSBANDS[mode][1] - PASSBANDS[mode][0] : 0
@@ -171,7 +179,7 @@ export default function Tuner() {
   }
 
   function commitEdit() {
-    const parsed = parseFrequency(text)
+    const parsed = parseFrequency(text, unit)
     setEditing(false)
     if (parsed) tune(parsed)
   }
@@ -180,6 +188,16 @@ export default function Tuner() {
   const cond = size === 'condensed'
   const [keyboard] = useModuleSetting('Tuner', 'keyboard', true)
   const look = useReadoutStyle('Tuner')
+  const [unit, setUnit] = useModuleSetting<FreqUnit>('Tuner', 'unit', 'MHz')
+
+  const typed = parseFrequency(text, unit)
+
+  function nextUnit() {
+    const next = FREQ_UNITS[(FREQ_UNITS.indexOf(unit) + 1) % FREQ_UNITS.length]
+    // An untouched box follows the unit; a number someone typed is left alone and now means the new unit.
+    if (editing && text === formatIn(hz, unit)) setText(formatIn(hz, next))
+    setUnit(next)
+  }
 
   // Keyboard: ←/→ tune by the step, ↑/↓ change bandwidth; Shift = 10× / 5× bigger jumps.
   // Active anywhere on the page except while typing in a text field.
@@ -228,28 +246,39 @@ export default function Tuner() {
     >
       {/* Frequency */}
       <div style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid var(--border)' }} onWheel={onWheel}>
-        {editing ? (
-          <input
-            ref={inputRef} value={text} autoFocus
-            onChange={e => setText(e.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(false) }}
-            placeholder="7.2  ·  7200k"
-            style={{
-              width: '100%', boxSizing: 'border-box', background: '#06090b', border: '1px solid var(--accent-dim)',
-              color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: fs(24), padding: '2px 6px', outline: 'none',
-            }}
-          />
-        ) : (
-          <Readout look={look} px={26} unit="MHz" title="Click to type a frequency · scroll to step"
-                   text={live ? (hz / 1e6).toFixed(4) : '—.————'}
-                   style={{ cursor: live ? 'text' : 'default', opacity: live ? 1 : 0.4 }}
-                   onClick={() => { if (live) { setText((hz / 1e6).toFixed(4)); setEditing(true) } }} />
+        <div className="tn-freq">
+          {editing ? (
+            <input
+              ref={inputRef} value={text} autoFocus inputMode="decimal" aria-label={`Frequency in ${unit}`}
+              onChange={e => setText(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(false) }}
+              style={{
+                flex: 1, minWidth: 0, boxSizing: 'border-box', background: '#06090b', border: '1px solid var(--accent-dim)',
+                color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: fs(24), padding: '2px 6px', outline: 'none',
+              }}
+            />
+          ) : (
+            <Readout look={look} px={26} title="Click to type a frequency · scroll to step"
+                     text={live && !gone ? formatIn(hz, unit) : '—.————'}
+                     style={{ flex: 1, minWidth: 0, cursor: live ? 'text' : 'default', opacity: live ? 1 : 0.4 }}
+                     onClick={() => { if (live) { setText(formatIn(hz, unit)); setEditing(true) } }} />
+          )}
+          {/* Keeping the pointer down from moving focus lets the unit change while the box stays open. */}
+          <button className="rack-tool-btn tn-unit" onPointerDown={e => e.preventDefault()} onClick={nextUnit}
+                  title="Unit shown and typed. Press to change">{unit}</button>
+        </div>
+        {editing && (
+          <div className="freq-sub" role="status">
+            {typed === null ? 'Type a number' : `Tunes to ${formatIn(typed, 'MHz')} MHz`}
+          </div>
         )}
         <div className="freq-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>{live ? `${mode} · ${width} Hz` : isWeb ? 'NOT CONNECTED' : 'NO RADIO CONNECTED'}</span>
+          {gone
+            ? <span role="alert" style={{ color: 'var(--warn)' }}>{formatIn(gone.hz, 'MHz')} MHz is no longer covered. Tune again</span>
+            : <span>{live ? `${mode} · ${width} Hz` : isWeb ? 'NOT CONNECTED' : 'NO RADIO CONNECTED'}</span>}
           <span style={{ color: band ? 'var(--accent)' : 'var(--text-dim)' }}>
-            {band ? `${band.name} ${band.kind === 'ham' ? 'amateur' : band.kind === 'time' ? 'time signal' : 'broadcast'}` : ''}
+            {band && !gone ? `${band.name} ${band.kind === 'ham' ? 'amateur' : band.kind === 'time' ? 'time signal' : 'broadcast'}` : ''}
           </span>
         </div>
       </div>
@@ -316,8 +345,8 @@ export default function Tuner() {
           <div style={label8}>{g.title}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(38px, 1fr))', gap: 3 }}>
             {g.presets.filter(inRange).map(p => (
-              <button key={p.label} style={{ ...presetBtn, opacity: live ? 1 : 0.4 }} disabled={!live}
-                      onClick={() => applyPreset(p)} title={`${p.kHz} kHz ${p.mode}`}>{p.label}</button>
+              <button key={p.label} style={{ ...presetBtn, opacity: live && !outOfReach(p.kHz * 1000) ? 1 : 0.4 }} disabled={!live}
+                      onClick={() => applyPreset(p)} title={outOfReach(p.kHz * 1000) ? OUT_OF_REACH : `${p.kHz} kHz ${p.mode}`}>{p.label}</button>
             ))}
           </div>
         </div>

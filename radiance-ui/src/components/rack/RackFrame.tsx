@@ -10,6 +10,8 @@ import TuneHistory from '../modules/TuneHistory'
 import RadioControl from '../modules/RadioControl'
 import MemoryPanel from '../modules/MemoryPanel'
 import DemodPanel from '../modules/DemodPanel'
+import PresencePanel from '../modules/PresencePanel'
+import { isOwner, useAuth } from '../../lib/auth'
 import RadioPicker from '../modules/RadioPicker'
 import Waveform from '../modules/Waveform'
 import Tuner from '../modules/Tuner'
@@ -35,6 +37,7 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   RadioControl,
   MemoryPanel,
   DemodPanel,
+  PresencePanel,
   RadioPicker,
   Waveform,
   Tuner,
@@ -73,6 +76,7 @@ export default function RackFrame() {
   // Show only what makes sense for the active source. While editing the layout
   // everything is shown so drag/drop indexes stay aligned with the saved layout.
   const caps = useCapabilities()
+  const owner = useAuth(a => isOwner(a.me))
   const dragState = useRef<{
     moduleId:  string
     fromCol:   number
@@ -255,6 +259,7 @@ export default function RackFrame() {
                 const Component = MODULE_COMPONENTS[slot.moduleId]
                 const def       = MODULE_REGISTRY.find(m => m.id === slot.moduleId)
                 if (!Component || !def) return null
+                if (def.ownerOnly && !owner) return null
                 if (isLocked && !meets(def.requires, caps)) return null
 
                 const el = ELASTIC[slot.moduleId]

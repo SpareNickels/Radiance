@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { mayMoveRadio } from './controls'
 
 // Who is using this Radiance? The server decides: someone at the computer that runs it is the owner without signing in,
 // anyone else signs in with a username and password or with Google. If the server has no sign-in at all (static hosting,
@@ -53,9 +54,12 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 }))
 
+/** Is this an owner? A server without sign-in treats everyone as one. */
+export const isOwner = (me: Me | null): boolean => me === null || me.user === null || me.user.role === 'owner'
+
 /** What this account may do, in the words shown to its owner. */
 export function roleLabel(user: NonNullable<Me['user']>): string {
-  return user.role === 'owner' ? 'Full control' : user.canTune ? 'Listen and tune' : 'Listen only'
+  return user.role === 'owner' ? 'Owner' : user.canTune ? 'Operator' : 'Listener'
 }
 
 export interface ApiResult<T> { data?: T; error?: string }
@@ -81,10 +85,13 @@ export async function api<T = unknown>(method: string, url: string, body?: unkno
 }
 
 /**
- * May this person move the shared radio's span? Owners always; a viewer only if the owner allowed it ("May retune the radio" in the server window). A server without sign-in
+ * May this device move the shared radio's span? See the controls; without them, owners always and operators too. A server without sign-in
  * (static hosting, an older server) leaves the page as it was, so everything is allowed there.
  */
 export function canRetune(): boolean {
+  // With controls, only the device holding them (or one that may pick up free ones) moves the radio.
+  const may = mayMoveRadio()
+  if (may !== null) return may
   const me = useAuth.getState().me
   return me === null || me.user === null || me.user.role === 'owner' || me.user.canTune
 }

@@ -1113,7 +1113,36 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 .update-badge:hover { border-color: var(--accent); }
 @media (max-width: 480px) { .update-badge__text { display: none; } .update-badge { padding: 2px 7px; } }
 
+/* Tuner: the frequency, with the unit it is shown and typed in beside it */
+.tn-freq { display: flex; align-items: stretch; gap: 6px; }
+.tn-unit { min-width: 52px; text-transform: none; }
+
+/* ── Who is at the controls ───────────────────────────────────────────────── */
+.controls-bar {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; flex-shrink: 0;
+  padding: 6px 12px; background: #14100a; border-bottom: 1px solid var(--warn); color: var(--text-primary);
+  font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(10px * var(--ts)));
+}
+.controls-yes { color: var(--accent); border-color: var(--accent-dim); }
+.controls-line {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; color: var(--text-secondary);
+  font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(10px * var(--ts)));
+}
+.controls-line > span { flex: 1; min-width: 12ch; }
+.controls-you { color: var(--accent); }
+.who-give { margin-top: 4px; width: auto; }
+
 /* ── Sign in and people ───────────────────────────────────────────────────── */
+/* Who's here */
+.who-row { padding: 6px 0; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(10px * var(--ts))); }
+.who-row:last-child { border-bottom: none; }
+.who-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.who-name { color: var(--text-primary); overflow-wrap: anywhere; }
+.who-tag { padding: 1px 6px; border: 1px solid var(--border-bright); border-radius: 8px; color: var(--text-secondary); }
+.who-tag--you { color: var(--accent); border-color: var(--accent-dim); }
+.who-off { margin-left: auto; }
+.who-sub { margin-top: 3px; color: var(--text-secondary); font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(9px * var(--ts))); }
+.who-meta { font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(9px * var(--ts))); color: var(--text-dim); }
 /* Top bar: a guest's "Sign in", or the signed-in person's initial and the menu under it. */
 .account-signin { color: var(--accent); border-color: var(--accent-dim); }
 .account { position: relative; }
@@ -1130,6 +1159,7 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
   box-shadow: 0 10px 30px rgba(0,0,0,0.6); font-family: var(--font-mono);
   font-size: max(var(--fs-floor), calc(10px * var(--ts)));
 }
+.account-btn.account-btn--owner { width: auto; padding: 0 10px; border-radius: 14px; letter-spacing: 1px; text-transform: uppercase; }
 .account-name { color: var(--text-primary); overflow-wrap: anywhere; }
 .account-role { color: var(--text-secondary); }
 @media (pointer: coarse), (max-width: 767px) { .account-btn { width: 40px; height: 40px; } }

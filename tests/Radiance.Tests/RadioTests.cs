@@ -54,10 +54,14 @@ public class RadioServiceTests
 {
     sealed class NoClient : IRadioClient
     {
+        public Task Controls(ControlState state) => Task.CompletedTask;
+        public Task DemodDropped(string id, double hz) => Task.CompletedTask;
         public Task DeviceList(DeviceInfo[] d) => Task.CompletedTask;
         public Task DeviceState(DeviceState s) => Task.CompletedTask;
         public Task WaterfallLine(WaterfallLine l) => Task.CompletedTask;
         public Task Metrics(string id, SignalMetrics m) => Task.CompletedTask;
+        public Task Presence(PresenceEntry[] p) => Task.CompletedTask;
+        public Task Removed() => Task.CompletedTask;
     }
     sealed class Clients : IHubClients<IRadioClient>
     {
@@ -78,7 +82,39 @@ public class RadioServiceTests
         public IGroupManager Groups => throw new NotSupportedException();
     }
 
+    [Fact]
+    public async Task Presence_shows_who_is_listening_and_can_end_a_connection()
+    {
+        var presence = new PresenceService(new Ctx());
+        var closed = new TaskCompletionSource();
+        presence.Join(new PresenceEntry("c1", "pat", "viewer", false, false, false, "iPhone, Safari", DateTimeOffset.UtcNow, []), () => closed.SetResult());
+
+        presence.Listening("c1", "d1", true);
+        presence.Listening("c1", "d1", true);
+        presence.Listening("c1", "d1", false);
+        Assert.Equal(["d1"], presence.List().Single().Listening);   // still playing it once
+        presence.Listening("c1", "d1", false);
+        Assert.Empty(presence.List().Single().Listening);
+
+        Assert.False(await presence.Remove("nobody"));
+        Assert.True(await presence.Remove("c1"));
+        Assert.Equal(closed.Task, await Task.WhenAny(closed.Task, Task.Delay(5000)));
+        presence.Leave("c1");
+        presence.Listening("c1", "d1", false);                     // a stream that ends after its connection is ignored
+        Assert.Empty(presence.List());
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1", "iPhone, Safari")]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0", "Windows, Edge")]
+    [InlineData("", "Unknown device")]
+    public void A_device_is_named_from_what_its_browser_says(string userAgent, string expected) =>
+        Assert.Equal(expected, PresenceService.DeviceName(userAgent));
+
     static RadioService Service() => new(new Ctx(), NullLogger<RadioService>.Instance, [new SimulatedBackend()]);
+
+    static readonly Action Allowed = () => { };
+    static readonly Action Refused = () => throw new HubException("not allowed");
 
     static CreateDemodCmd Demod(double hz) => new("", hz, DemodMode.AM, -5000, 5000);
 
@@ -124,14 +160,71 @@ public class RadioServiceTests
         using var radio = Service();
         radio.Connect(new ConnectCmd("", 100_000_000, 2_000_000));
 
-        radio.CreateDemod(Demod(100_200_000), mayRetune: false);                  // inside the span: fine for anyone
+        radio.CreateDemod(Demod(100_200_000), Refused);                  // inside the span: fine for anyone
         Assert.Equal(100_000_000, radio.GetState().HwCenterHz);
 
-        Assert.Throws<HubException>(() => radio.CreateDemod(Demod(145_000_000), mayRetune: false));
+        radio.CreateDemod(Demod(100_960_000), Refused);                            // near the edge, but still on screen
+        Assert.Equal(100_000_000, radio.GetState().HwCenterHz);
+
+        Assert.Throws<HubException>(() => radio.CreateDemod(Demod(145_000_000), Refused));
         Assert.Equal(100_000_000, radio.GetState().HwCenterHz);                   // and the span did not move
 
-        radio.CreateDemod(Demod(145_000_000), mayRetune: true);
+        radio.CreateDemod(Demod(145_000_000), Allowed);
         Assert.Equal(145_000_000, radio.GetState().HwCenterHz);
+    }
+
+    [Fact]
+    public void A_channel_the_radio_moves_away_from_is_removed_after_a_moment()
+    {
+        using var radio = Service();
+        radio.Connect(new ConnectCmd("", 100_000_000, 2_000_000));
+        var id = radio.CreateDemod(Demod(100_200_000), Refused);
+        var t = DateTimeOffset.UnixEpoch;
+
+        radio.SetHwCenter(145_000_000);
+        Assert.Empty(radio.DropUncovered(t));
+        radio.SetHwCenter(100_000_000);                       // swept past and back
+        Assert.Empty(radio.DropUncovered(t.AddSeconds(5)));
+
+        radio.SetHwCenter(145_000_000);
+        Assert.Empty(radio.DropUncovered(t.AddSeconds(6)));
+        Assert.Equal(id, Assert.Single(radio.DropUncovered(t.AddSeconds(10))).Id);
+        Assert.Empty(radio.GetState().Demods);
+    }
+
+    [Fact]
+    public void A_channel_can_be_changed_only_by_its_maker_or_an_owner()
+    {
+        using var radio = Service();
+        radio.Connect(new ConnectCmd("", 100_000_000, 2_000_000));
+        var pat = new DemodCaller("pat", "pat", false);
+        var guest = new DemodCaller("guest:abc", "Guest", false);
+        var owner = new DemodCaller("local", "This computer", true);
+
+        var id = radio.CreateDemod(Demod(100_200_000), Refused, pat);
+        Assert.Equal("pat", radio.GetState().Demods.Single().MadeBy);
+
+        var move = new UpdateDemodCmd(id, 100_300_000, DemodMode.AM, -5000, 5000);
+        Assert.Throws<HubException>(() => radio.UpdateDemod(move, Refused, guest));
+        Assert.Throws<HubException>(() => radio.SetSquelch(id, -50, true, guest));
+        Assert.Throws<HubException>(() => radio.DestroyDemod(id, guest));
+        Assert.Equal(100_200_000, radio.GetState().Demods.Single().FrequencyHz);
+
+        radio.UpdateDemod(move, Refused, pat);
+        radio.DestroyDemod(id, owner);
+        Assert.Empty(radio.GetState().Demods);
+    }
+
+    [Fact]
+    public void A_departing_guest_takes_only_their_own_channels()
+    {
+        using var radio = Service();
+        radio.Connect(new ConnectCmd("", 100_000_000, 2_000_000));
+        radio.CreateDemod(Demod(100_100_000), Refused, new DemodCaller("guest:abc", "Guest", false));
+        radio.CreateDemod(Demod(100_200_000), Refused, new DemodCaller("pat", "pat", false));
+
+        Assert.True(radio.DestroyDemodsOf("guest:abc"));
+        Assert.Equal("pat", radio.GetState().Demods.Single().MadeById);
     }
 
     [Fact]

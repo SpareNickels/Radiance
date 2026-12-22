@@ -10,7 +10,9 @@ import { useWebDetails } from './backends/web/webDetails'
 import { fs } from './lib/fs'
 import { useUpdateAvailable } from './lib/updateCheck'
 import UpdateBadge from './components/rack/UpdateBadge'
+import ControlsBar from './components/rack/ControlsBar'
 import AccountButton from './components/rack/AccountButton'
+import { usePresence } from './lib/presence'
 import { initAppUpdate } from './lib/appUpdate'
 import { useTuneHistory } from './store/tuneHistory'
 import { useOpenedLink, useShareHashSync } from './lib/shareLink'
@@ -31,6 +33,7 @@ export default function App() {
   const setViewport  = useLayoutStore(s => s.setViewport)
   const viewport     = useViewport()
   const updateReady  = useUpdateAvailable()
+  const removed      = usePresence(s => s.removed)
   const [showSettings, setShowSettings] = useState(false)
   const [logoHover, setLogoHover] = useState(false)
   // Phone, tablet and desktop each keep their own layout; follow the viewport.
@@ -100,6 +103,12 @@ export default function App() {
       {updateReady && (
         <button className="update-banner" onClick={() => location.reload()}>New interface changes are ready. Tap to refresh and use them</button>
       )}
+
+      {removed && (
+        <button className="update-banner" onClick={() => location.reload()}>The owner disconnected this device. Tap to reconnect</button>
+      )}
+
+      {intro !== 'welcome' && <ControlsBar />}
 
       {intro === 'hint' && (
         <div className="intro-hint" role="status">

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { roleLabel, useAuth } from '../../lib/auth'
 
 /**
- * The top bar's sign-in corner, for someone using Radiance from another device: a guest gets a "Sign in" button, a
- * signed-in person gets their initial, which opens who they are and "Sign out". At the server computer, or on a
- * server without sign-in, there is nothing to show.
+ * The top bar's account corner. A guest gets a "Sign in" button and a signed-in person their initial, which opens who
+ * they are and "Sign out". At the server computer nobody has to sign in, so it says they are being treated as the owner.
+ * A server without sign-in shows nothing.
  */
 export default function AccountButton() {
   const me = useAuth(s => s.me)
@@ -23,23 +23,35 @@ export default function AccountButton() {
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc) }
   }, [open])
 
-  if (!me || me.local) return null
+  if (!me) return null
   if (me.guest) return (
     <button className="rack-tool-btn account-signin" onClick={showLogin} title="You are a guest. Sign in to do more">Sign in</button>
   )
   if (!me.user) return null
+  // "local" is the server's name for someone at its own computer who has not signed in.
+  const atServer = me.user.id === 'local'
+  const label = atServer ? 'You are the owner: this is the computer that runs Radiance' : `Signed in as ${me.user.name}`
 
   return (
     <div className="account" ref={box}>
-      <button className="account-btn" onClick={() => setOpen(o => !o)} aria-expanded={open}
-              aria-label={`Signed in as ${me.user.name}`} title={`Signed in as ${me.user.name}`}>
-        {me.user.name.charAt(0).toUpperCase()}
+      <button className={atServer ? 'account-btn account-btn--owner' : 'account-btn'} onClick={() => setOpen(o => !o)} aria-expanded={open}
+              aria-label={label} title={label}>
+        {atServer ? 'Owner' : me.user.name.charAt(0).toUpperCase()}
       </button>
       {open && (
         <div className="account-menu" role="dialog" aria-label="Your account">
-          <div className="account-name">{me.user.name}</div>
-          <div className="account-role">{roleLabel(me.user)}</div>
-          <button className="rack-tool-btn" onClick={() => void logout()}>Sign out</button>
+          {atServer ? (
+            <>
+              <div className="account-name">Owner</div>
+              <div className="account-role">This is the computer that runs Radiance, so you have full control here without signing in.</div>
+            </>
+          ) : (
+            <>
+              <div className="account-name">{me.user.name}</div>
+              <div className="account-role">{roleLabel(me.user)}</div>
+              <button className="rack-tool-btn" onClick={() => void logout()}>Sign out</button>
+            </>
+          )}
         </div>
       )}
     </div>

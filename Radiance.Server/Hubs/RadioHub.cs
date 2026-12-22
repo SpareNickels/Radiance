@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Radiance.Server.Auth;
@@ -27,10 +28,15 @@ public class RadioHub : Hub<IRadioClient>
 {
     private readonly RadioService _radio;
     private readonly ILogger<RadioHub> _log;
+    private readonly PresenceService _presence;
 
-    public RadioHub(RadioService radio, ILogger<RadioHub> log)
+    private readonly ControlDesk _controls;
+
+    public RadioHub(RadioService radio, PresenceService presence, ControlDesk controls, ILogger<RadioHub> log)
     {
         _radio = radio;
+        _controls = controls;
+        _presence = presence;
         _log = log;
     }
 
@@ -43,6 +49,27 @@ public class RadioHub : Hub<IRadioClient>
     public override async Task OnConnectedAsync()
     {
         await base.OnConnectedAsync();
+
+        var user = Context.User!;
+        var http = Context.GetHttpContext();
+        var owner = user.IsInRole(Roles.Owner);
+        var context = Context;
+        if (owner) await Groups.AddToGroupAsync(Context.ConnectionId, PresenceService.Owners);
+        _presence.Join(new PresenceEntry(
+            Context.ConnectionId, user.Identity?.Name ?? "Someone", owner ? Roles.Owner : Roles.Viewer,
+            user.FindFirstValue(ClaimTypes.NameIdentifier) == AuthSetup.GuestId, AuthSetup.CanTune(user),
+            http is not null && LocalRequest.Is(http), PresenceService.DeviceName(http?.Request.Headers.UserAgent.ToString() ?? ""),
+            DateTimeOffset.UtcNow, []), context.Abort);
+
+        var account = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        var device = http?.Request.Query["device"].ToString() is { Length: > 0 and <= 64 } d ? d : Context.ConnectionId;
+        _controls.Join(Context.ConnectionId, new ControlSeat(
+            $"{account}|{device}", account, user.Identity?.Name ?? "Someone",
+            PresenceService.DeviceName(http?.Request.Headers.UserAgent.ToString() ?? ""),
+            owner ? ControlLevel.Owner : AuthSetup.CanTune(user) ? ControlLevel.Operator : ControlLevel.Listener,
+            http is not null && LocalRequest.Is(http)));
+        await Clients.Caller.Controls(_controls.For(Context.ConnectionId));
+
         await Clients.Caller.DeviceState(_radio.GetState());
 
         try
@@ -54,6 +81,60 @@ public class RadioHub : Hub<IRadioClient>
             _log.LogWarning(ex, "ListDevices failed during OnConnectedAsync — pushing empty list");
             await Clients.Caller.DeviceList([]);
         }
+    }
+
+    /// <summary>Guests are all one account, so each guest connection is its own maker.</summary>
+    private DemodCaller Caller()
+    {
+        var u = Context.User!;
+        var id = u.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        if (id == AuthSetup.GuestId) id = $"{AuthSetup.GuestId}:{Context.ConnectionId}";
+        return new DemodCaller(id, u.Identity?.Name ?? "Someone", u.IsInRole(Roles.Owner));
+    }
+
+    /// <summary>Who is connected, for a screen that has just opened. Changes after that are pushed.</summary>
+    [Authorize(Roles = Roles.Owner)]
+    public PresenceEntry[] GetPresence() => _presence.List();
+
+    [Authorize(Roles = Roles.Owner)]
+    public async Task RemoveConnection(string connectionId)
+    {
+        if (!await _presence.Remove(connectionId)) throw new HubException("They have already left.");
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        _presence.Leave(Context.ConnectionId);
+        _controls.Leave(Context.ConnectionId);
+        // A guest who comes back is a new maker, so their channels would be left for only an owner to remove.
+        if (Caller().Id.StartsWith($"{AuthSetup.GuestId}:") && _radio.DestroyDemodsOf(Caller().Id))
+            await Clients.All.DeviceState(_radio.GetState());
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    // ── Controls ──────────────────────────────────────────────────────────────
+    // One device at a time may move the shared radio and change its settings. See ControlDesk.
+
+    public void TakeControls() => Controls(() => _controls.Take(Context.ConnectionId));
+    public void ReleaseControls() => Controls(() => _controls.Release(Context.ConnectionId));
+    public void RequestControls() => Controls(() => _controls.Request(Context.ConnectionId));
+    public void CancelRequest() => Controls(() => _controls.CancelRequest(Context.ConnectionId));
+    public void AnswerRequest(bool allow) => Controls(() => _controls.Answer(Context.ConnectionId, allow));
+    public void ControlActivity() => Controls(() => _controls.Activity(Context.ConnectionId));
+
+    [Authorize(Roles = Roles.Owner)]
+    public void GiveControls(string connectionId, int? minutes) => Controls(() => _controls.Give(Context.ConnectionId, connectionId, minutes));
+
+    private static void Controls(Action what)
+    {
+        try { what(); }
+        catch (InvalidOperationException ex) { throw new HubException(ex.Message); }
+    }
+
+    /// <summary>Takes the controls if they are free; refuses if this device may not move the radio.</summary>
+    private void RequireControls()
+    {
+        if (_controls.Move(Context.ConnectionId) is { } why) throw new HubException(why);
     }
 
     // ── Device management ─────────────────────────────────────────────────────
@@ -85,6 +166,7 @@ public class RadioHub : Hub<IRadioClient>
     [Authorize(Roles = Roles.Owner)]   // the radio is shared: choosing it and its gain, antenna and so on is the owner's
     public async Task Connect(ConnectCmd cmd)
     {
+        RequireControls();
         try { await Do(() => _radio.Connect(cmd), "Connect", true); }
         finally { await BroadcastStateAndDevices(); }
     }
@@ -92,66 +174,60 @@ public class RadioHub : Hub<IRadioClient>
     [Authorize(Roles = Roles.Owner)]
     public async Task Disconnect()
     {
+        RequireControls();
         _radio.Disconnect();
+        _controls.Clear();
         await BroadcastStateAndDevices();
     }
 
     // ── Radio settings ────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Moves the radio's center frequency, shifting the whole captured span for everyone listening. Allowed for owners and for
-    /// viewers given "may retune the radio". Moving a demodulator inside the current span needs no such permission.
+    /// Moves the radio's center frequency, shifting the whole captured span for everyone listening. Like every change to the
+    /// shared radio, only the device at the controls may. Moving a demodulator inside the current span needs no such thing.
     /// </summary>
-    [Authorize(Policy = AuthSetup.TunePolicy)]
-    public Task SetHwCenter(SetHwCenterCmd cmd) => Change(() => _radio.SetHwCenter(cmd.Hz), "SetHwCenter");
+    public Task SetHwCenter(SetHwCenterCmd cmd) => Settings(() => _radio.SetHwCenter(cmd.Hz), "SetHwCenter");
 
-    /// <summary>Changes the span width (one of the rates the radio lists). Same permission as SetHwCenter.</summary>
-    [Authorize(Policy = AuthSetup.TunePolicy)]
-    public Task SetSampleRate(SetSampleRateCmd cmd) => Change(() => _radio.SetSampleRate(cmd.Sps), "SetSampleRate");
+    /// <summary>Changes the span width (one of the rates the radio lists).</summary>
+    public Task SetSampleRate(SetSampleRateCmd cmd) => Settings(() => _radio.SetSampleRate(cmd.Sps), "SetSampleRate");
 
     [Authorize(Roles = Roles.Owner)]
-    public Task SetGainStage(SetGainStageCmd cmd) => Change(() => _radio.SetGainStage(cmd.Stage, cmd.Value), "SetGainStage");
+    public Task SetGainStage(SetGainStageCmd cmd) => Settings(() => _radio.SetGainStage(cmd.Stage, cmd.Value), "SetGainStage");
 
     [Authorize(Roles = Roles.Owner)]
-    public Task SetAgc(SetAgcCmd cmd) => Change(() => _radio.SetAgc(cmd.Enabled), "SetAgc");
+    public Task SetAgc(SetAgcCmd cmd) => Settings(() => _radio.SetAgc(cmd.Enabled), "SetAgc");
 
     /// <summary>Sets an antenna, bias-T, notch or other option the connected radio lists.</summary>
     [Authorize(Roles = Roles.Owner)]
-    public Task SetOption(SetOptionCmd cmd) => Change(() => _radio.SetOption(cmd.Id, cmd.Value), "SetOption");
+    public Task SetOption(SetOptionCmd cmd) => Settings(() => _radio.SetOption(cmd.Id, cmd.Value), "SetOption");
+
+    private Task Settings(Action change, string what)
+    {
+        RequireControls();
+        return Change(change, what);
+    }
 
     // ── Demodulator lifecycle ─────────────────────────────────────────────────
 
     /// <summary>
     /// Creates a demodulator and returns its id. If the frequency is outside the current span the radio would have to be retuned,
-    /// which only owners and people allowed to retune may do; everyone else gets a clear error instead.
+    /// which only the device at the controls may do; any other gets a clear error instead.
     /// </summary>
     public async Task<string?> CreateDemod(CreateDemodCmd cmd)
     {
         string? id = null;
-        await Change(() => id = _radio.CreateDemod(cmd, AuthSetup.CanTune(Context.User!)), "CreateDemod");
+        await Change(() => id = _radio.CreateDemod(cmd, RequireControls, Caller()), "CreateDemod");
         return id;
     }
 
     public Task UpdateDemod(UpdateDemodCmd cmd) =>
-        Change(() => _radio.UpdateDemod(cmd, AuthSetup.CanTune(Context.User!)), "UpdateDemod");
+        Change(() => _radio.UpdateDemod(cmd, RequireControls, Caller()), "UpdateDemod");
 
     /// <summary>
     /// Destroys a demodulator and frees its DSP resources.
     /// Any clients currently streaming audio from this demod will stop receiving frames.
     /// </summary>
-    public async Task DestroyDemod(DestroyDemodCmd cmd)
-    {
-        try
-        {
-            _radio.DestroyDemod(cmd.Id);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "DestroyDemod failed (Id={Id})", cmd.Id);
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    public Task DestroyDemod(DestroyDemodCmd cmd) => Change(() => _radio.DestroyDemod(cmd.Id, Caller()), "DestroyDemod");
 
     /// <summary>
     /// Destroys all active demodulators in one call.
@@ -176,19 +252,7 @@ public class RadioHub : Hub<IRadioClient>
     /// <summary>
     /// Updates squelch settings for a specific demodulator.
     /// </summary>
-    public async Task SetSquelch(SetSquelchCmd cmd)
-    {
-        try
-        {
-            _radio.SetSquelch(cmd.DemodId, cmd.Db, cmd.Enabled);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "SetSquelch failed (DemodId={Id})", cmd.DemodId);
-        }
-
-        await Clients.All.DeviceState(_radio.GetState());
-    }
+    public Task SetSquelch(SetSquelchCmd cmd) => Change(() => _radio.SetSquelch(cmd.DemodId, cmd.Db, cmd.Enabled, Caller()), "SetSquelch");
 
     // ── Streaming ─────────────────────────────────────────────────────────────
 
@@ -247,6 +311,8 @@ public class RadioHub : Hub<IRadioClient>
 
         _radio.AudioReady += OnAudio;
         _radio.SetAudioEnabled(cmd.DemodId, true);
+        var connectionId = Context.ConnectionId;
+        _presence.Listening(connectionId, cmd.DemodId, true);
         try
         {
             await foreach (var chunk in channel.Reader.ReadAllAsync(ct))
@@ -256,6 +322,7 @@ public class RadioHub : Hub<IRadioClient>
         {
             _radio.AudioReady -= OnAudio;
             _radio.SetAudioEnabled(cmd.DemodId, false);
+            _presence.Listening(connectionId, cmd.DemodId, false);
         }
     }
 

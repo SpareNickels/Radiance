@@ -14,6 +14,8 @@ import {
   DEFAULT_RECEIVER_STATE,
 } from '../types/radio';
 import { createWebBackend, type WebBackend } from '../backends/web/webBackend';
+import { listenForPresence } from '../lib/presence';
+import { listenForControls, useControls, say, someoneElseHolds } from '../lib/controls';
 import { createHubBackend, type HubBackend } from '../backends/hub/hubBackend';
 import type { BackendKind, RadioBackend } from '../backends/radioBackend';
 import { webAudio } from '../backends/web/webAudio';
@@ -140,6 +142,16 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
   const hubActive = () => get().backend === 'hub';
 
   // ── Server → client handlers ───────────────────────────────────────────────
+
+  listenForPresence();
+  listenForControls();
+
+  // Sent before the new state, so the demodulator is still in the list here.
+  hub.on(Push.DemodDropped, (id: string, hz: number) => {
+    if (!hubActive() || selectTuned(get())?.id !== id) return;
+    useControls.setState({ lost: { hz } });
+    say(`${(hz / 1e6).toFixed(4)} MHz is no longer covered`);
+  });
 
   hub.on(Push.WaterfallLine, (line: WaterfallLine) => {
     if (!hubActive()) return;
@@ -305,12 +317,14 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     async connectDevice(deviceId = '') {
+      if (someoneElseHolds('Changing radios needs the controls.')) return;
       const { hardware } = get().state;
       // Frequency and rate of 0 keep what the server used last; the radio picks the nearest rate it offers.
       await invoke(Invoke.Connect, { deviceId, frequencyHz: hardware.hwCenterHz, sampleRateHz: hardware.sampleRateHz });
     },
 
     async disconnectDevice() {
+      if (someoneElseHolds('Stopping the radio needs the controls.')) return;
       _streamAbort?.abort();
       await invoke(Invoke.Disconnect);
     },

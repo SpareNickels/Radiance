@@ -253,40 +253,121 @@ public sealed class RadioService : IDisposable
 
     /// <summary>
     /// Creates a demodulator. If its frequency is outside the current span the radio has to be retuned first, which moves the span
-    /// for everyone listening; that is only done when <paramref name="mayRetune"/> is true.
+    /// for everyone listening, so <paramref name="retune"/> is asked first; it throws if this caller may not.
     /// </summary>
-    public string CreateDemod(CreateDemodCmd cmd, bool mayRetune)
+    // Who made each demodulator, and how many listeners each one has. Both are guarded by _lock.
+    private readonly Dictionary<string, DemodCaller> _makers = new();
+    private readonly Dictionary<string, int> _listeners = new();
+
+    /// <summary>A demodulator belongs to whoever made it. Owners may change any of them. A null caller is the server itself.</summary>
+    private void EnsureMayChange(string demodId, DemodCaller? by)
+    {
+        if (by is null || by.IsOwner || !_makers.TryGetValue(demodId, out var maker) || maker.Id == by.Id) return;
+        throw new HubException($"That channel belongs to {maker.Name}. Make your own to change it.");
+    }
+
+    public string CreateDemod(CreateDemodCmd cmd, Action retune, DemodCaller? by = null)
     {
         lock (_lock)
         {
-            EnsureInSpan(cmd.FrequencyHz, mayRetune);
-            return _pipeline?.CreateDemod(cmd) ?? throw new InvalidOperationException("No radio is connected.");
+            EnsureInSpan(cmd.FrequencyHz, retune);
+            var id = _pipeline?.CreateDemod(cmd) ?? throw new InvalidOperationException("No radio is connected.");
+            if (by is not null) _makers[id] = by;
+            return id;
         }
     }
 
-    public void UpdateDemod(UpdateDemodCmd cmd, bool mayRetune)
+    public void UpdateDemod(UpdateDemodCmd cmd, Action retune, DemodCaller? by = null)
     {
         lock (_lock)
         {
-            EnsureInSpan(cmd.FrequencyHz, mayRetune);
+            EnsureMayChange(cmd.Id, by);   // before anything else, so a refused change never moves the span
+            EnsureInSpan(cmd.FrequencyHz, retune);
             _pipeline?.UpdateDemod(cmd);
         }
     }
 
-    public void DestroyDemod(string id) { lock (_lock) _pipeline?.DestroyDemod(id); }
-    public void DestroyAllDemods() { lock (_lock) _pipeline?.DestroyAllDemods(); }
-    public void SetSquelch(string demodId, double thresholdDb, bool enabled) { lock (_lock) _pipeline?.SetSquelch(demodId, thresholdDb, enabled); }
+    public void DestroyDemod(string id, DemodCaller? by = null)
+    {
+        lock (_lock)
+        {
+            EnsureMayChange(id, by);
+            _pipeline?.DestroyDemod(id);
+            _makers.Remove(id);
+        }
+    }
+
+    public void DestroyAllDemods() { lock (_lock) { _pipeline?.DestroyAllDemods(); _makers.Clear(); } }
+
+    /// <summary>Removes everything one caller made: for a guest, who cannot come back as the same person.</summary>
+    public bool DestroyDemodsOf(string callerId)
+    {
+        lock (_lock)
+        {
+            var theirs = _makers.Where(m => m.Value.Id == callerId).Select(m => m.Key).ToList();
+            foreach (var id in theirs) DestroyDemod(id);
+            return theirs.Count > 0;
+        }
+    }
+
+    public void SetSquelch(string demodId, double thresholdDb, bool enabled, DemodCaller? by = null)
+    {
+        lock (_lock)
+        {
+            EnsureMayChange(demodId, by);
+            _pipeline?.SetSquelch(demodId, thresholdDb, enabled);
+        }
+    }
 
     /// <summary>Gates DSP for a demodulator: on while someone listens, off when the last listener leaves.</summary>
-    public void SetAudioEnabled(string demodId, bool enabled) { lock (_lock) _pipeline?.SetAudioEnabled(demodId, enabled); }
+    public void SetAudioEnabled(string demodId, bool enabled)
+    {
+        lock (_lock)
+        {
+            // Each call with true is one more listener and each with false one fewer; the DSP stops only when none are left.
+            var n = Math.Max(0, _listeners.GetValueOrDefault(demodId) + (enabled ? 1 : -1));
+            if (n == 0) _listeners.Remove(demodId); else _listeners[demodId] = n;
+            _pipeline?.SetAudioEnabled(demodId, n > 0);
+        }
+    }
 
-    private void EnsureInSpan(double hz, bool mayRetune)
+    // Demodulators the span has moved away from, and since when.
+    private readonly Dictionary<string, DateTimeOffset> _uncovered = new();
+
+    /// <summary>A drag of the waterfall can sweep past a frequency and back, so it is given this long before it goes.</summary>
+    public static readonly TimeSpan UncoveredFor = TimeSpan.FromSeconds(3);
+
+    /// <summary>Removes the demodulators that have been outside what the radio covers for too long, and says which they were.</summary>
+    public List<(string Id, double Hz)> DropUncovered(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            var gone = new List<(string, double)>();
+            var demods = _pipeline?.GetDemodDescriptors() ?? [];
+            foreach (var d in demods)
+            {
+                if (Math.Abs(d.FrequencyHz - _hwCenterHz) <= _sampleRateHz / 2) _uncovered.Remove(d.Id);
+                else if (!_uncovered.TryGetValue(d.Id, out var since)) _uncovered[d.Id] = now;
+                else if (now - since >= UncoveredFor) gone.Add((d.Id, d.FrequencyHz));
+            }
+            foreach (var (id, _) in gone) { DestroyDemod(id); _uncovered.Remove(id); }
+            return gone;
+        }
+    }
+
+    private void EnsureInSpan(double hz, Action retune)
     {
         if (_pipeline is null) throw new InvalidOperationException("No radio is connected.");
         double margin = _sampleRateHz * 0.45; // keep a guard band at each edge
-        if (Math.Abs(hz - _hwCenterHz) <= margin) return;
-        if (!mayRetune)
-            throw new HubException("That frequency is outside the part of the spectrum the radio is covering now. Retuning the radio is not allowed for your account.");
+        var off = Math.Abs(hz - _hwCenterHz);
+        if (off <= margin) return;
+        // In the guard band, but still on screen: moved to the middle if this caller may move the radio, left as it is if not.
+        if (off <= _sampleRateHz / 2)
+        {
+            try { retune(); }
+            catch (HubException) { return; }
+        }
+        else retune();
         _log.LogInformation("{Hz:F0} Hz is outside the span; retuning from {Old:F0}.", hz, _hwCenterHz);
         SetHwCenter(hz);
     }
@@ -310,7 +391,9 @@ public sealed class RadioService : IDisposable
                 Gains: s is null ? new() : new(s.Gains),
                 Options: s is null ? new() : new(s.Options),
                 Capabilities: caps,
-                Demods: _pipeline?.GetDemodDescriptors() ?? []);
+                Demods: (_pipeline?.GetDemodDescriptors() ?? [])
+                    .Select(d => _makers.TryGetValue(d.Id, out var m) ? d with { MadeById = m.Id, MadeBy = m.Name } : d)
+                    .ToArray());
         }
     }
 

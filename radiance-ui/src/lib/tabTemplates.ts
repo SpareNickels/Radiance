@@ -22,7 +22,7 @@ export const TAB_TEMPLATES: Template[] = [
   // Radio Control and Demod only appear for local hardware; for a web receiver they stay hidden.
   { id: 'listen', label: 'Listen', hint: 'Radio, tuner, waterfall, signal, memory and more',
     order: ['RadioPicker', 'SpectrumWaterfall', 'Tuner', 'SignalMeter', 'PeaksPanel', 'Waveform', 'MemoryPanel', 'RecorderPanel', 'TuneHistory', 'ClockPanel',
-            'RadioControl', 'DemodPanel'] },
+            'RadioControl', 'DemodPanel', 'PresencePanel'] },
   { id: 'decode', label: 'Decode', hint: 'Decoders, tuner, mini waterfall, map and callsigns',
     order: ['DecodersPanel', 'AnalysisPanel', 'Tuner', 'MiniWaterfall', 'MapPanel', 'CallsignPanel', 'SpeechPanel', 'SignalMeter'],
     condensed: ['Tuner', 'SignalMeter'] },

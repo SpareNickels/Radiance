@@ -13,16 +13,15 @@ public static class AuthCli
         Radiance.Server users <command> [--data <folder>]
 
           list                                   Show everyone who may sign in
-          add <name> [--role owner|viewer] [--email <google address>] [--password <pw>]
+          add <name> [--role owner|operator|listener] [--email <google address>] [--password <pw>]
           passwd <name> [--password <pw>]        Set a new password (asked for if not given)
-          role <name> owner|viewer
-          tune <name> on|off          let a viewer retune the radio
+          role <name> owner|operator|listener
           email <name> <address>                 Set the Google address ("" removes it)
           disable <name> | enable <name> | remove <name>
           guests on|off                          Let anyone who can reach Radiance listen and watch
           google on|off                          Turn Google sign-in on or off
           google set <client id> [--secret <s>]  Set the Google client (secret is asked for if not given)
-          domains <a.com,b.org>                  Allow everyone at these Google domains as viewers ("" for none)
+          domains <a.com,b.org>                  Allow everyone at these Google domains as listeners ("" for none)
 
         The data folder is --data, else the Catalog__DataDir setting, else "catalog-data" in the current folder.
         """;
@@ -55,20 +54,22 @@ public static class AuthCli
         {
             case "list":
                 foreach (var u in m.Users())
-                    Console.WriteLine($"{u.Username,-24} {u.Role,-7} {(u.Role == Roles.Owner ? "tunes" : u.CanTune ? "tunes" : "listens"),-8} {(u.Disabled ? "disabled" : "active"),-9} {(u.PasswordHash is not null ? "password" : ""),-9} {u.Email}");
-                foreach (var g in m.Members()) Console.WriteLine($"{g.Email,-24} viewer  domain    (joined through an allowed Google domain)");
+                    Console.WriteLine($"{u.Username,-24} {(u.Role == Roles.Owner ? "owner" : u.CanTune ? "operator" : "listener"),-8} {(u.Disabled ? "disabled" : "active"),-9} {(u.PasswordHash is not null ? "password" : ""),-9} {u.Email}");
+                foreach (var g in m.Members()) Console.WriteLine($"{g.Email,-24} listener domain    (joined through an allowed Google domain)");
                 var s = m.Settings();
                 Console.WriteLine($"\nGuests: {(s.AllowGuests ? "allowed" : "off")}   Google: {(s.GoogleEnabled ? "on" : "off")}   Domains: {(s.AllowedDomains.Count == 0 ? "none" : string.Join(", ", s.AllowedDomains))}");
                 return 0;
             case "add":
                 password ??= email is null ? Ask("Password: ") : null;
-                m.Create(Arg(1, "username"), null, email, role ?? Roles.Viewer, password);
+                var (asRole, operates) = Level(role ?? "listener");
+                m.Create(Arg(1, "username"), null, email, asRole, password, operates);
                 Console.WriteLine("Added."); return 0;
             case "passwd":
                 m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, null, password ?? Ask("New password: "), null);
                 Console.WriteLine("Password changed. Their open sessions end."); return 0;
             case "role":
-                m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, Arg(2, "role"), null, null); Console.WriteLine("Done."); return 0;
+                var (newRole, canOperate) = Level(Arg(2, "owner, operator or listener"));
+                m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, newRole, null, null, canOperate); Console.WriteLine("Done. Their open sessions end."); return 0;
             case "tune":
                 m.Update(m.ByUsername(Arg(1, "username")).Id, null, null, null, null, null, Arg(2, "on|off") == "on");
                 Console.WriteLine("Done. Their open sessions end."); return 0;
@@ -89,6 +90,15 @@ public static class AuthCli
             default: throw new AuthException($"Unknown command “{rest[0]}”.\n\n" + Help);
         }
     }
+
+    /// <summary>The three names people see, as the role and permission stored. "viewer" is the old name for a listener.</summary>
+    static (string Role, bool Operates) Level(string name) => name.ToLowerInvariant() switch
+    {
+        "owner" => (Roles.Owner, false),
+        "operator" => (Roles.Viewer, true),
+        "listener" or "viewer" => (Roles.Viewer, false),
+        _ => throw new AuthException("Choose a role: owner, operator or listener."),
+    };
 
     /// <summary>Reads a line without echoing it, so a password does not land in the terminal or its history.</summary>
     static string Ask(string prompt)

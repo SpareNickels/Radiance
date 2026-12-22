@@ -4,6 +4,8 @@ import VfdScreen from '../rack/VfdScreen'
 import { fs } from '../../lib/fs'
 import { localSpec } from '../../lib/radioSpecs'
 import RadioSpecs from './RadioSpecs'
+import { isOwner, useAuth } from '../../lib/auth'
+import ControlsLine from '../rack/ControlsLine'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
 const btn: React.CSSProperties = {
@@ -24,6 +26,8 @@ export default function LocalRadio() {
   const onWeb    = useReceiverStore(selectOnWeb)
   const webHost  = useReceiverStore(s => s.webHost)
   const dropWeb  = useReceiverStore(s => s.disconnectWeb)
+  // Which radio runs is the owner's call.
+  const owner    = useAuth(a => isOwner(a.me))
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
 
@@ -73,10 +77,11 @@ export default function LocalRadio() {
             <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.serial}</div>
           </div>
           {d.inUse && !onWeb
-            ? <button style={{ ...btn, color: 'var(--warn)' }} disabled={busy} onClick={() => void run(stop)}>■ Stop</button>
-            : <button style={btn} disabled={busy} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.id) })}>▶ Connect</button>}
+            ? <button style={{ ...btn, color: 'var(--warn)', opacity: owner ? 1 : 0.4 }} disabled={busy || !owner} onClick={() => void run(stop)}>■ Stop</button>
+            : <button style={{ ...btn, opacity: owner ? 1 : 0.4 }} disabled={busy || !owner} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.id) })}>▶ Connect</button>}
         </div>
       ))}
+      {serverUp && status === 'Receiving' && !onWeb && <ControlsLine />}
       {serverUp && devices.length > 0 && (
         <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Rescan</button></div>
       )}

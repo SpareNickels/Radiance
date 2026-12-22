@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useWebDetails } from '../../backends/web/webDetails'
-import { useReceiverStore, selectActiveDemod, selectOnWeb } from '../../store/receiverStore'
+import { useReceiverStore, selectTuned, selectOnWeb } from '../../store/receiverStore'
 import { useMemories, useRadioKey, allTags, parseTags, type Memory } from '../../store/memoryStore'
 import { bandAt } from '../../lib/bands'
 import { tuneTo } from '../../lib/radio'
+import { useOutOfReach, OUT_OF_REACH } from '../../hooks/useOutOfReach'
 import { connectToRadio } from '../../lib/connectRadio'
 import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
@@ -42,7 +43,8 @@ const radioLabel = (m: Pick<Memory, 'radio' | 'radioName'>) => m.radioName || m.
 /** Saved frequencies. One list: a memory can be tied to the receiver it was saved on (and remember that
  *  receiver's zoom and view) or work on any receiver. Filter by radio and tag, or search labels and notes. */
 export default function MemoryPanel() {
-  const demod     = useReceiverStore(selectActiveDemod)
+  const demod     = useReceiverStore(selectTuned)
+  const outOfReach = useOutOfReach()
   const onWeb     = useReceiverStore(selectOnWeb)
   const webHost  = useReceiverStore(s => s.webHost)
   const radio     = useRadioKey()
@@ -187,9 +189,9 @@ export default function MemoryPanel() {
             )}
             {g.rows.map(m => (
               <div key={m.id} className={`vfd-row-hover vfd-divider ${current(m) ? 'vfd-row-active' : ''}`}
-                   title={[m.note, m.tags?.length ? `#${m.tags.join(' #')}` : '',
+                   title={[!otherRadio(m) && outOfReach(m.hz) ? OUT_OF_REACH : '', m.note, m.tags?.length ? `#${m.tags.join(' #')}` : '',
                      otherRadio(m) ? `Connects to ${radioLabel(m)} to tune` : live ? 'Click to tune' : 'Connect to a receiver to tune'].filter(Boolean).join(' — ')}
-                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px', minHeight: 22, cursor: rowEnabled(m) ? 'pointer' : 'default', opacity: rowEnabled(m) ? 1 : 0.6 }}
+                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px', minHeight: 22, cursor: rowEnabled(m) ? 'pointer' : 'default', opacity: !rowEnabled(m) ? 0.6 : !otherRadio(m) && outOfReach(m.hz) ? 0.4 : 1 }}
                    onClick={() => void recall(m)}>
                 {terminal ? (<>
                   <ScrollPixelText text={`${current(m) ? '>' : ' '} ${m.label}`} />

@@ -45,6 +45,8 @@ export interface DemodDescriptor {
   filterHighHz:   number;   // relative to frequencyHz
   squelchDb:      number;
   squelchEnabled: boolean;
+  madeById?:      string;   // who made it; only they and owners may change it
+  madeBy?:        string;
 }
 
 // ── Hardware / span state ─────────────────────────────────────────────────────
@@ -259,6 +261,7 @@ export const DEFAULT_LAYOUT: RackLayout = {
       { moduleId: 'PropagationPanel',  colSpan: 1, rowSpan: 1 },
       { moduleId: 'CallsignPanel',     colSpan: 1, rowSpan: 1 },
       { moduleId: 'RadioControl',     colSpan: 1, rowSpan: 1 },
+      { moduleId: 'PresencePanel',    colSpan: 1, rowSpan: 1 },
     ]},
   ],
 };
@@ -268,7 +271,7 @@ export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
   columnCount: 1,
   columns: [{
     slots: ['RadioPicker', 'SpectrumWaterfall', 'Tuner', 'SignalMeter', 'DecodersPanel', 'Waveform',
-            'DemodPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl']
+            'DemodPanel', 'MemoryPanel', 'PropagationPanel', 'CallsignPanel', 'RadioControl', 'PresencePanel']
       .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })),
   }],
 };
@@ -277,7 +280,7 @@ export const DEFAULT_MOBILE_LAYOUT: RackLayout = {
 export const DEFAULT_TABLET_LAYOUT: RackLayout = {
   columnCount: 2,
   columns: [
-    { slots: ['RadioPicker', 'Tuner', 'SignalMeter', 'DemodPanel', 'MemoryPanel', 'RadioControl']
+    { slots: ['RadioPicker', 'Tuner', 'SignalMeter', 'DemodPanel', 'MemoryPanel', 'RadioControl', 'PresencePanel']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
     { slots: ['SpectrumWaterfall', 'Waveform', 'DecodersPanel', 'PropagationPanel', 'CallsignPanel']
         .map(moduleId => ({ moduleId, colSpan: 1, rowSpan: 1 })) },
@@ -294,6 +297,8 @@ export interface ModuleDefinition {
   affects:     ModuleEffect[];
   /** Capabilities the active source must offer for this module to be shown (see backends/capabilities). */
   requires:    Capability[];
+  /** Shown only to owners. */
+  ownerOnly?:  boolean;
 }
 
 export const MODULE_REGISTRY: ModuleDefinition[] = [
@@ -312,6 +317,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'SignalMeter',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'RecorderPanel',      displayName: 'Recorder', blurb: 'Record what you hear and play it back.',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
   { id: 'DecodersPanel',      displayName: 'Decoders', blurb: 'Turn signals into text or pictures: FT8, Morse, weather faxes and more.',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
+  { id: 'PresencePanel',      displayName: "Who's here", blurb: 'Owners only: the devices connected to this Radiance, what each is listening to, and a disconnect button.', role: 'Controls', affects: [], requires: [], ownerOnly: true },
   { id: 'SpeechPanel',        displayName: 'Speech', blurb: 'Notices speech, guesses the language and writes out what is said, in your browser.',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
   { id: 'PropagationPanel',   displayName: 'Propagation', blurb: 'Space weather and how far the bands should carry.',        role: 'Reference', affects: [],                   requires: [] },
   { id: 'CallsignPanel',      displayName: 'Callsign', blurb: 'Look up a callsign: where it is from and who holds it.',           role: 'Reference', affects: [],                   requires: [] },

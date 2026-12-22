@@ -1,3 +1,6 @@
+import { useAuth } from '../../lib/auth'
+import { usePresence } from '../../lib/presence'
+import { canChangeDemod, isDeviceDemod, isMyDemod } from '../../lib/demodOwner'
 import { useState } from 'react'
 import {
   useReceiverStore,
@@ -43,6 +46,10 @@ interface DemodRowProps {
 function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeChange, onSquelch }: DemodRowProps) {
   const metrics = useReceiverStore(selectMetrics(demod.id))
   const { playing, start, stop } = useDemodAudio(demod.id, volume, muted)
+  const mayChange = canChangeDemod(demod)
+  const people = usePresence(s => s.people)   // empty for anyone but an owner
+  const listeners = people.filter(p => p.listening.includes(demod.id)).map(p => p.name)
+  const maker = !demod.madeById ? demod.id : isDeviceDemod(demod) ? 'This device' : isMyDemod(demod) ? 'You, on another device' : demod.madeBy
 
   const snrWidth  = metrics ? Math.max(0, Math.min(100, (metrics.snrDb / 40) * 100)) : 0
   const sigColor  = !metrics     ? 'var(--text-dim)'  :
@@ -76,13 +83,14 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
             {formatHz(demod.frequencyHz)}
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(8), color: 'var(--text-dim)', letterSpacing: 1 }}>
-            {demod.id}
+            {maker}{listeners.length > 0 && ` · listening: ${listeners.join(', ')}`}
           </div>
         </div>
 
         {/* Mode selector */}
         <select
           value={demod.mode}
+          disabled={!mayChange}
           onClick={e => e.stopPropagation()}
           onChange={e => onModeChange(e.target.value as DemodMode)}
           style={{
@@ -95,7 +103,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
         </select>
 
         {/* Destroy */}
-        <button
+        {mayChange && <button
           onClick={e => { e.stopPropagation(); onDestroy() }}
           style={{
             background: 'transparent', border: '1px solid var(--border)',
@@ -104,7 +112,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
           }}
         >
           ✕
-        </button>
+        </button>}
       </div>
 
       {/* Signal meter */}
@@ -152,6 +160,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
           <input
             type="checkbox"
             checked={demod.squelchEnabled}
+            disabled={!mayChange}
             onChange={e => onSquelch(demod.squelchDb, e.target.checked)}
             style={{ margin: 0 }}
           />
@@ -161,7 +170,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
           type="number"
           value={demod.squelchDb}
           step={1}
-          disabled={!demod.squelchEnabled}
+          disabled={!mayChange || !demod.squelchEnabled}
           onChange={e => onSquelch(parseInt(e.target.value), demod.squelchEnabled)}
           style={{
             width: 46, background: 'transparent',
@@ -182,6 +191,7 @@ function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeC
 export default function DemodPanel() {
   const demods          = useReceiverStore(selectDemods)
   const tuned           = useReceiverStore(selectTuned)
+  const canClearAll     = useAuth(s => !s.me?.user || s.me.user.role === 'owner')
   const createDemod     = useReceiverStore(s => s.createDemod)
   const updateDemod     = useReceiverStore(s => s.updateDemod)
   const destroyDemod    = useReceiverStore(s => s.destroyDemod)
@@ -320,7 +330,7 @@ export default function DemodPanel() {
       </div>
 
       {/* Destroy all */}
-      {demods.length > 1 && (
+      {demods.length > 1 && canClearAll && (
         <button
           onClick={destroyAllDemods}
           style={{ ...btnStyle, width: '100%', marginTop: 6, color: 'var(--warn)', textAlign: 'center' }}

@@ -5,6 +5,7 @@ import {
   selectRadio,
 } from '../../store/receiverStore'
 import { useAuth, canRetune } from '../../lib/auth'
+import { useControls } from '../../lib/controls'
 import RackModule from '../rack/RackModule'
 import { fs } from '../../lib/fs'
 
@@ -37,7 +38,9 @@ export default function RadioControl() {
   const hardware        = useReceiverStore(selectHardware)
   const radio           = useReceiverStore(selectRadio)
   const isOwner         = useAuth(a => a.me === null || a.me.user === null || a.me.user.role === 'owner')
-  const mayRetune       = useAuth(() => canRetune())
+  const controlState    = useControls(s => s.state)
+  const mayRetune       = canRetune()
+  const maySet          = isOwner && mayRetune
 
   const setSampleRate     = useReceiverStore(s => s.setSampleRate)
   const setGainStage      = useReceiverStore(s => s.setGainStage)
@@ -99,21 +102,25 @@ export default function RadioControl() {
             Capturing {(hardware.spanLowHz / 1e6).toFixed(3)} ↔ {(hardware.spanHighHz / 1e6).toFixed(3)} MHz.
             The span follows you: drag the waterfall past its edge, scroll out, or type a frequency in the Tuner.
           </div>
-          {!mayRetune && <div style={note}>Your account can listen anywhere in the current span, but not move it.</div>}
+          {!mayRetune && <div style={note}>
+            {controlState?.held
+              ? 'Someone else is at the controls. You can listen anywhere in view; the Radio module shows who has them.'
+              : 'Your account can listen anywhere in the current span, but not move it.'}
+          </div>}
           {error && <div style={{ ...note, color: '#f66' }}>{error}</div>}
 
           <div style={sectionLabel}>Gain</div>
           {radio.capabilities.hasAgc && (
             <div className="ctrl-row" style={{ marginBottom: 4 }}>
               <span className="ctrl-label">AGC</span>
-              <input type="checkbox" checked={radio.agc} disabled={busy || !isOwner} style={{ margin: '0 4px' }}
+              <input type="checkbox" checked={radio.agc} disabled={busy || !maySet} style={{ margin: '0 4px' }}
                      onChange={e => void run(`AGC ${e.target.checked ? 'on' : 'off'}`, () => setAgc(e.target.checked))} />
             </div>
           )}
           {radio.capabilities.gains.map(g => (
             <div key={g.id} className="ctrl-row" style={{ marginBottom: 4 }} title={g.help ?? undefined}>
               <span className="ctrl-label">{g.label}</span>
-              <input type="range" min={g.min} max={g.max} step={g.step} disabled={!isOwner}
+              <input type="range" min={g.min} max={g.max} step={g.step} disabled={!maySet}
                      value={radio.gains[g.id] ?? g.default} style={{ flex: 1 }}
                      onChange={e => void run(`${g.label} ${e.target.value}`, () => setGainStage(g.id, +e.target.value))} />
               <span className="ctrl-value" style={{ minWidth: 44, textAlign: 'right' }}>
@@ -130,10 +137,10 @@ export default function RadioControl() {
             <div key={o.id} className="ctrl-row" style={{ marginBottom: 4 }} title={o.help ?? undefined}>
               <span className="ctrl-label">{o.label}</span>
               {o.kind === 'Toggle' ? (
-                <input type="checkbox" checked={(radio.options[o.id] ?? o.default) === 'on'} disabled={busy || !isOwner} style={{ margin: '0 4px' }}
+                <input type="checkbox" checked={(radio.options[o.id] ?? o.default) === 'on'} disabled={busy || !maySet} style={{ margin: '0 4px' }}
                        onChange={e => void run(`${o.label} ${e.target.checked ? 'on' : 'off'}`, () => setOption(o.id, e.target.checked ? 'on' : 'off'))} />
               ) : (
-                <select style={inputStyle} disabled={busy || !isOwner} value={radio.options[o.id] ?? o.default}
+                <select style={inputStyle} disabled={busy || !maySet} value={radio.options[o.id] ?? o.default}
                         onChange={e => void run(`${o.label} → ${e.target.value}`, () => setOption(o.id, e.target.value))}>
                   {(o.choices ?? []).map(c => <option key={c} value={c}>{c}</option>)}
                 </select>

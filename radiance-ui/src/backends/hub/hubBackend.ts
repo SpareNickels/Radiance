@@ -5,13 +5,13 @@
 // dragging and tuning feel instant.
 
 import { canRetune } from '../../lib/auth'
+import { nudge, useControls } from '../../lib/controls'
+import { isDeviceDemod, rememberDeviceDemod } from '../../lib/demodOwner'
 import { Invoke } from '../../lib/signalr'
 import { isInSpan, type DemodDescriptor, type DemodMode } from '../../types/radio'
 import type { RadioInfo } from '../../store/receiverStore'
 import type { BackendHost, Crop, RadioBackend } from '../radioBackend'
 import { isCropped } from '../radioBackend'
-
-const OUT_OF_SPAN = 'That frequency is outside what the radio is covering now, and your account cannot retune it.'
 
 export interface HubHost extends BackendHost {
   /** Calls a server method. Resolves null (and does nothing) while the server link is down. */
@@ -29,21 +29,30 @@ export function createHubBackend(host: HubHost) {
     host.patchState(s => ({ ...s, view: { ...s.view, activeDemodId: id } }))
   }
 
-  /** Retunes the radio first when `hz` is outside what it covers now (if this account may). */
-  async function coverFrequency(hz: number) {
-    if (isInSpan(host.getState().hardware, hz)) return
-    if (!canRetune()) throw new Error(OUT_OF_SPAN)
+  /** Whether this device may move the radio; if not, says so where it can be seen. Nothing else should happen then. */
+  function mayMove(what: string): boolean {
+    if (canRetune()) return true
+    nudge(what)
+    return false
+  }
+
+  /** Retunes the radio first when `hz` is outside what it covers now. False if that is not this device's to do. */
+  async function coverFrequency(hz: number): Promise<boolean> {
+    if (isInSpan(host.getState().hardware, hz)) return true
+    if (!mayMove(`${(hz / 1e6).toFixed(4)} MHz is outside what the radio is covering.`)) return false
     await api.recenter(hz)
+    return true
   }
 
   const api = {
     kind: 'hub' as const,
 
     tuned: (s: { demods: DemodDescriptor[]; view: { activeDemodId: string | null } }) =>
-      s.demods.find(d => d.id === s.view.activeDemodId) ?? s.demods[0],
+      // With nothing selected on this device, it is this device's own channel: never another's.
+      s.demods.find(d => d.id === s.view.activeDemodId) ?? s.demods.find(isDeviceDemod),
 
     async tune(id: string | null, hz: number, mode: DemodMode, lowHz: number, highHz: number): Promise<string | null> {
-      await coverFrequency(hz)
+      if (!await coverFrequency(hz)) return null
       if (id) {
         await host.invoke(Invoke.UpdateDemod, { id, frequencyHz: hz, mode, filterLowHz: lowHz, filterHighHz: highHz })
         return id
@@ -53,7 +62,7 @@ export function createHubBackend(host: HubHost) {
         frequencyHz: hz, mode, filterLowHz: lowHz, filterHighHz: highHz,
       })
       // The server's push will fill in the demodulator list. Select it now so the screen responds without waiting for the round trip.
-      if (made) setActive(made)
+      if (made) { rememberDeviceDemod(made); setActive(made); useControls.setState({ lost: null }) }
       return made
     },
 
@@ -76,6 +85,7 @@ export function createHubBackend(host: HubHost) {
     },
 
     async recenter(hz: number) {
+      if (!mayMove('Moving the radio changes what everyone sees.')) return
       // Optimistic update: the server confirms with a DeviceState push.
       host.patchState(s => {
         const sr = s.hardware.sampleRateHz
@@ -87,7 +97,8 @@ export function createHubBackend(host: HubHost) {
     // A radio on this computer: zooming in crops the picture. Zooming out past the whole span widens what the radio captures.
     zoomAt(zoomIn: boolean, _pivotHz: number, _pivotFrac: number, crop: Crop) {
       const radio = host.radio()
-      if (zoomIn || isCropped(crop) || !radio || !canRetune()) return false
+      if (zoomIn || isCropped(crop) || !radio) return false
+      if (!mayMove('Seeing more than this would change what the radio captures.')) return true   // nothing moves
       const rates = [...radio.capabilities.sampleRates].sort((a, b) => a - b)
       const next = rates.find(r => r > host.getState().hardware.sampleRateHz * 1.01)
       if (next === undefined) return false
@@ -99,9 +110,10 @@ export function createHubBackend(host: HubHost) {
     // at all) the radio's own center follows the drag.
     panBy(deltaHz: number, _crop: Crop): number | false {
       const radio = host.radio()
-      if (!radio || !canRetune()) return false
+      if (!radio) return false
       const { hardware: hw, view: v } = host.getState()
       if (isCropped({ start: v.zoomStart, end: v.zoomEnd }) && !((v.zoomStart <= 0.001 && deltaHz < 0) || (v.zoomEnd >= 0.999 && deltaHz > 0))) return false
+      if (!mayMove('There is nothing to see past what the radio is covering.')) return 0   // the picture stays, the edge lights
       const half = hw.sampleRateHz / 2, caps = radio.capabilities
       const from = panTarget ?? hw.hwCenterHz
       const to = Math.max(caps.minHz + half, Math.min(caps.maxHz - half, from + deltaHz))
@@ -118,6 +130,7 @@ export function createHubBackend(host: HubHost) {
     // ── Hub only ─────────────────────────────────────────────────────────────
 
     async setSampleRate(hz: number) {
+      if (!mayMove('Changing the span changes it for everyone.')) return
       host.patchState(s => {
         const center = s.hardware.hwCenterHz
         return { ...s, hardware: { ...s.hardware, sampleRateHz: hz, spanLowHz: center - hz / 2, spanHighHz: center + hz / 2 } }

@@ -4,7 +4,7 @@ import {
   selectHardware,
   selectView,
   selectDemods,
-  selectActiveDemod,
+  selectTuned,
 } from '../../store/receiverStore'
 import { type WaterfallLine } from '../../types/radio'
 import RackModule, { type ModuleOption } from '../rack/RackModule'
@@ -31,7 +31,7 @@ const OPTIONS: ModuleOption[] = [
 export default function MiniWaterfall() {
   const hardware    = useReceiverStore(selectHardware)
   const demods      = useReceiverStore(selectDemods)
-  const activeDemod = useReceiverStore(selectActiveDemod)
+  const activeDemod = useReceiverStore(selectTuned)
   const activeId    = useReceiverStore(selectView).activeDemodId
   const subscribeWaterfall = useReceiverStore(s => s.subscribeWaterfall)
 

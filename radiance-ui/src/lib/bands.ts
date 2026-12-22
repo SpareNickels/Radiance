@@ -150,15 +150,27 @@ export function stepWidth(current: number, dir: 1 | -1, min: number, max: number
   return Math.max(min, Math.min(max, next ?? (dir > 0 ? max : min)))
 }
 
-/** Parse "7.2", "7200", "7200k", "7.2m" → Hz. Plain numbers ≤ 30 are MHz, otherwise kHz. */
-export function parseFrequency(text: string): number | null {
-  const m = /^\s*([0-9]*\.?[0-9]+)\s*([kKmM]?)/.exec(text)
+/** The units a frequency can be shown and typed in. */
+export const FREQ_UNITS = ['MHz', 'kHz', 'Hz'] as const
+export type FreqUnit = typeof FREQ_UNITS[number]
+
+const PER_UNIT: Record<FreqUnit, number> = { MHz: 1e6, kHz: 1e3, Hz: 1 }
+
+/** A frequency in a unit, as the Tuner shows it: enough places to step by, no more. */
+export const formatIn = (hz: number, unit: FreqUnit): string => (hz / PER_UNIT[unit]).toFixed(unit === 'MHz' ? 4 : unit === 'kHz' ? 1 : 0)
+
+/**
+ * What someone typed, in Hz. A plain number is in the unit on screen; a suffix ("7200k", "7.2 MHz", "99500000 Hz") says
+ * otherwise. Commas and spaces between digit groups are ignored. Null for anything else.
+ */
+export function parseFrequency(text: string, unit: FreqUnit): number | null {
+  const tidy = text.trim().replace(/(?<=\d)[ ,](?=\d{3}(?!\d))/g, '')
+  const m = /^(\d+\.?\d*|\.\d+)\s*(k|khz|m|mhz|hz)?$/i.exec(tidy)
   if (!m) return null
-  const v = parseFloat(m[1])
-  const u = m[2].toLowerCase()
-  if (u === 'm') return v * 1e6
-  if (u === 'k') return v * 1e3
-  return v <= 30 ? v * 1e6 : v * 1e3
+  const suffix = m[2]?.[0].toLowerCase()
+  const per = suffix === 'k' ? 1e3 : suffix === 'm' ? 1e6 : suffix === 'h' ? 1 : PER_UNIT[unit]
+  const hz = Math.round(parseFloat(m[1]) * per)
+  return hz > 0 ? hz : null
 }
 
 /** Fold the radio's mode list onto the five modes the filter presets know about. */
