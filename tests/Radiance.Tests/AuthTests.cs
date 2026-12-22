@@ -7,6 +7,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Radiance.Server.Auth;
 using Radiance.Shared.Auth;
 using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace Radiance.Tests;
 
@@ -266,6 +268,28 @@ public class AuthFilesTests : IDisposable
         Server().RecordLogin(u);
         Assert.NotNull(m.Users().Single(x => x.Id == u.Id).LastLoginUtc);
         Assert.True(File.Exists(Path.Combine(_dir, "auth", "seen.json")));     // the server's own file, not the database
+    }
+}
+
+public class GoogleSignInTests
+{
+    static ClaimsPrincipal With(params Claim[] claims) => new(new ClaimsIdentity(claims));
+
+    [Fact]
+    public void A_verified_address_is_accepted_however_the_flag_is_written()
+    {
+        // What the Google handler makes of the JSON true in Google's reply.
+        var fromJson = JsonDocument.Parse("true").RootElement.ToString();
+        Assert.True(AuthEndpoints.EmailVerified(With(new Claim("email_verified", fromJson))));
+        Assert.True(AuthEndpoints.EmailVerified(With(new Claim("email_verified", "true"))));
+    }
+
+    [Fact]
+    public void An_unverified_or_unknown_address_is_refused()
+    {
+        Assert.False(AuthEndpoints.EmailVerified(With(new Claim("email_verified", "False"))));
+        Assert.False(AuthEndpoints.EmailVerified(With()));
+        Assert.False(AuthEndpoints.EmailVerified(null));
     }
 }
 

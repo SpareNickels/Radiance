@@ -1,4 +1,4 @@
-import { useAuth } from '../../lib/auth'
+import { roleLabel, useAuth } from '../../lib/auth'
 
 /** For someone using Radiance from another device: who they are, and sign out (or, for a guest, sign in). */
 export default function AccountPanel() {
@@ -19,7 +19,7 @@ export default function AccountPanel() {
       <div className="st-section st-section--first">Signed in</div>
       <div className="st-row">
         <span>{me?.user?.name}</span>
-        <span className="st-note" style={{ margin: 0 }}>{me?.user?.role === 'owner' ? 'Full control' : me?.user?.canTune ? 'Listen and tune' : 'Listen only'}</span>
+        <span className="st-note" style={{ margin: 0 }}>{me?.user && roleLabel(me.user)}</span>
       </div>
       <div className="st-row"><button className="rack-tool-btn" onClick={() => void logout()}>Sign out</button></div>
       <div className="st-note">Passwords are changed by whoever runs this Radiance, at the computer it runs on.</div>

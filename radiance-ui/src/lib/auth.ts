@@ -53,6 +53,11 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 }))
 
+/** What this account may do, in the words shown to its owner. */
+export function roleLabel(user: NonNullable<Me['user']>): string {
+  return user.role === 'owner' ? 'Full control' : user.canTune ? 'Listen and tune' : 'Listen only'
+}
+
 export interface ApiResult<T> { data?: T; error?: string }
 
 /** JSON to and from the server. A refused request comes back as an `error` in plain words, never a thrown exception. */

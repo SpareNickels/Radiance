@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
 using Radiance.Shared.Auth;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 
 namespace Radiance.Server.Auth;
@@ -61,7 +62,7 @@ public static class AuthEndpoints
             await ctx.SignOutAsync(AuthSetup.External);
             var p = ext.Principal;
             var email = p?.FindFirstValue(ClaimTypes.Email);
-            if (!store.GoogleReady() || email is null || p?.FindFirstValue("email_verified") != "true")
+            if (!store.GoogleReady() || email is null || !EmailVerified(p))
                 return Results.Redirect("/?signin=denied");
 
             // A person listed by address is who they are; otherwise an allowed domain makes them a viewer.
@@ -72,6 +73,10 @@ public static class AuthEndpoints
             return Results.Redirect("/");
         }).AllowAnonymous();
     }
+
+    // Google sends a JSON true, which the claim mapping writes as "True", so the case cannot be relied on.
+    internal static bool EmailVerified([NotNullWhen(true)] ClaimsPrincipal? p) =>
+        string.Equals(p?.FindFirstValue("email_verified"), "true", StringComparison.OrdinalIgnoreCase);
 
     static string Id(HttpContext c) => c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
     static string Role(HttpContext c) => c.User.FindFirstValue(ClaimTypes.Role) ?? Roles.Viewer;

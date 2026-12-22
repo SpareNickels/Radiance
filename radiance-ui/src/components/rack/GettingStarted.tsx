@@ -203,7 +203,7 @@ export function IntroScreen() {
   return (
     <div className="gs-screen">
       <div className="gs-welcome">
-        <div className="st-head"><span className="gs-welcome-title"><Logo size={96} animate="loop" />Welcome to Radiance</span><button className="rack-tool-btn" onClick={introDone}>Skip, show me everything</button></div>
+        <div className="st-head"><span className="gs-welcome-title"><Logo size={96} animate="loop" />Welcome to Radiance</span><button className="gs-skip" onClick={introDone} title="Close this welcome screen and open Radiance">Skip intro <span aria-hidden="true">✕</span></button></div>
       </div>
       <div className="gs-cols">
         <div className="gs-card"><GuideFlip onDone={introDone} doneLabel="Done, show me everything" /></div>

@@ -10,6 +10,7 @@ import { useWebDetails } from './backends/web/webDetails'
 import { fs } from './lib/fs'
 import { useUpdateAvailable } from './lib/updateCheck'
 import UpdateBadge from './components/rack/UpdateBadge'
+import AccountButton from './components/rack/AccountButton'
 import { initAppUpdate } from './lib/appUpdate'
 import { useTuneHistory } from './store/tuneHistory'
 import { useOpenedLink, useShareHashSync } from './lib/shareLink'
@@ -92,6 +93,7 @@ export default function App() {
           <button className="rack-tool-btn" onClick={() => setShowSettings(true)} title="Settings: text size, brightness" aria-label="Settings">
             ⚙<span className="hide-mobile"> Settings</span>
           </button>
+          <AccountButton />
         </div>
       </header>
 

@@ -1114,6 +1114,25 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 @media (max-width: 480px) { .update-badge__text { display: none; } .update-badge { padding: 2px 7px; } }
 
 /* ── Sign in and people ───────────────────────────────────────────────────── */
+/* Top bar: a guest's "Sign in", or the signed-in person's initial and the menu under it. */
+.account-signin { color: var(--accent); border-color: var(--accent-dim); }
+.account { position: relative; }
+.account-btn {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; padding: 0;
+  font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(11px * var(--ts)));
+  background: var(--accent-glow); color: var(--accent); border: 1px solid var(--accent-dim);
+}
+.account-btn:hover, .account-btn[aria-expanded="true"] { border-color: var(--accent); }
+.account-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 70; min-width: 180px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  background: var(--bg-module); border: 1px solid var(--border-bright); border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6); font-family: var(--font-mono);
+  font-size: max(var(--fs-floor), calc(10px * var(--ts)));
+}
+.account-name { color: var(--text-primary); overflow-wrap: anywhere; }
+.account-role { color: var(--text-secondary); }
+@media (pointer: coarse), (max-width: 767px) { .account-btn { width: 40px; height: 40px; } }
 .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg-base); font-family: var(--font-mono); color: var(--text-primary); }
 .login-card { width: min(340px, 100%); padding: 22px 20px; background: var(--bg-module); border: 1px solid var(--border-bright); }
 .login-brand { letter-spacing: 6px; text-align: center; margin-bottom: 16px; font-size: 15px; }
@@ -1172,6 +1191,11 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 /* ── First run: the start screen and the getting-started guide ───────────── */
 .gs-screen { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 12px; }
 .gs-welcome .st-head { margin-bottom: 0; }
+/* A quiet "close" in the corner of the welcome box, out of the title's way. The padding keeps it easy to tap. */
+.gs-welcome { position: relative; }
+.gs-skip { position: absolute; top: 0; right: 0; padding: 10px 12px; background: none; border: none; cursor: pointer; font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(10px * var(--ts))); letter-spacing: 1px; color: var(--text-secondary); }
+.gs-skip:hover { color: var(--accent); }
+@media (max-width: 767px) { .gs-welcome-title .logo { width: auto; height: 72px; } }
 .gs-welcome-title { display: flex; align-items: center; gap: 14px; }
 @media (min-width: 768px) { .gs-welcome-title { font-size: max(16px, calc(20px * var(--ts))); letter-spacing: 5px; gap: 18px; } }
 .gs-welcome { width: min(1100px, 100%); padding: 10px 16px; background: var(--bg-module); border: 1px solid var(--border-bright); font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(11px * var(--ts))); color: var(--text-primary); }
