@@ -16,6 +16,8 @@ PSK31, SSTV and weather fax that run in your browser, plus signal analysis that 
 
 - **Windows installer**: download `Radiance-win-Setup.exe` from the [releases page](https://github.com/SpareNickels/Radiance/releases).
   It installs for your user only (no administrator rights), starts in the system tray, and updates itself.
+  The installer is not code-signed yet, so Windows SmartScreen will warn you: choose **More info**, then **Run anyway**.
+  To check a download first, compare its `Get-FileHash` result with `SHA256SUMS.txt` on the same release.
 - **From source**: see [docs/getting-started.md](docs/getting-started.md).
 
 ## How it fits together

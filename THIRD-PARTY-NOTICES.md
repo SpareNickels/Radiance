@@ -42,6 +42,16 @@ including within third-party software. Radiance.Server fetches the current seaso
 The language, country and target-area names and the transmitter site coordinates in `eibi-codes.json` are taken from
 the same README by `radiance-ui/scripts/build-eibi-codes.mjs`.
 
+## Big CTY: callsign prefixes
+
+`radiance-ui/public/data/bigcty.csv` is the country file maintained by Jim Reisert, AD1C, from
+[country-files.com](https://www.country-files.com/). It is used to place a callsign on the map.
+
+## Natural Earth: map boundaries
+
+`Radiance.Server/Data/regions.json` is built from [Natural Earth](https://www.naturalearthdata.com/) data, which is in
+the public domain.
+
 ## Software from NuGet and npm (permissive licenses)
 
 Each of these requires its copyright notice to be kept; the licenses are in the packages and are summarized here.

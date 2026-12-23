@@ -16,15 +16,27 @@ on:
         description: 'Release version, e.g. 0.11.0 (only used when "release" is checked)'
         type: string
         default: ''
+      draft:
+        description: 'Leave the release as a draft, to try the installer before anyone gets it'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+# A newer push replaces a check still running; two releases never run at once.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
   check:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -42,10 +54,17 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
     needs: check
     runs-on: windows-latest
+    timeout-minutes: 30
     permissions:
-      contents: write   # creates the GitHub release
+      contents: write        # creates the GitHub release
+      id-token: write        # signs the build provenance
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}   # passed as data, never pasted into a script
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -56,10 +75,22 @@ jobs:
           dotnet-version: 10.0.x
       - name: Check the version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $v = '${{ inputs.version }}'
+          $v = $env:VERSION
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Release from the main branch.' }
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Enter a version like 0.11.0 (got '$v')." }
-          if (-not (Select-String -Path radiance-ui/src/content/changelog.md -Pattern "^## v$([regex]::Escape($v)) ")) { throw "The changelog has no entry for v$v." }
+          # The newest entry becomes the release notes, so it has to be this version's.
+          $first = Select-String -Path radiance-ui/src/content/changelog.md -Pattern '^## ' | Select-Object -First 1
+          if ($first.Line -notmatch "^## v$([regex]::Escape($v)) ") { throw "The newest changelog entry is not v$v." }
+          # An existing tag on another commit would label the release with code it was not built from.
+          $tags = git -c "http.extraheader=AUTHORIZATION: basic $([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")))" ls-remote --tags origin "refs/tags/v$v" "refs/tags/v$v^{}"
+          if ($LASTEXITCODE) { throw 'Could not read the tags.' }
+          if ($tags -and -not ($tags | Where-Object { $_.StartsWith($env:GITHUB_SHA) })) { throw "Tag v$v already exists on another commit. Delete or move it first." }
+          gh release view "v$v" --repo $env:GITHUB_REPOSITORY *> $null
+          if (-not $LASTEXITCODE) { throw "v$v is already released." }
+          $global:LASTEXITCODE = 0
       - name: Fetch the previous release (for small delta updates)
         shell: pwsh
         continue-on-error: true
@@ -70,8 +101,19 @@ jobs:
           dotnet vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token $env:GITHUB_TOKEN -o artifacts/releases
       - name: Pack
         shell: pwsh
-        run: ./build/pack.ps1 -Version '${{ inputs.version }}'
-      # Unsigned for now: signing will be added here (in CI only) before a public release.
+        run: ./build/pack.ps1 -Version $env:VERSION
+      # Unsigned for now (signing, if added, goes here, in CI only). Checksums and provenance let a download be checked.
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem artifacts/releases -File | Where-Object Name -ne 'SHA256SUMS.txt' |
+            ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+            Set-Content artifacts/releases/SHA256SUMS.txt -Encoding ascii
+      - name: Attest where the files were built
+        if: ${{ !github.event.repository.private }}   # not offered to private repositories on the free plan
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/releases/*
       - uses: actions/upload-artifact@v4
         with:
           name: Radiance-${{ inputs.version }}
@@ -81,7 +123,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $v = '${{ inputs.version }}'
+          $v = $env:VERSION
           $notes = Get-Content artifacts/release-notes.md -Raw -Encoding UTF8
           Set-Content artifacts/notes-gh.md $notes -Encoding UTF8
-          gh release create "v$v" (Get-ChildItem artifacts/releases -File).FullName --target $env:GITHUB_SHA --title "Radiance $v" --notes-file artifacts/notes-gh.md
+          gh release create "v$v" (Get-ChildItem artifacts/releases -File).FullName --target $env:GITHUB_SHA --title "Radiance $v" --notes-file artifacts/notes-gh.md $(if ('${{ inputs.draft }}' -eq 'true') { '--draft' })
+          if ($LASTEXITCODE) { throw 'Creating the release failed.' }

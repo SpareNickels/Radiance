@@ -29,6 +29,12 @@ Step 'Changelog: newest entry has the expected heading' {
     if ($first -notmatch "^## v\d+\.\d+\.\d+ $([char]0xB7) \w+ \d{1,2}, \d{4}`$") { Write-Host "Unexpected heading: '$first' (see docs/dev/changelog-format.md)"; $global:LASTEXITCODE = 1 }
 }
 
+Step 'Versions: the Velopack library and the vpk tool match' {
+    $lib = [regex]::Match((Get-Content (Join-Path $root 'Radiance.Tray\Radiance.Tray.csproj') -Raw), 'Include="Velopack" Version="([^"]+)"').Groups[1].Value
+    $tool = (Get-Content (Join-Path $root 'dotnet-tools.json') -Raw | ConvertFrom-Json).tools.vpk.version
+    if ($lib -ne $tool) { Write-Host "Velopack is $lib but vpk is $tool."; $global:LASTEXITCODE = 1 }
+}
+
 # ── UI ────────────────────────────────────────────────────────────────────────
 if (-not $SkipUi) {
     Push-Location $ui
