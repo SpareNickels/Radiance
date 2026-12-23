@@ -55,6 +55,7 @@ export default function RadioPicker() {
   const onWeb       = useReceiverStore(selectOnWeb)
   const webHost    = useReceiverStore(s => s.webHost)
   const webError   = useReceiverStore(s => s.webError)
+  const webPage    = useReceiverStore(s => s.webPage)
   const limits      = useWebDetails(s => s.details)
   const target      = useWebDetails(s => s.target)
   const spanHz      = useReceiverStore(s => s.state.hardware.sampleRateHz)
@@ -258,6 +259,7 @@ export default function RadioPicker() {
           </div>
         )}
         {webError && <div className="vfd-text-dim">{webError}</div>}
+        {webError && webPage && <a className="vfd-text-dim" href={webPage} target="_blank" rel="noreferrer">Open the receiver’s own page ↗</a>}
       </VfdScreen>
 
       {live ? (

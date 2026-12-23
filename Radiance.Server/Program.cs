@@ -131,6 +131,10 @@ app.MapGet("/api/update", (CatalogService catalog) =>
     return Results.Ok(new { available = false, version = (string?)null, current = AppVersion.Current });
 });
 
+// ── Whether a KiwiSDR takes apps like this one (the page asks before it connects; see CatalogService) ──
+app.MapGet("/api/receiver/outside-apps", async (string host, int port, bool? secure, CatalogService catalog, HttpContext ctx) =>
+    Results.Ok(new { channels = await catalog.OutsideAppChannelsAsync(host, port, secure == true, ctx.RequestAborted) }));
+
 // ── Ionosphere maps for the Globe's MUF overlay (cached; see MufService) ──────
 app.MapGet("/api/muf/{kind}", async (string kind, MufService muf, HttpContext ctx) =>
 {

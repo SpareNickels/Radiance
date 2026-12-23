@@ -20,6 +20,7 @@ Sharing one radio now works properly: one device at a time is at the controls, a
 - **Help when a radio is not found** — If a driver is missing or SDRplay's service has stopped, Radiance says so and lists the steps to fix it.
 - **Clearer frequency entry** — Typing a frequency now shows whether it is read as MHz or Hz, and you can switch.
 - **Radio controls that match** — Local Radio Controls uses the same sliders, switches and buttons as the other modules.
+- **Respects receiver owners** — Radiance asks a KiwiSDR whether it allows outside apps before connecting. If it does not, Radiance says so and links to the receiver's own page, and it no longer fetches extra pages to get past that limit.
 
 ### Fixed
 - **Sound stopping when you change tabs** — Modules now keep running on tabs you are not looking at, so audio and history carry on.

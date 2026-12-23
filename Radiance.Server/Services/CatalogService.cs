@@ -162,6 +162,26 @@ sealed class CatalogService(IConfiguration config, IWebHostEnvironment env, ILog
     static string Clean(string s) => System.Text.RegularExpressions.Regex.Replace(
         System.Text.RegularExpressions.Regex.Replace(s, "<[^>]*>", " "), @"\s+", " ").Trim();
 
+    // ── Outside apps ──────────────────────────────────────────────────────────
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Channels, DateTime At)> _outside = new();
+
+    /// <summary>
+    /// How many channels a KiwiSDR's owner allows apps other than the receiver's own page, asked before connecting.
+    /// Null when the receiver does not say, cannot be reached, or is on this network (the limit does not apply there).
+    /// </summary>
+    public async Task<int?> OutsideAppChannelsAsync(string host, int port, bool secure, CancellationToken ct)
+    {
+        if (Uri.CheckHostName(host) == UriHostNameType.Unknown || port is < 1 or > 65535) return null;
+        var key = $"{host}:{port}";
+        if (_outside.TryGetValue(key, out var seen) && DateTime.UtcNow - seen.At < TimeSpan.FromMinutes(5)) return seen.Channels;
+        var h = await CheckAsync(host, port, secure, owrx: false, config.GetValue("Relay:AllowPrivate", false), ct);
+        if (h.GetValueOrDefault("ext") is not double ext) return null;
+        if (_outside.Count > 2000) _outside.Clear();
+        _outside[key] = ((int)ext, DateTime.UtcNow);
+        return (int)ext;
+    }
+
     // ── The health ────────────────────────────────────────────────────────────
 
     async Task RefreshHealthAsync(CancellationToken ct)
@@ -255,6 +275,7 @@ sealed class CatalogService(IConfiguration config, IWebHostEnvironment env, ILog
             };
             if (kv.TryGetValue("snr", out var snr) && double.TryParse(snr.Split(',').Last(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s2)) h["snr"] = s2;
             if (Num("gps_good") > 0) h["gps"] = true;
+            if (Num("ext_api") is { } ext) h["ext"] = ext;     // channels the owner allows apps other than the receiver's own page
             // A Kiwi reports what it covers as "low-high" in Hz.
             if (kv.TryGetValue("bands", out var bs) && bs.Split('-') is [var bl, var bh] && long.TryParse(bl, out var lo) && long.TryParse(bh, out var hi) && hi > lo) h["bands"] = new List<long[]> { new[] { lo, hi } };
             return h;

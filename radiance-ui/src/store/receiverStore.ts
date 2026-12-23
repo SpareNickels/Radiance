@@ -56,6 +56,8 @@ interface ReceiverStore {
   hub:           HubBackend;
   web:           WebBackend;
   webError:      string | null;
+  /** The connected (or refused) web receiver's own page. */
+  webPage:       string | null;
   webHost:       string | null;
   webPort:       number | null;
   /** The web receiver's own zoom level. */
@@ -286,6 +288,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     hub:               hubBackend,
     web:               webBackend,
     webError:          null,
+    webPage:           null,
     webHost:           null,
     webPort:           null,
     webZoom:           4,
@@ -311,7 +314,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     connectWeb(opts, startHz, mode) {
-      set({ backend: 'web', webError: null, webHost: opts.host, webPort: opts.port, webZoom: 4 });
+      set({ backend: 'web', webError: null, webPage: `${opts.secure ? 'https' : 'http'}://${opts.host}:${opts.port}/`, webHost: opts.host, webPort: opts.port, webZoom: 4 });
       webBackend.connect(opts, startHz, mode);
       // Connecting is the user's own action, so the browser lets the audio start with it.
       if (useSettings.getState().global.listenOnConnect) void webAudio.setEnabled(true);

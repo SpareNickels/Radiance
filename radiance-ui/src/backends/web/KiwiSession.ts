@@ -22,6 +22,8 @@ export const KIWI_MAX_ZOOM = 14
 
 const decoder = new TextDecoder()
 
+const NO_OUTSIDE_APPS = 'The owner of this receiver does not allow outside apps. You can listen on the receiver’s own web page.'
+
 export class KiwiSession {
   private snd: WebSocket | null = null
   private wf:  WebSocket | null = null
@@ -79,9 +81,11 @@ export class KiwiSession {
       ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay/kiwi/${this.opts.host}:${this.opts.port}/${ts}`
       : `${this.opts.secure ? 'wss' : 'ws'}://${this.opts.host}:${this.opts.port}/kiwi/${ts}`
 
-    // See visitStatic(). Direct connections visit the receiver's web files first; the relay does it server-side.
-    void (this.opts.relay ? Promise.resolve() : this.visitStatic()).then(() => {
+    // Ask first whether the owner takes apps like this one, and take no for an answer.
+    void this.takesOutsideApps().then(welcome => {
       if (this.closed) return
+      if (!welcome) { this.fail(NO_OUTSIDE_APPS); return }
+      this.startedAt = Date.now()
       try {
         this.snd = this.open(`${base}/SND`, 'snd')
         this.wf  = this.open(`${base}/W/F`, 'wf')
@@ -94,27 +98,16 @@ export class KiwiSession {
         this.send(this.snd, 'SET keepalive')
         this.send(this.wf,  'SET keepalive')
       }, 1000)
-
-      // The receiver judges us ~10 s after connecting and clears its download count each time, so visit again just before.
-      if (!this.opts.relay) setTimeout(() => { if (!this.closed) void this.visitStatic() }, 7000)
     })
   }
 
-  /**
-   * Many KiwiSDRs count how many of their own web files a listener's IP has downloaded; ~10 s after
-   * connecting, a client with fewer than 3 is treated as an outside app and kicked (`too_busy=0`) when the
-   * receiver allows 0 outside apps. Fetch a few small, meaningful pages first (status, version, config, home), as a normal browser tab would.
-   * no-cors: we can't read the replies, we only need the receiver to serve them.
-   * Switch off from the console with: localStorage.setItem('radiance.noVisit', '1')
-   */
-  private async visitStatic() {
-    if (localStorage.getItem('radiance.noVisit') === '1') return
-    const origin = `${this.opts.secure ? 'https' : 'http'}://${this.opts.host}:${this.opts.port}`
-    const paths = ['/status', '/VER', '/snr', '/']   // status = name/location/antenna/users; VER = firmware; snr = noise-level report
-    const t0 = Date.now()
-    const results = await Promise.allSettled(paths.map(p =>
-      fetch(origin + p, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4000) })))
-    console.info(`[kiwi] visited ${results.filter(r => r.status === 'fulfilled').length}/${paths.length} web files in ${Date.now() - t0} ms`)
+  /** False only when the receiver says outright that it allows none. The server asks, as the page may not read another site. */
+  private async takesOutsideApps(): Promise<boolean> {
+    const q = new URLSearchParams({ host: this.opts.host, port: String(this.opts.port), secure: String(!!this.opts.secure) })
+    try {
+      const r = await fetch(`/api/receiver/outside-apps?${q}`, { signal: AbortSignal.timeout(9000) })
+      return !r.ok || (await r.json() as { channels: number | null }).channels !== 0
+    } catch { return true }   // no answer is not a refusal: the receiver still has the last word
   }
 
   disconnect() {
@@ -247,12 +240,9 @@ export class KiwiSession {
     }
 
     if ('too_busy' in kv) {
-      // A genuinely full receiver reports its listener count (e.g. too_busy=8). too_busy=0 comes from the
-      // receiver's "outside apps" limit: ~10 s after connecting it decides we are not its own web page
-      // and, with 0 slots allowed for apps, kicks us. See rx/support_stats.cpp in the KiwiSDR source.
-      return this.fail(kv.too_busy === '0'
-        ? `${this.opts.host}:${this.opts.port} turned this connection away. It only accepts listeners from its own web page, not outside apps.`
-        : 'Receiver is full (all channels busy)')
+      // A genuinely full receiver reports its listener count (e.g. too_busy=8). too_busy=0 is the owner's limit on
+      // apps other than the receiver's own page.
+      return this.fail(kv.too_busy === '0' ? NO_OUTSIDE_APPS : 'Receiver is full (all channels busy)')
     }
     if ('down' in kv)     return this.fail('Receiver is down')
     // badp=0 means authentication succeeded; non-zero codes are failures.

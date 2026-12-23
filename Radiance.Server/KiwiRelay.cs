@@ -136,9 +136,7 @@ sealed class KiwiRelay(IConfiguration config, IWebHostEnvironment env, ILogger<K
 
         try
         {
-            var owrx = rest == "ws";           // an OpenWebRX receiver: one socket at /ws/, no Kiwi-style visits
-            if (!owrx) await VisitOnceAsync(host, port, ts + "a", addrs[0], ctx.RequestAborted);
-
+            var owrx = rest == "ws";           // an OpenWebRX receiver: one socket at /ws/
             using var upstream = new ClientWebSocket();
             // Connect to the address we validated, not a second DNS lookup (rebinding).
             var ah = addrs[0].AddressFamily == AddressFamily.InterNetworkV6 ? $"[{addrs[0]}]" : addrs[0].ToString();
@@ -155,11 +153,6 @@ sealed class KiwiRelay(IConfiguration config, IWebHostEnvironment env, ILogger<K
                 }
             }
 
-            // The receiver judges us ~10 s after connecting and clears its download count after each judgement,
-            // so visit again just before that (one extra visit per listener session).
-            if (!owrx) foreach (var sec in new[] { 2, 4, 6, 8 })
-            { var tag = "b" + sec; _ = Task.Delay(TimeSpan.FromSeconds(sec)).ContinueWith(_ => VisitOnceAsync(host, port, ts + tag, addrs[0], CancellationToken.None)); }
-
             using var client = await ctx.WebSockets.AcceptWebSocketAsync();
             log.LogInformation("Relay open {Target}/{Rest} for {Ip}", target, rest, ip);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
@@ -170,50 +163,6 @@ sealed class KiwiRelay(IConfiguration config, IWebHostEnvironment env, ILogger<K
             await Task.WhenAll(Quiet(a), Quiet(b));
         }
         finally { Release(ip); }
-    }
-
-    // Some receivers kick any client that has not fetched a few of their web files (they treat it as an outside app and say
-    // too_busy=0). So fetch a few small ones first (status, version, snr, home), like a browser tab would.
-    // Done for every connection: the receiver clears its download count each time it judges a connection. Turn off with Relay:VisitStatic=false.
-    static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = TimeSpan.FromSeconds(6) };
-    static readonly string[] VisitPaths = ["/status", "/VER", "/snr", "/"];
-
-    // One visit per listener session (both its SND and W/F sockets share the ts); the second socket waits for the first's visit.
-    readonly ConcurrentDictionary<string, Lazy<Task>> _visits = new();
-
-    Task VisitOnceAsync(string host, int port, string ts, IPAddress addr, CancellationToken ct)
-    {
-        var key = $"{host}:{port}/{ts}";
-        var task = _visits.GetOrAdd(key, _ => new Lazy<Task>(() => VisitAsync(host, port, addr, CancellationToken.None))).Value;
-        _ = Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => _visits.TryRemove(key, out Lazy<Task>? _));
-        return task.WaitAsync(ct);
-    }
-
-    async Task VisitAsync(string host, int port, IPAddress addr, CancellationToken ct)
-    {
-        if (!config.GetValue("Relay:VisitStatic", true)) return;
-        var key = $"{host}:{port}";
-        var ah = addr.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{addr}]" : addr.ToString();
-        var ok = 0;
-        foreach (var path in VisitPaths)
-        {
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Get, $"http://{ah}:{port}{path}");
-                req.Headers.Host = $"{host}:{port}";
-                req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Radiance)");
-                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                await using var body = await resp.Content.ReadAsStreamAsync(ct);
-                var buf = new byte[16 * 1024];
-                var total = 0;
-                int n;
-                while (total < 64 * 1024 && (n = await body.ReadAsync(buf, ct)) > 0) total += n;   // enough to count as served
-                ok++;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-            catch { /* best effort */ }
-        }
-        log.LogInformation("Relay visited {Key}: {Ok}/{N} files", key, ok, VisitPaths.Length);
     }
 
     void Release(string ip)
