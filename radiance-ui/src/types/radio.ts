@@ -183,6 +183,8 @@ export interface RadioOption {
   default: string;
   choices?: string[] | null;
   help?: string | null;
+  /** A choice between physical sockets, which an owner can label and switch off. */
+  connector?: boolean;
   /** Turning it on could harm something plugged in. */
   caution: boolean;
 }
@@ -210,6 +212,8 @@ export interface DeviceState {
   options:            Record<string, string>;
   capabilities:       RadioCapabilities | null;
   profile?:           RadioProfile | null;
+  /** Something wrong with the signal right now, such as overload. */
+  warning?:           string | null;
   demods:             DemodDescriptor[];
 }
 

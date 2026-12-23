@@ -97,6 +97,7 @@ export default function RadioControl() {
           {error && <div style={{ ...note, color: '#f66' }}>{error}</div>}
 
           <div style={sectionLabel}>Gain</div>
+          {radio.warning && <div className="radio-warning" role="status">{radio.warning}</div>}
           {radio.capabilities.hasAgc && (
             <Toggle label="AGC" hint="Let the radio set its own gain" checked={radio.agc} disabled={busy || !maySet}
                     onChange={on => void run(`AGC ${on ? 'on' : 'off'}`, () => setAgc(on))} />

@@ -31,7 +31,7 @@ function Form({ radio }: { radio: RadioInfo }) {
   const editChoice = (next: ChoiceProfile) =>
     edit({ choices: [...draft.choices.filter(c => c.option !== next.option || c.choice !== next.choice), next] })
 
-  const choiceOptions = radio.capabilities.options.filter(o => o.kind === 'Choice')
+  const choiceOptions = radio.capabilities.options.filter(o => o.connector)
   const powered = radio.capabilities.options.filter(o => o.caution)
   const badGrid = !!draft.grid?.trim() && !/^[A-Ra-r]{2}\d{2}([A-Xa-x]{2})?$/.test(draft.grid.trim())
 

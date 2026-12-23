@@ -167,6 +167,8 @@ public sealed class RadioService : IDisposable
         if (source is not null)
         {
             source.Notice -= OnNotice;
+            Interlocked.Increment(ref _warningChange);
+            _warning = null;
             try { source.Dispose(); }
             catch (Exception ex) { _log.LogWarning(ex, "Closing the radio failed."); }
         }
@@ -180,8 +182,29 @@ public sealed class RadioService : IDisposable
         }
     }
 
+    /// <summary>A warning stays up this long after the radio says it has passed, so one that comes and goes can be read.</summary>
+    public static readonly TimeSpan WarningLingers = TimeSpan.FromSeconds(3);
+    private volatile string? _warning;
+    private int _warningChange;
+
+    /// <summary>Raises or lowers the warning. Takes no lock: this arrives on the radio's thread, which closing waits for.</summary>
+    private void Warn(string message, bool on)
+    {
+        var change = Interlocked.Increment(ref _warningChange);
+        if (on && _warning == message) return;
+        _ = Task.Run(async () =>
+        {
+            if (!on) await Task.Delay(WarningLingers);
+            if (change != Volatile.Read(ref _warningChange) || _warning == (on ? message : null)) return;
+            _warning = on ? message : null;
+            if (on) _log.LogWarning("Radio: {Message}", message);
+            try { await StateBroadcast.Tell(_hub.Clients, GetState(), _rules()); } catch { /* clients may have gone */ }
+        });
+    }
+
     private void OnNotice(RadioNotice n)
     {
+        if (n.Warning is { } on) { Warn(n.Message, on); return; }
         _log.LogWarning("Radio: {Message}", n.Message);
         if (!n.Fatal) return;
         // Off the radio's own thread: closing it waits for that thread to finish.
@@ -481,7 +504,8 @@ public sealed class RadioService : IDisposable
                 Demods: (_pipeline?.GetDemodDescriptors() ?? [])
                     .Select(d => _makers.TryGetValue(d.Id, out var m) ? d with { MadeById = m.Id, MadeBy = m.Name } : d)
                     .ToArray(),
-                Profile: _source is null ? null : _profiles.Get(_deviceId));
+                Profile: _source is null ? null : _profiles.Get(_deviceId),
+                Warning: _source is null ? null : _warning);
         }
     }
 

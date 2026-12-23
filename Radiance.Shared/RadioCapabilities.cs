@@ -47,4 +47,6 @@ public record RadioOption(
     string[]? Choices = null,
     string? Help = null,
     /// <summary>True if turning it on could harm something plugged in (bias-T puts power on the antenna line).</summary>
-    bool Caution = false);
+    bool Caution = false,
+    /// <summary>A choice between physical sockets, which an owner can label and switch off.</summary>
+    bool Connector = false);

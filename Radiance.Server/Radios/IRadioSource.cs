@@ -3,7 +3,9 @@ using Radiance.Shared;
 namespace Radiance.Server.Radios;
 
 /// <summary>A message from a radio. Fatal means the radio is gone or unusable and the manager should disconnect it.</summary>
-public sealed record RadioNotice(string Message, bool Fatal = false);
+public sealed record RadioNotice(string Message, bool Fatal = false,
+    /// <summary>True when a condition worth showing on screen starts, false when it has passed. Null for a plain notice.</summary>
+    bool? Warning = null);
 
 /// <summary>Receives a block of interleaved float32 I/Q ([I0, Q0, I1, Q1, ...], full scale 1.0). Called on the radio's own thread.</summary>
 public delegate void IqSink(float[] interleaved, bool reset);

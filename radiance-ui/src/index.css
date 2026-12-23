@@ -973,6 +973,12 @@ html[data-bar]:not([data-bar="original"]) .rail-screw { box-shadow: 0 1px 0 rgba
 .ctl-seg-btn:disabled { opacity: 0.4; cursor: default; }
 .ctl-row .ctl-seg { flex: 1 1 0; }
 
+/* Something wrong with the signal right now */
+.radio-warning {
+  margin: 0 0 6px; padding: 5px 8px; border: 1px solid #a86a2a; border-radius: 3px; color: #f0b060;
+  font-family: var(--font-mono); font-size: max(var(--fs-floor), calc(9px * var(--ts))); line-height: 1.5;
+}
+
 /* A list, for choices too long to sit side by side */
 .ctl-select {
   flex: 1; min-width: 0; padding: 5px 4px; border-radius: 3px; background: #0a0d0f; border: 1px solid var(--border);

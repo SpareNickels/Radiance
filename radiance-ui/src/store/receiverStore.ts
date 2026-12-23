@@ -33,6 +33,7 @@ export interface RadioInfo {
   options: Record<string, string>;
   capabilities: RadioCapabilities;
   profile: RadioProfile | null;
+  warning: string | null;
 }
 
 // ── Store shape ───────────────────────────────────────────────────────────────
@@ -205,7 +206,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
           demods:   ds.demods,
         },
         radio: ds.connected && ds.capabilities
-          ? { backend: ds.backend, model: ds.model, serial: ds.serial, agc: ds.agc, gains: ds.gains, options: ds.options, capabilities: ds.capabilities, profile: ds.profile ?? null }
+          ? { backend: ds.backend, model: ds.model, serial: ds.serial, agc: ds.agc, gains: ds.gains, options: ds.options, capabilities: ds.capabilities, profile: ds.profile ?? null, warning: ds.warning ?? null }
           : null,
         connectionStatus: ds.connected ? 'Receiving' : 'Connected',
       };

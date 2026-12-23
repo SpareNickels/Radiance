@@ -25,6 +25,7 @@ export default function LocalRadio() {
   const stop     = useReceiverStore(s => s.disconnectDevice)
   const hubUp    = useReceiverStore(s => s.hubUp)
   const onWeb    = useReceiverStore(selectOnWeb)
+  const warning  = useReceiverStore(s => s.radio?.warning)
   const webHost  = useReceiverStore(s => s.webHost)
   const dropWeb  = useReceiverStore(s => s.disconnectWeb)
   // Which radio runs is the owner's call.
@@ -83,6 +84,7 @@ export default function LocalRadio() {
             : <button style={{ ...btn, opacity: owner ? 1 : 0.4 }} disabled={busy || !owner} onClick={() => void run(async () => { if (onWeb) dropWeb(); await connect(d.id) })}>▶ Connect</button>}
         </div>
       ))}
+      {warning && !onWeb && <div className="radio-warning" role="status">{warning}</div>}
       {serverUp && status === 'Receiving' && !onWeb && <ControlsLine />}
       {serverUp && devices.length > 0 && (
         <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Rescan</button></div>

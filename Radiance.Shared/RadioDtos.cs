@@ -96,7 +96,10 @@ public record DeviceState(
     DemodDescriptor[] Demods,
 
     /// <summary>What the owner has said about the connected radio, or null.</summary>
-    RadioProfile? Profile = null);
+    RadioProfile? Profile = null,
+
+    /// <summary>Something wrong with the signal right now, such as overload, or null.</summary>
+    string? Warning = null);
 
 /// <summary>One connected device, as owners see it. Listening holds the ids of the demodulators it is playing.</summary>
 public record PresenceEntry(
