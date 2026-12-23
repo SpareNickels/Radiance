@@ -1,3 +1,33 @@
+## v0.14.0 · December 22, 2026
+
+### Summary
+Sharing one radio now works properly: one device at a time is at the controls, and everyone else can listen to whatever they like inside what it covers. RTL-SDR dongles are supported, you can set up your radio and how it is shared, and Radiance has a logo.
+
+### New
+- **At the controls** — Only one device at a time moves the radio or changes its settings. Take the controls when they are free, or ask for them; whoever has them has 30 seconds to answer. Owners can take them at any time or hand them to anyone connected. Left alone for five minutes, they free themselves.
+- **Your own channel on each device** — Phones and computers each tune their own demodulator inside what the radio covers, without pulling each other around.
+- **Who's here** — A module for owners that shows the devices connected, what each is listening to, and a button to disconnect one.
+- **Sign in from the top bar** — A sign-in button and account menu.
+- **RTL-SDR support (new and untested)** — RTL-SDR dongles now work alongside SDRplay radios. This has not yet been tried on real hardware. It needs the librtlsdr driver, which you install yourself.
+- **Radio Setup** — An owner module for naming your radio, labeling its antennas, choosing which are offered, keeping bias-T off the ones that must not be powered, and saying roughly where it is.
+- **Sharing settings** — A new tab in the server window: idle time, longest turn, time to answer, who can pick up free controls, demodulators per person, who sees the radio's location, and requiring sign-in on the server computer too.
+- **A Windows notification** — When someone asks an owner for the controls.
+- **AGC speed and overload warning** — Choose how quickly an SDRplay radio's automatic gain reacts, and see when a signal is too strong for it.
+- **A logo** — A new app icon and an animated mark.
+
+### Improved
+- **A limit on demodulators** — People who are not owners can now have four each. Change or remove the limit in the server window's Sharing tab.
+- **Help when a radio is not found** — If a driver is missing or SDRplay's service has stopped, Radiance says so and lists the steps to fix it.
+- **Clearer frequency entry** — Typing a frequency now shows whether it is read as MHz or Hz, and you can switch.
+- **Radio controls that match** — Local Radio Controls uses the same sliders, switches and buttons as the other modules.
+
+### Fixed
+- **Sound stopping when you change tabs** — Modules now keep running on tabs you are not looking at, so audio and history carry on.
+- **Radio controls disappearing** — Browsing web receivers no longer hides the controls for the radio on your computer.
+- **Replay talking over the live sound** — Replaying in the Recorder now mutes the radio on this computer while it plays.
+- **Google sign-in turning people away** — A verified Google account on your list can now sign in.
+- **SDRplay help text** — On the RSPdx and RSPdx-R2, bias-T powers antenna port B, not A, and the FM notch also cuts medium wave.
+
 ## v0.13.1 · December 15, 2026
 
 ### Summary
