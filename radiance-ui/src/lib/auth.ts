@@ -13,6 +13,8 @@ export interface Me {
   user: { id: string; name: string; role: 'owner' | 'viewer'; canTune: boolean } | null
   needsSetup: boolean
   google: boolean
+  /** This page is on the server computer and the tray can show its server window. */
+  serverWindow?: boolean
 }
 
 interface AuthState {
@@ -56,6 +58,14 @@ export const useAuth = create<AuthState>((set, get) => ({
 
 /** Is this an owner? A server without sign-in treats everyone as one. */
 export const isOwner = (me: Me | null): boolean => me === null || me.user === null || me.user.role === 'owner'
+
+/** The tray's server window can be shown from this page: an owner, on the server computer. */
+export const canOpenServerSettings = (me: Me | null): boolean => !!me?.serverWindow && isOwner(me)
+
+/** Ask the tray to show its server window. Nothing is changed through the page. Returns why not, or null. */
+export async function openServerSettings(tab: 'general' | 'radio' = 'general'): Promise<string | null> {
+  return (await api('POST', `/api/server-window?tab=${tab}`)).error ?? null
+}
 
 /** What this account may do, in the words shown to its owner. */
 export function roleLabel(user: NonNullable<Me['user']>): string {

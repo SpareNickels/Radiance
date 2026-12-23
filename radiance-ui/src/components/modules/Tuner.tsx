@@ -84,7 +84,9 @@ export default function Tuner() {
   const gone = !isWeb && !demod ? lost : null
   useEffect(() => { if (lost) stop() }, [lost])   // eslint-disable-line react-hooks/exhaustive-deps
   const hz   = demod?.frequencyHz ?? (!isWeb && radio ? hardware.hwCenterHz : 0)
-  const mode = demod ? toPresetMode(demod.mode) : 'AM'
+  // With nothing tuned yet, the owner's startup mode for the radio on this computer, if there is one.
+  const startMode = useReceiverStore(s => selectOnWeb(s) ? null : s.radio?.profile?.startup?.mode ?? null)
+  const mode = demod ? toPresetMode(demod.mode) : startMode ?? 'AM'
   const width = demod ? Math.round(demod.filterHighHz - demod.filterLowHz) : live ? PASSBANDS[mode][1] - PASSBANDS[mode][0] : 0
   const band  = live ? bandAt(hz / 1000) : undefined
   const audioRate = useWebDetails(s => s.details.audioRateHz)

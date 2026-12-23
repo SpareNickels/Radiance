@@ -22,6 +22,8 @@ public sealed class RadioService : IDisposable
     private readonly ILogger<RadioService> _log;
     private readonly IReadOnlyList<IRadioBackend> _backends;
     private readonly RadioProfiles _profiles;
+    private readonly KnownRadios _known;
+    private RadioProfile? _applied;   // the profile the connected radio was last brought into line with
     private readonly Func<ServerSettings> _rules;
 
     // Protects everything below. Radios push samples from their own thread and never take it.
@@ -53,10 +55,11 @@ public sealed class RadioService : IDisposable
     /// <summary>Audio from a demodulator: its id and the PCM chunk. Raised on a thread-pool thread.</summary>
     public event Action<string, byte[]>? AudioReady;
 
-    public RadioService(IHubContext<RadioHub, IRadioClient> hub, ILogger<RadioService> log, IEnumerable<IRadioBackend> backends, RadioProfiles? profiles = null, ServerSettingsFile? settings = null)
+    public RadioService(IHubContext<RadioHub, IRadioClient> hub, ILogger<RadioService> log, IEnumerable<IRadioBackend> backends, RadioProfiles? profiles = null, ServerSettingsFile? settings = null, KnownRadios? known = null)
     {
         _rules = () => settings?.Current ?? new ServerSettings();
         _profiles = profiles ?? new RadioProfiles();
+        _known = known ?? new KnownRadios();
         _hub = hub;
         _log = log;
         _backends = backends.ToList();
@@ -119,15 +122,23 @@ public sealed class RadioService : IDisposable
             try
             {
                 var caps = source.Capabilities;
+                _applied = _profiles.Get(id);
+                var start = _applied?.Startup;     // what the owner wants wins over where the page was
                 if (cmd.FrequencyHz > 0) _hwCenterHz = cmd.FrequencyHz;
                 if (cmd.SampleRateHz > 0) _sampleRateHz = cmd.SampleRateHz;
+                _hwCenterHz = start?.FrequencyHz ?? _hwCenterHz;
+                _sampleRateHz = start?.SampleRateHz ?? _sampleRateHz;
                 _hwCenterHz = Math.Clamp(_hwCenterHz, caps.MinHz, caps.MaxHz);
                 _sampleRateHz = NearestRate(caps, _sampleRateHz);
 
                 if (!_saved.TryGetValue(id, out var s)) _saved[id] = s = new Settings { Agc = caps.HasAgc };
                 foreach (var g in caps.Gains) s.Gains.TryAdd(g.Id, g.Default);
                 foreach (var o in caps.Options) s.Options.TryAdd(o.Id, o.Default);
-                foreach (var (option, value) in Corrections(caps, s.Options, _profiles.Get(id))) s.Options[option] = value;
+                s.Agc = start?.Agc ?? s.Agc;
+                foreach (var (stage, value) in start?.Gains ?? []) if (s.Gains.ContainsKey(stage)) s.Gains[stage] = value;
+                foreach (var (option, value) in start?.Options ?? []) if (s.Options.ContainsKey(option)) s.Options[option] = value;
+                foreach (var (option, value) in Corrections(caps, s.Options, _applied)) s.Options[option] = value;
+                _known.Remember(id, caps);
 
                 var pipeline = new PipelineManager(_hwCenterHz, _sampleRateHz);
                 pipeline.WaterfallLineReady += OnWaterfallLine;
@@ -297,15 +308,20 @@ public sealed class RadioService : IDisposable
         }
     }
 
-    /// <summary>Saves what the owner says about the connected radio, and applies it at once.</summary>
-    public void SaveProfile(RadioProfile profile)
+    /// <summary>
+    /// The owner may have changed what they say about the connected radio. If so, brings the radio into line (power off where
+    /// it is now forbidden, away from a choice no longer offered) and returns true so that everyone can be told.
+    /// </summary>
+    public bool ApplyProfile()
     {
         lock (_lock)
         {
-            var src = Source();
-            var tidy = RadioProfiles.Checked(profile, src.Capabilities);
-            _profiles.Save(_deviceId, tidy);
-            foreach (var (option, value) in Corrections(src.Capabilities, _saved[_deviceId].Options, tidy)) Apply(src, option, value);
+            if (_source is not { } src) return false;
+            var profile = _profiles.Get(_deviceId);
+            if (ReferenceEquals(profile, _applied)) return false;
+            _applied = profile;
+            foreach (var (option, value) in Corrections(src.Capabilities, _saved[_deviceId].Options, profile)) Apply(src, option, value);
+            return true;
         }
     }
 

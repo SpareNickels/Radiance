@@ -27,7 +27,7 @@ export default function ResetPanel() {
 
   return (
     <div>
-      <div className="st-row" style={{ gap: 6 }}>
+      <div className="st-actions">
         <button className={`rack-tool-btn ${open ? 'active' : ''}`} onClick={() => open ? close() : setOpen(true)}>Reset…</button>
       </div>
 

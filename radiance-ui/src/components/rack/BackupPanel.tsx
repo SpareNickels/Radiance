@@ -41,7 +41,7 @@ export default function BackupPanel() {
 
   return (
     <div>
-      <div className="st-row" style={{ gap: 6 }}>
+      <div className="st-actions">
         <button className={`rack-tool-btn ${mode === 'export' ? 'active' : ''}`}
                 onClick={() => { setPicked(new Set(SECTIONS.map(s => s.id))); setMode(mode === 'export' ? 'idle' : 'export'); setMsg('') }}>Back up…</button>
         <button className="rack-tool-btn" onClick={() => file.current?.click()}>Restore…</button>

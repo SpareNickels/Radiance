@@ -210,15 +210,6 @@ public class RadioHub : Hub<IRadioClient>
     [Authorize(Roles = Roles.Owner)]
     public Task SetOption(SetOptionCmd cmd) => Settings(() => _radio.SetOption(cmd.Id, cmd.Value), "SetOption");
 
-    /// <summary>What the owner says about the connected radio. It can switch antennas, so it needs the controls too.</summary>
-    [Authorize(Roles = Roles.Owner)]
-    public async Task SaveRadioProfile(RadioProfile profile)
-    {
-        RequireControls();
-        await Do(() => _radio.SaveProfile(profile), "SaveRadioProfile", false);
-        await BroadcastStateAndDevices();
-    }
-
     private Task Settings(Action change, string what)
     {
         RequireControls();

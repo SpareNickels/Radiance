@@ -3,7 +3,8 @@ import { useState } from 'react'
 import BackupPanel from './BackupPanel'
 import ResetPanel from './ResetPanel'
 import AccountPanel from './AccountPanel'
-import { useAuth } from '../../lib/auth'
+import ServerSettingsButton from './ServerSettingsButton'
+import { canOpenServerSettings, useAuth } from '../../lib/auth'
 import { AboutBody, ABOUT_TITLE, type AboutPage } from './AboutPanel'
 import { APP_VERSION } from '../../lib/appInfo'
 import { useWhatsNewEnabled, setWhatsNewEnabled } from '../../lib/whatsNew'
@@ -26,8 +27,8 @@ const BRIGHT_PRESETS: [string, number][] = [['Standard', 0], ['Bright', 0.35], [
 const nearest = (opts: [string, number][], v: number) => opts.find(([, x]) => Math.abs(x - v) < 0.02)?.[1] ?? null
 const asOpts = (opts: [string, number][]) => opts.map(([l, v]) => [v, l] as [number, string])
 
-type Tab = 'appearance' | 'behavior' | 'data' | 'account' | 'about'
-const TABS: [Tab, string][] = [['appearance', 'Appearance'], ['behavior', 'Behavior'], ['data', 'Data'], ['account', 'Account'], ['about', 'About']]
+type Tab = 'appearance' | 'behavior' | 'data' | 'account' | 'server' | 'about'
+const TABS: [Tab, string][] = [['appearance', 'Appearance'], ['behavior', 'Behavior'], ['data', 'Data'], ['account', 'Account'], ['server', 'Server'], ['about', 'About']]
 
 /** A small module that follows the settings above it: title plate and bar, readout look, and the three text colors. */
 function Preview() {
@@ -61,7 +62,8 @@ export default function SettingsPanel({ onClose, onGuide }: { onClose: () => voi
   const [about, setAbout] = useState<AboutPage | null>(null)
   const me = useAuth(s => s.me)
   // Account is for someone signed in (or a guest) from another device.
-  const tabs = TABS.filter(([id]) => id === 'account' ? !!me && !me.local && me.signedIn : true)
+  const tabs = TABS.filter(([id]) => id === 'account' ? !!me && !me.local && me.signedIn
+    : id === 'server' ? canOpenServerSettings(me) : true)
   const [stored, setTab] = useState<Tab>(() => (localStorage.getItem('radiance.settingsTab.v1') as Tab | null) ?? 'appearance')
   const tab: Tab = tabs.some(([id]) => id === stored) ? stored : 'appearance'
   const pick = (t: Tab) => { setTab(t); try { localStorage.setItem('radiance.settingsTab.v1', t) } catch { /* ignore */ } }
@@ -130,19 +132,31 @@ export default function SettingsPanel({ onClose, onGuide }: { onClose: () => voi
 
             <div className="st-section">Screen</div>
             <Toggle label="Keep screen on" checked={g.keepAwake} onChange={v => setGlobal('keepAwake', v)} />
+            <div className="st-note">Stops the screen going to sleep while Radiance is open. Mostly useful on phones and tablets.</div>
           </>
         )}
 
         {tab === 'data' && (
           <>
             <div className="st-section st-section--first">Backup</div>
+            <div className="st-note">Your settings, layouts and memories are saved in this browser. A backup file keeps a copy, or moves them to another device.</div>
             <BackupPanel />
+
+            <div className="st-section">Start over</div>
+            <div className="st-note">Put some or all of it back to how a new install starts.</div>
             <ResetPanel />
-            <div className="st-note">Everything is saved in this browser. A backup file lets you move it to another device or keep a copy.</div>
           </>
         )}
 
         {tab === 'account' && <AccountPanel />}
+
+        {tab === 'server' && (
+          <>
+            <div className="st-section st-section--first">This server</div>
+            <div className="st-note">Your radio, how it is shared, who may sign in and updates are set in the server window, on this computer.</div>
+            <ServerSettingsButton label="Open server settings" />
+          </>
+        )}
 
         {tab === 'about' && (about ? (
           <>

@@ -19,13 +19,15 @@ public static class AuthEndpoints
         var api = app.MapGroup("/api/auth");
 
         // ── Who am I, and how can I sign in? Open to everyone, because the login screen needs it. ──
-        api.MapGet("/me", (HttpContext ctx, UserStore store) =>
+        api.MapGet("/me", (HttpContext ctx, UserStore store, IConfiguration config) =>
         {
             var local = LocalRequest.Is(ctx);
             var signedIn = ctx.User.Identity?.IsAuthenticated == true;
             return Results.Ok(new
             {
                 local,
+                // The tray runs this server and the page is on its computer, so the server window can be shown from here.
+                serverWindow = LocalRequest.SameComputer(ctx) && config.GetValue<bool>("Radiance:Tray"),
                 signedIn,
                 guest = signedIn && Id(ctx) == AuthSetup.GuestId,
                 user = signedIn ? new { id = Id(ctx), name = ctx.User.Identity!.Name, role = Role(ctx), canTune = AuthSetup.CanTune(ctx.User) } : null,

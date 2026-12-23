@@ -22,6 +22,11 @@ public class ControlHost(ControlDesk desk, RadioService radio, IHubContext<Radio
                 try
                 {
                     desk.Tick();
+                    if (radio.ApplyProfile())
+                    {
+                        await StateBroadcast.Tell(hub.Clients, radio.GetState(), settings.Current);
+                        await hub.Clients.All.DeviceList(radio.ListDevices());
+                    }
                     var gone = radio.DropUncovered(DateTimeOffset.UtcNow);
                     if (gone.Count == 0) continue;
                     foreach (var (id, hz) in gone) await hub.Clients.All.DemodDropped(id, hz);

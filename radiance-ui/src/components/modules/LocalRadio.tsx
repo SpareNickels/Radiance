@@ -7,6 +7,7 @@ import RadioSpecs from './RadioSpecs'
 import { isOwner, useAuth } from '../../lib/auth'
 import ControlsLine from '../rack/ControlsLine'
 import { DriverSetup } from '../rack/DriverHelp'
+import ServerSettingsButton from '../rack/ServerSettingsButton'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
 const btn: React.CSSProperties = {
@@ -86,6 +87,7 @@ export default function LocalRadio() {
       ))}
       {warning && !onWeb && <div className="radio-warning" role="status">{warning}</div>}
       {serverUp && status === 'Receiving' && !onWeb && <ControlsLine />}
+      {serverUp && status === 'Receiving' && !onWeb && <ServerSettingsButton tab="radio" label="Radio setup" />}
       {serverUp && devices.length > 0 && (
         <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Rescan</button></div>
       )}

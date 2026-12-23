@@ -154,6 +154,17 @@ export interface RadioProfile {
   /** A 4 or 6 character grid square. */
   grid:    string | null;
   choices: ChoiceProfile[];
+  startup?: RadioStartup | null;
+}
+
+/** How the owner wants the radio each time it is started. */
+export interface RadioStartup {
+  frequencyHz:  number | null;
+  mode:         'AM' | 'USB' | 'LSB' | 'CW' | 'NFM' | 'WFM' | null;
+  sampleRateHz: number | null;
+  agc:          boolean | null;
+  gains:        Record<string, number> | null;
+  options:      Record<string, string> | null;
 }
 
 /** A radio the server can open. `id` is what Connect takes. */
@@ -353,7 +364,6 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'SignalMeter',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'RecorderPanel',      displayName: 'Recorder', blurb: 'Record what you hear and play it back.',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
   { id: 'DecodersPanel',      displayName: 'Decoders', blurb: 'Turn signals into text or pictures: FT8, Morse, weather faxes and more.',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
-  { id: 'RadioSetup',         displayName: 'Radio Setup', blurb: 'Owners only: name the radio on this computer, label its antennas, choose which are offered and say roughly where it is.', role: 'Source', affects: ['source'], requires: ['hardwareControl'], ownerOnly: true },
   { id: 'PresencePanel',      displayName: "Who's here", blurb: 'Owners only: the devices connected to this Radiance, what each is listening to, and a disconnect button.', role: 'Controls', affects: [], requires: [], ownerOnly: true },
   { id: 'SpeechPanel',        displayName: 'Speech', blurb: 'Notices speech, guesses the language and writes out what is said, in your browser.',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
   { id: 'PropagationPanel',   displayName: 'Propagation', blurb: 'Space weather and how far the bands should carry.',        role: 'Reference', affects: [],                   requires: [] },

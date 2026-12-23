@@ -2,6 +2,8 @@
 // updates) and uninstalling. It does so over WebView2's message channel, which exists only inside that window. In a browser
 // there is no channel, `hasHost` is false, and the page shows only what the server alone can do.
 
+import type { RadioCapabilities, RadioProfile } from '../types/radio'
+
 interface Channel { postMessage: (m: unknown) => void; addEventListener: (t: 'message', h: (e: { data: HostMessage }) => void) => void }
 type HostMessage = { id: string; ok: boolean; data?: unknown; error?: string } | { event: string; value?: unknown }
 
@@ -46,3 +48,6 @@ export interface SharingSettings {
   idleMinutes: number; maxTurnMinutes: number; answerSeconds: number; onlyOwnersTakeFree: boolean
   maxDemodsPerPerson: number; locationNeedsSignIn: boolean; requireSignInHere: boolean
 }
+
+/** A radio the server has had connected, and what the owner has said about it. */
+export interface KnownRadio { id: string; capabilities: RadioCapabilities; profile: RadioProfile | null }

@@ -7,6 +7,7 @@ import {
 import { useAuth, canRetune } from '../../lib/auth'
 import { useControls } from '../../lib/controls'
 import RackModule from '../rack/RackModule'
+import ServerSettingsButton from '../rack/ServerSettingsButton'
 import { ControlRow, Segmented, Slider, Toggle } from '../ui/Controls'
 import { fs } from '../../lib/fs'
 
@@ -142,7 +143,8 @@ export default function RadioControl() {
                 </ControlRow>
               )
           })}
-          {isOwner && <div style={note}>To name this radio, label its antennas or set where it is, add the Radio Setup module with Layout.</div>}
+          {isOwner && <div style={note}>Its name, antenna labels and location are set in the server settings, on the computer that runs Radiance.</div>}
+          <ServerSettingsButton tab="radio" label="Set up this radio" />
         </>
       )}
 

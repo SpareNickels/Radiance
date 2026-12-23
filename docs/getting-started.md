@@ -9,6 +9,9 @@ Radiance server window: who may sign in (people, guests, Google), the port (defa
 and your data. Someone at this computer never needs to sign in, unless you require it. On a machine with no tray, use
 `Radiance.Server users` in a terminal instead (see [Sign in with Google](guides/google-sign-in.md)).
 
+The window's **Radio** tab names your radio, labels its antennas, chooses which are offered and says roughly where it is.
+Connect the radio once and it is listed there.
+
 The window's **Sharing** tab sets how the radio is shared: when idle controls free up, the longest turn, how long a request
 waits, who may pick up free controls, demodulators per person, who sees the radio's location, and whether this computer must
 sign in. It is saved as `server-settings.json` in the data folder, which you can edit by hand on a machine with no tray. The

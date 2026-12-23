@@ -13,7 +13,7 @@ sealed class TrayContext : ApplicationContext
     readonly NotifyIcon icon;
     readonly Control ui = new();                    // to hop back onto the UI thread
     readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
-    readonly System.Windows.Forms.Timer requestTimer = new() { Interval = 2000 };
+    readonly System.Windows.Forms.Timer requestTimer = new() { Interval = 1000 };
     readonly ToolStripMenuItem status = new() { Enabled = false };
     readonly ToolStripMenuItem update = new() { Visible = false, Font = new Font(Ui.Font, FontStyle.Bold) };
     readonly ToolStripMenuItem check = new("Check for updates…");
@@ -59,7 +59,7 @@ sealed class TrayContext : ApplicationContext
 
         updateTimer.Tick += async (_, _) => await CheckQuietlyAsync();
         updateTimer.Start();
-        requestTimer.Tick += (_, _) => CheckForRequest();
+        requestTimer.Tick += (_, _) => { CheckForRequest(); CheckForOpen(); };
         requestTimer.Start();
         var first = new System.Windows.Forms.Timer { Interval = 20_000 };
         first.Tick += async (_, _) => { first.Stop(); first.Dispose(); await CheckQuietlyAsync(); };
@@ -203,7 +203,42 @@ sealed class TrayContext : ApplicationContext
         return people.Users().Any(u => u.Role == "owner" && !u.Disabled && (u.PasswordHash is not null || (google && !string.IsNullOrEmpty(u.Email))));
     }
 
-    DateTime requestSeen = DateTime.UtcNow;
+    DateTime requestSeen = DateTime.UtcNow, openSeen = DateTime.UtcNow;
+
+    // ── The radios ────────────────────────────────────────────────────────────
+
+    readonly Radiance.Shared.Settings.RadioProfiles radioProfiles = new(Path.Combine(AppPaths.Data, "server", "radio-profiles.json"));
+    readonly Radiance.Shared.Settings.KnownRadios knownRadios = new(Path.Combine(AppPaths.Data, "server", "known-radios.json"));
+
+    object RadioList() => knownRadios.List().Select(r => new { r.Id, r.Capabilities, profile = radioProfiles.Get(r.Id) }).ToArray();
+
+    object SaveRadio(System.Text.Json.JsonElement args)
+    {
+        var known = knownRadios.List().FirstOrDefault(r => r.Id == Str(args, "id"))
+            ?? throw new InvalidOperationException("That radio is not known here any more. Connect it in Radiance again.");
+        var profile = System.Text.Json.JsonSerializer.Deserialize<Radiance.Shared.RadioProfile>(args.GetProperty("profile"), Web)
+            ?? throw new InvalidOperationException("Nothing to save.");
+        radioProfiles.Save(known.Id, Radiance.Shared.Settings.RadioProfiles.Checked(profile, known.Capabilities));
+        return RadioList();
+    }
+
+    /// <summary>A page on this computer asked for the server window.</summary>
+    void CheckForOpen()
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.Data, "server", Radiance.Shared.Settings.OpenWindowNote.FileName);
+            var written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (written <= openSeen) return;
+            openSeen = written;
+            var note = System.Text.Json.JsonSerializer.Deserialize<Radiance.Shared.Settings.OpenWindowNote>(File.ReadAllText(path));
+            if (note is null || DateTimeOffset.UtcNow - note.At > TimeSpan.FromSeconds(30)) return;
+            ShowAdmin(note.Tab == "radio" ? "radio" : "general");
+            // The browser has the focus and Windows will not let another program take it, but it may be put on top.
+            if (admin is { IsDisposed: false } w) { w.TopMost = true; w.TopMost = false; }
+        }
+        catch { /* half written: the next look will read it */ }
+    }
 
     /// <summary>The server leaves a note when someone asks an owner for the controls: show it as a Windows notification.</summary>
     void CheckForRequest()
@@ -273,6 +308,8 @@ sealed class TrayContext : ApplicationContext
                 return PeopleState();
             case "sharing": return sharing.Current;
             case "sharingSave": return SaveSharing(args);
+            case "radios": return RadioList();
+            case "radioSave": return SaveRadio(args);
             case "restartServer": _ = StartServerAsync(false); return null;
             case "openData": try { Directory.CreateDirectory(AppPaths.Data); Process.Start(new ProcessStartInfo(AppPaths.Data) { UseShellExecute = true }); } catch { } return null;
             case "openLog": ShowLog(); return null;

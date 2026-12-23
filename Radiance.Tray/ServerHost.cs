@@ -74,6 +74,7 @@ sealed class ServerHost : IDisposable
         psi.ArgumentList.Add("--urls"); psi.ArgumentList.Add($"http://127.0.0.1:{port}");
         psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         psi.Environment["Catalog__DataDir"] = Path.Combine(AppPaths.Data, "server");
+        psi.Environment["Radiance__Tray"] = "true";     // so pages on this computer may ask for the server window
 
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         void Line(string? s) { if (s is null) return; Keeping(s); lock (this) { try { log?.WriteLine(s); } catch { } } }

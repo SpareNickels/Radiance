@@ -49,8 +49,8 @@ builder.Services.AddSignalR(o =>
 builder.Services.AddSingleton<IRadioBackend, SdrPlayBackend>();
 builder.Services.AddSingleton<IRadioBackend, RtlSdrBackend>();
 if (builder.Configuration.GetValue<bool>("Radio:Simulated")) builder.Services.AddSingleton<IRadioBackend, SimulatedBackend>();
-builder.Services.AddSingleton(sp => new RadioProfiles(Path.Combine(
-    DataFolder.Resolve(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()), "radio-profiles.json")));
+builder.Services.AddSingleton(sp => new RadioProfiles(Path.Combine(DataFolder.Resolve(builder.Configuration, builder.Environment), "radio-profiles.json")));
+builder.Services.AddSingleton(sp => new KnownRadios(Path.Combine(DataFolder.Resolve(builder.Configuration, builder.Environment), "known-radios.json")));
 builder.Services.AddSingleton<RadioService>();
 builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddSingleton(sp => new ServerSettingsFile(DataFolder.Resolve(builder.Configuration, builder.Environment)));
@@ -115,6 +115,16 @@ app.UseAuthorization();
 app.MapRadianceAuth();
 
 // ── Is a newer Radiance waiting? The tray app finds out and leaves a note in the data folder; the page shows a badge. ──
+// A page on the server computer asks the tray to show its server window. It only shows a window on that screen: everything
+// in it is still changed there, never through the server.
+app.MapPost("/api/server-window", (string? tab, HttpContext ctx, IConfiguration config, IHostEnvironment env) =>
+{
+    if (!LocalRequest.SameComputer(ctx) || !config.GetValue<bool>("Radiance:Tray")) return Results.NotFound();
+    var note = new OpenWindowNote(tab == "radio" ? "radio" : "general", DateTimeOffset.UtcNow);
+    File.WriteAllText(Path.Combine(DataFolder.Resolve(config, env), OpenWindowNote.FileName), System.Text.Json.JsonSerializer.Serialize(note));
+    return Results.Ok();
+}).RequireAuthorization(AuthSetup.OwnerPolicy);
+
 app.MapGet("/api/update", (CatalogService catalog) =>
 {
     try

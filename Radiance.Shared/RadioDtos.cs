@@ -115,7 +115,16 @@ public record DeviceInfo(string Id, string Backend, string Name, string Serial, 
 /// <param name="Name">What the owner calls it.</param>
 /// <param name="Place">Where it is, in words ("New York"). Everyone who listens can see it.</param>
 /// <param name="Grid">Where it is as a 4 or 6 character Maidenhead grid square: deliberately not exact.</param>
-public record RadioProfile(string? Name, string? Place, string? Grid, ChoiceProfile[] Choices);
+public record RadioProfile(string? Name, string? Place, string? Grid, ChoiceProfile[] Choices, RadioStartup? Startup = null);
+
+/// <summary>
+/// How the owner wants the radio each time it is started, in place of wherever it was last left. Anything null or missing
+/// is left as it was.
+/// </summary>
+/// <param name="Mode">The mode the tuner offers first: AM, USB, LSB, CW, NFM or WFM.</param>
+public record RadioStartup(
+    double? FrequencyHz, string? Mode, double? SampleRateHz, bool? Agc,
+    Dictionary<string, double>? Gains, Dictionary<string, string>? Options);
 
 /// <summary>One choice of one of the radio's options, such as an antenna connector.</summary>
 /// <param name="Hidden">Not offered: nothing is plugged into it.</param>

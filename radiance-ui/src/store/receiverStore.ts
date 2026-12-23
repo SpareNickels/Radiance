@@ -88,7 +88,6 @@ interface ReceiverStore {
   setGainStage: (stage: string, value: number) => Promise<void>;
   setAgc:       (enabled: boolean) => Promise<void>;
   setOption:    (id: string, value: string) => Promise<void>;
-  saveRadioProfile: (profile: RadioProfile) => Promise<void>;
 
   // ── View (client-side only, never sent to server) ──────────────────────────
   setViewCenter:(hz: number) => void;
@@ -360,7 +359,6 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     async setGainStage(stage, value) { await invoke(Invoke.SetGainStage, { stage, value }); },
     async setAgc(enabled)            { await invoke(Invoke.SetAgc, { enabled }); },
     async setOption(id, value)       { await invoke(Invoke.SetOption, { id, value }); },
-    async saveRadioProfile(profile)  { await invoke(Invoke.SaveRadioProfile, profile); },
 
     // ── View (client-side only) ───────────────────────────────────────────────
 

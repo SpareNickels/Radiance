@@ -595,6 +595,17 @@ html, body, #root {
    keep a fixed column only where a control follows the label. */
 .admin-panel .ctl-label { flex: 0 0 auto; max-width: 70%; white-space: normal; }
 .admin-panel .ctl-row:has(.ctl-spacer) .ctl-label { flex: 0 0 auto; white-space: nowrap; max-width: none; }
+/* Settings have room for whole labels: a switch's label takes what it needs, and the others line up in a wider column. */
+.settings-panel .ctl-label { flex-basis: 11.5em; }
+.settings-panel .ctl-row:has(.ctl-spacer) .ctl-label { flex: 0 1 auto; }
+.st-actions { display: flex; gap: 8px; margin-top: 10px; }
+.st-actions > .rack-tool-btn { flex: 1; padding-top: 8px; padding-bottom: 8px; }
+/* Six tabs: each takes the width of its own name, so none is cut short. */
+.admin-panel .st-tab { flex: 1 1 auto; }
+.adm-startup .ctl-label { flex: 0 0 150px; }
+.adm-socket { margin-bottom: 6px; }
+.adm-socket .st-label { flex-basis: 90px; }
+.adm-check { display: flex; align-items: center; gap: 6px; margin-left: 48px; color: var(--text-dim); }
 .adm-versions { display: flex; gap: 10px; margin: 4px 0 8px; }
 .adm-versions > div { flex: 1; min-width: 0; padding: 8px 10px; background: rgba(0,0,0,0.25); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
 .adm-versions .adm-ver-k { color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; font-size: max(var(--fs-floor), calc(8px * var(--ts))); }

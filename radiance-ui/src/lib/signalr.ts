@@ -44,7 +44,6 @@ export const Push = {
 export const Invoke = {
   // Device lifecycle
   ListDevices:  'ListDevices',
-  SaveRadioProfile: 'SaveRadioProfile',
   Connect:      'Connect',
   Disconnect:   'Disconnect',
 

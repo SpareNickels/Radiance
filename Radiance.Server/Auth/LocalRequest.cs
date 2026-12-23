@@ -11,13 +11,21 @@ namespace Radiance.Server.Auth;
 public static class LocalRequest
 {
     const string Key = "radiance.local";
+    const string Here = "radiance.here";
 
     static readonly string[] ProxyHeaders =
         ["X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "CF-Ray", "Tailscale-User-Login"];
 
     /// <summary>Decide once, first thing, before forwarded headers are applied and removed.</summary>
-    public static void Mark(HttpContext ctx) =>
-        ctx.Items[Key] = Compute(ctx) && ctx.RequestServices?.GetService<ServerSettingsFile>()?.Current.RequireSignInHere != true;
+    public static void Mark(HttpContext ctx)
+    {
+        var here = Compute(ctx);
+        ctx.Items[Here] = here;
+        ctx.Items[Key] = here && ctx.RequestServices?.GetService<ServerSettingsFile>()?.Current.RequireSignInHere != true;
+    }
+
+    /// <summary>Made from the server computer, whether or not that alone makes it trusted.</summary>
+    public static bool SameComputer(HttpContext ctx) => ctx.Items[Here] is true;
 
     public static bool Is(HttpContext ctx) => ctx.Items[Key] is true;
 
