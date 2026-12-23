@@ -65,9 +65,14 @@ export function useSourceChoice(): { choice: SourceChoice; auto: boolean; setCho
   }
 }
 
-/** The source whose capabilities apply right now. */
+/**
+ * The source whose capabilities apply right now. A connected radio on this computer decides it, whichever side of the
+ * Radio module you are looking at, so its controls do not vanish while you browse the web receivers.
+ */
 export function useSource(): BackendKind {
-  return useSourceChoice().choice === 'local' ? 'hub' : 'web'
+  const { choice } = useSourceChoice()
+  const localConnected = useReceiverStore(s => !selectOnWeb(s) && s.radio !== null)
+  return localConnected || choice === 'local' ? 'hub' : 'web'
 }
 
 // An OpenWebRX receiver is a web source that shows one fixed slice at a time and does its own gain

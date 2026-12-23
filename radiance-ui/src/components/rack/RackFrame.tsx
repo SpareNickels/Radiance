@@ -8,6 +8,9 @@ import SpectrumWaterfall from '../modules/SpectrumWaterfall'
 import MiniWaterfall from '../modules/MiniWaterfall'
 import TuneHistory from '../modules/TuneHistory'
 import RadioControl from '../modules/RadioControl'
+import { createPortal } from 'react-dom'
+import { ModuleShown } from '../../lib/moduleShown'
+import { useModuleHosts } from './moduleHosts'
 import MemoryPanel from '../modules/MemoryPanel'
 import DemodPanel from '../modules/DemodPanel'
 import PresencePanel from '../modules/PresencePanel'
@@ -71,7 +74,7 @@ const ELASTIC: Record<string, { grow: number; scrolls?: boolean }> = {
 }
 
 export default function RackFrame() {
-  const { layout, isLocked, setDragging, moveModule } = useLayoutStore()
+  const { layout, isLocked, setDragging, moveModule, tabs, activeTab } = useLayoutStore()
 
   // Show only what makes sense for the active source. While editing the layout
   // everything is shown so drag/drop indexes stay aligned with the saved layout.
@@ -226,6 +229,16 @@ export default function RackFrame() {
 
   // ─────────────────────────────────────────────────────────────────────────
 
+  // What this tab shows, and what any tab holds: a module on another tab is kept running, off screen.
+  const usable = (id: string) => {
+    const def = MODULE_REGISTRY.find(m => m.id === id)
+    return !!MODULE_COMPONENTS[id] && !!def && !(def.ownerOnly && !owner) && !(isLocked && !meets(def.requires, caps))
+  }
+  const modulesOf = (l: typeof layout) => l.columns.slice(0, l.columnCount).flatMap(c => c.slots.map(s => s.moduleId)).filter(usable)
+  const onScreen = [...new Set(modulesOf(layout))]
+  const onAnyTab = new Set([...onScreen, ...tabs.filter(t => t.id !== activeTab).flatMap(t => modulesOf(t.layout))])
+  const { alive, hostFor, attach } = useModuleHosts(onScreen, onAnyTab)
+
   return (
     <div
       className={`rack-frame${layout.columns[0]?.fit === 'fixed' && layout.columnCount === 1 ? ' rack-frame--fit' : ''}`}
@@ -256,19 +269,14 @@ export default function RackFrame() {
               data-col={ci}
             >
               {col.slots.map((slot, si) => {
-                const Component = MODULE_COMPONENTS[slot.moduleId]
-                const def       = MODULE_REGISTRY.find(m => m.id === slot.moduleId)
-                if (!Component || !def) return null
-                if (def.ownerOnly && !owner) return null
-                if (isLocked && !meets(def.requires, caps)) return null
+                if (!usable(slot.moduleId)) return null
 
                 const el = ELASTIC[slot.moduleId]
                 return (
                   <div key={`${slot.moduleId}-${si}`} data-slot={slot.moduleId}
                        className={`rack-slot${el ? (el.scrolls ? ' rack-slot--scrolls' : ' rack-slot--elastic') : ''}`}
-                       style={el ? { '--grow': el.grow } as React.CSSProperties : undefined}>
-                    <ModuleBoundary name={def.displayName}><Component /></ModuleBoundary>
-                  </div>
+                       style={el ? { '--grow': el.grow } as React.CSSProperties : undefined}
+                       ref={attach(slot.moduleId)} />
                 )
               })}
 
@@ -279,6 +287,17 @@ export default function RackFrame() {
           )
         })}
       </div>
+
+      {/* The modules themselves. Rendered here so their events still reach the frame, and shown in the slots above. */}
+      {alive.map(id => {
+        const Component = MODULE_COMPONENTS[id]
+        const name = MODULE_REGISTRY.find(m => m.id === id)!.displayName
+        return createPortal(
+          <ModuleShown value={onScreen.includes(id)}>
+            <ModuleBoundary name={name}><Component /></ModuleBoundary>
+          </ModuleShown>,
+          hostFor(id), id)
+      })}
 
       {/* Right rail */}
       <div className="rack-rail">

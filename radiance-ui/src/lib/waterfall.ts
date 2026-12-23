@@ -1218,6 +1218,9 @@ function createOverlayCanvas(beneath: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 function resizeDprCanvas(canvas: HTMLCanvasElement, cssW: number, cssH: number, dpr: number): void {
+  // Off screen (another tab, or a hidden half) measures as nothing. Keep what was drawn: a canvas shrunk to nothing
+  // also loses the height it takes from its box, and would stay that way.
+  if (cssW === 0 || cssH === 0) return
   const pw = Math.round(cssW * dpr)
   const ph = Math.round(cssH * dpr)
   if (canvas.width !== pw || canvas.height !== ph) {

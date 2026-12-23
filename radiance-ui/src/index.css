@@ -453,17 +453,18 @@ html, body, #root {
    display modules (marked elastic) share what is left, and their canvases scale to it. */
 .rack-column--fixed { overflow: hidden; }
 .rack-column--fixed .rack-slot { flex: 0 1 auto; min-height: 0; }
-.rack-column--fixed .rack-slot > .rack-module { flex-shrink: 1; min-height: 0; overflow: hidden; }
+.module-host { display: contents; }
+.rack-column--fixed .rack-slot > .module-host > .rack-module { flex-shrink: 1; min-height: 0; overflow: hidden; }
 .rack-column--fixed .rack-slot--elastic,
 .rack-column--fixed .rack-slot--scrolls { flex: var(--grow, 1) 1 0; min-height: 110px; }
-.rack-column--fixed .rack-slot--elastic > .rack-module,
-.rack-column--fixed .rack-slot--scrolls > .rack-module { flex: 1 1 auto; }
+.rack-column--fixed .rack-slot--elastic > .module-host > .rack-module,
+.rack-column--fixed .rack-slot--scrolls > .module-host > .rack-module { flex: 1 1 auto; }
 .rack-column--fixed .rack-slot--scrolls .module-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 /* A module squeezed below its natural height scrolls inside itself, so nothing is cut off out of reach */
-.rack-column--fixed .rack-slot:not(.rack-slot--elastic) > .rack-module > .module-body,
-.rack-column--fixed .rack-slot:not(.rack-slot--elastic) > .rack-module > .display-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.rack-column--fixed .rack-slot:not(.rack-slot--elastic) > .module-host > .rack-module > .module-body,
+.rack-column--fixed .rack-slot:not(.rack-slot--elastic) > .module-host > .rack-module > .display-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 /* a module folded down to its title bar gives its share back */
-.rack-column--fixed .rack-slot:has(> .rack-module.collapsed) { flex: 0 0 auto; min-height: 0; }
+.rack-column--fixed .rack-slot:has(> .module-host > .rack-module.collapsed) { flex: 0 0 auto; min-height: 0; }
 .rack-column--fixed .rack-slot--elastic .display-body,
 .rack-column--fixed .rack-slot--elastic .module-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .rack-column--fixed .rack-slot--elastic .wave-wrap { flex: 1 1 0; height: auto; min-height: 40px; }

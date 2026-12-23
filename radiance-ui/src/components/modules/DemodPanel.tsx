@@ -35,17 +35,15 @@ const MODE_FILTERS: Record<DemodMode, [number, number]> = {
 interface DemodRowProps {
   demod:        DemodDescriptor
   isActive:     boolean
-  volume:       number
-  muted:        boolean
   onSelect:     () => void
   onDestroy:    () => void
   onModeChange: (mode: DemodMode) => void
   onSquelch:    (db: number, enabled: boolean) => void
 }
 
-function DemodRow({ demod, isActive, volume, muted, onSelect, onDestroy, onModeChange, onSquelch }: DemodRowProps) {
+function DemodRow({ demod, isActive, onSelect, onDestroy, onModeChange, onSquelch }: DemodRowProps) {
   const metrics = useReceiverStore(selectMetrics(demod.id))
-  const { playing, start, stop } = useDemodAudio(demod.id, volume, muted)
+  const { playing, start, stop } = useDemodAudio(demod.id)
   const mayChange = canChangeDemod(demod)
   const people = usePresence(s => s.people)   // empty for anyone but an owner
   const listeners = people.filter(p => p.listening.includes(demod.id)).map(p => p.name)
@@ -287,8 +285,6 @@ export default function DemodPanel() {
             key={d.id}
             demod={d}
             isActive={d.id === tuned?.id}
-            volume={volume}
-            muted={muted}
             onSelect={() => setActiveDemod(d.id)}
             onDestroy={() => destroyDemod(d.id)}
             onModeChange={mode => handleModeChange(d, mode)}

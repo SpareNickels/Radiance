@@ -3,6 +3,7 @@ import { useReceiverStore, selectHardware, selectOnWeb, selectTuned } from '../.
 import { WEB_DEMOD_ID } from '../../backends/web/webBackend'
 import { useWebDetails } from '../../backends/web/webDetails'
 import { useDemodAudio } from '../../hooks/useDemodAudio'
+import { useModuleShown } from '../../lib/moduleShown'
 import {
   DEFAULT_NYQUIST, WIDE_NYQUIST, PASSBANDS, PRESET_GROUPS, widthRange, stepWidth, toPresetMode, bandAt, edgesForWidth, parseFrequency,
   FREQ_UNITS, formatIn, type FreqUnit,
@@ -64,7 +65,7 @@ export default function Tuner() {
   const muted      = useReceiverStore(s => s.state.muted)
   const setVolume  = useReceiverStore(s => s.setVolume)
   const setMuted   = useReceiverStore(s => s.setMuted)
-  const { playing, start: startAudio, stop } = useDemodAudio(demod?.id ?? WEB_DEMOD_ID, volume, muted)
+  const { playing, start: startAudio, stop } = useDemodAudio(demod?.id ?? WEB_DEMOD_ID)
   const shareTune = useCurrentTune()
   const [copied, setCopied] = useState(false)
 
@@ -201,9 +202,10 @@ export default function Tuner() {
 
   // Keyboard: ←/→ tune by the step, ↑/↓ change bandwidth; Shift = 10× / 5× bigger jumps.
   // Active anywhere on the page except while typing in a text field.
+  const shown = useModuleShown()   // not while this Tuner is on another tab
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
   keyRef.current = e => {
-    if (!live || !keyboard || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+    if (!shown || !live || !keyboard || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
     const t = e.target as HTMLElement | null
     if (t) {
       const tag = t.tagName

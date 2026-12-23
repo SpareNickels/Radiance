@@ -334,7 +334,7 @@ export default function MapPanel() {
   useEffect(() => { void loadPrefixTable().then(() => setTableReady(true)); return onPrefixTableReady(() => setTableReady(true)) }, [])
   useEffect(() => {
     const el = box.current; if (!el) return
-    const ro = new ResizeObserver(() => setWidth(Math.floor(el.clientWidth)))
+    const ro = new ResizeObserver(() => { if (el.clientWidth) setWidth(Math.floor(el.clientWidth)) })   // nothing means off screen
     ro.observe(el); setWidth(Math.floor(el.clientWidth))
     return () => ro.disconnect()
   }, [])

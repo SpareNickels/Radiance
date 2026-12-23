@@ -46,6 +46,7 @@ export default function Waveform() {
     })
 
     function resize() {
+      if (!canvas.clientWidth || !canvas.clientHeight) return   // off screen: keep the size it had
       const dpr = window.devicePixelRatio || 1
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr))
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr))
