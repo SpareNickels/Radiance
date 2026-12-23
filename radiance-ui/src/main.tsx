@@ -1,3 +1,4 @@
+import { dismissWhatsNew } from './lib/whatsNew'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
@@ -10,16 +11,21 @@ import { initTuneHistory } from './store/tuneHistory'
 import { initUpdateCheck } from './lib/updateCheck'
 import { moveOldStorageKeys } from './lib/legacyNames'
 import AdminApp, { ADMIN_HOST } from './admin/AdminApp'
+import { DEMO } from './lib/demo'
+import { DEMO_CALLS } from './backends/demo/stations'
+import { addKnownCall } from './lib/callsign'
 
 function startRadio() {
   moveOldStorageKeys()
   initKeepAwake()
   initAudioFxBinding()
   initTuneHistory()
-  initUpdateCheck()
+  if (DEMO) dismissWhatsNew(false)   // a passing visitor has no "since last time"
+  if (DEMO) DEMO_CALLS.forEach(c => addKnownCall(c.call, `Demo station (made up), ${c.grid}`, c.lat, c.lon))
+  else initUpdateCheck()
 
   // Installable app: the service worker only keeps an offline copy of the page; it never serves stale code.
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  if ('serviceWorker' in navigator && import.meta.env.PROD && !DEMO) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* insecure or unsupported: just a website */ }) })
   }
 

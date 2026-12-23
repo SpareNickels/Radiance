@@ -20,6 +20,8 @@ import { OwrxSession, type OwrxCallbacks } from './OwrxSession'
 import { webAudio } from './webAudio'
 import { useWebDetails } from './webDetails'
 import { PASSBANDS, type PresetMode } from '../../lib/bands'
+import { DEMO } from '../../lib/demo'
+import { DemoSession } from '../demo/DemoSession'
 
 /** A web receiver has exactly one channel; this is its demodulator id. */
 export const WEB_DEMOD_ID = 'web'
@@ -42,7 +44,7 @@ const KIWI_MODES: Record<DemodMode, string> = {
 export function createWebBackend(bridge: WebBridge) {
   let owrx = false                 // OpenWebRX tells wide and narrow FM apart; a Kiwi has one FM mode
   const modName = (m: DemodMode) => (owrx && m === 'WFM' ? 'wfm' : KIWI_MODES[m])
-  let session: KiwiSession | OwrxSession | null = null
+  let session: KiwiSession | OwrxSession | DemoSession | null = null
   // What we have asked the receiver for (sent throttled) ...
   let reqZoom = 4
   let reqCf = 15000
@@ -193,7 +195,8 @@ export function createWebBackend(bridge: WebBridge) {
           })
         },
       }
-      session = opts.kind === 'openwebrx' ? new OwrxSession(opts, callbacks) : new KiwiSession(opts, callbacks)
+      // In demo mode there is only ever the pretend receiver, whatever was asked for.
+      session = DEMO ? new DemoSession(callbacks) : opts.kind === 'openwebrx' ? new OwrxSession(opts, callbacks) : new KiwiSession(opts, callbacks)
 
       const cf = clampCenter(startHz / 1000, reqZoom)
       reqCf = cf

@@ -22,6 +22,7 @@ import { createHubBackend, type HubBackend } from '../backends/hub/hubBackend';
 import type { BackendKind, RadioBackend } from '../backends/radioBackend';
 import { webAudio } from '../backends/web/webAudio';
 import type { WebConnectOptions } from '../backends/web/webTypes';
+import { DEMO, DEMO_RECEIVER } from '../lib/demo';
 
 export type { BackendKind };
 
@@ -298,6 +299,12 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     // ── Connection ───────────────────────────────────────────────────────────
 
     async start() {
+      if (DEMO) {
+        if (webBackend.active) return;   // already on (start can run twice in development)
+        set({ backend: 'web', webError: null, webPage: null, webHost: DEMO_RECEIVER.host, webPort: DEMO_RECEIVER.port, webZoom: 8 });
+        webBackend.connect(DEMO_RECEIVER, 14_074_000, 'USB', 8);
+        return;
+      }
       if (hub.state !== HubConnectionState.Disconnected) return;
       if (hubActive()) set({ connectionStatus: 'Connecting' });
       try {
@@ -313,6 +320,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     connectWeb(opts, startHz, mode) {
+      if (DEMO) return;   // no receiver but the pretend one
       set({ backend: 'web', webError: null, webPage: `${opts.secure ? 'https' : 'http'}://${opts.host}:${opts.port}/`, webHost: opts.host, webPort: opts.port, webZoom: 4 });
       webBackend.connect(opts, startHz, mode);
       // Connecting is the user's own action, so the browser lets the audio start with it.
@@ -320,6 +328,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     disconnectWeb() {
+      if (DEMO) return;
       webBackend.disconnect();
       // Back to the local side: the server link may well still be up, so say so rather than 'Disconnected'.
       set({ backend: 'hub', webHost: null, webPort: null, connectionStatus: hub.state === HubConnectionState.Connected ? 'Connected' : 'Disconnected' });
@@ -330,6 +339,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     },
 
     async connectDevice(deviceId = '') {
+      if (DEMO) return;
       if (someoneElseHolds('Changing radios needs the controls.')) return;
       const { hardware } = get().state;
       // Frequency and rate of 0 keep what the server used last; the radio picks the nearest rate it offers.

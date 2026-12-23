@@ -1,3 +1,4 @@
+import { DEMO } from './demo'
 import { useSyncExternalStore } from 'react'
 
 // First run. A browser or Radiance window with nothing saved starts on a quiet "get connected" screen instead of the full rack.
@@ -22,6 +23,8 @@ function usedBefore(): boolean {
 
 function initial(): IntroStage {
   const saved = read(KEY)
+  // The demo is connected from the start: no start screen, just the line of next steps until it is closed.
+  if (DEMO) return saved === 'done' ? 'done' : 'hint'
   if (saved === 'done') return 'done'
   if (saved === 'hint') return 'hint'
   if (saved === 'welcome') return 'welcome'     // still on the start screen after a reload

@@ -2,6 +2,7 @@
 //   • favorites — hand-edited public/receivers.config.json, plus ones starred in the UI
 //   • catalog    — public/catalog/kiwisdr.json, a snapshot made by `npm run catalog`
 
+import { DEMO } from './demo'
 import { distanceBearing } from './callsign'
 
 export type ReceiverKind = 'kiwi' | 'openwebrx'
@@ -54,6 +55,7 @@ export function saveFavorites(list: ReceiverRef[]) {
 }
 
 export async function fetchConfigFavorites(): Promise<ReceiverRef[]> {
+  if (DEMO) return []
   try {
     const res = await fetch('/receivers.config.json', { cache: 'no-cache' })
     if (!res.ok) return []
@@ -64,6 +66,7 @@ export async function fetchConfigFavorites(): Promise<ReceiverRef[]> {
 
 /** True when this server offers the ws→wss relay (Radiance.Server /relay). */
 export async function fetchRelayEnabled(): Promise<boolean> {
+  if (DEMO) return false
   try {
     const res = await fetch('/relay/info')
     return res.ok && (await res.json()).enabled === true
@@ -75,10 +78,12 @@ export interface Catalog { fetched: string; receivers: ReceiverRef[] }
 let catalogPromise: Promise<Catalog | null> | null = null
 /** The catalog is fetched once per page; callers that only need a lookup share it. */
 export function getCatalog(): Promise<Catalog | null> {
+  if (DEMO) return Promise.resolve(null)   // the demo lists no receivers
   return catalogPromise ??= fetchCatalog()
 }
 
 export async function fetchCatalog(): Promise<Catalog | null> {
+  if (DEMO) return null
   try {
     const res = await fetch('/catalog/kiwisdr.json')
     if (!res.ok) return null
@@ -107,6 +112,7 @@ export interface Health {
 export interface HealthReport { checked: string; receivers: Record<string, Health> }
 
 export async function fetchHealth(): Promise<HealthReport | null> {
+  if (DEMO) return null
   try {
     const res = await fetch('/catalog/health.json')
     return res.ok ? await res.json() : null

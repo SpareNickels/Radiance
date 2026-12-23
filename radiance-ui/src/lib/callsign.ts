@@ -5,6 +5,8 @@
 //   3. (planned) QRZ / HamQTH through the server, using the user's own account.
 // Each lookup that leaves the browser sends the callsign to that service; the panel says so.
 
+import { publicUrl } from './demo'
+
 export interface Entity {
   country:   string
   prefix:    string      // primary prefix of the DXCC entity
@@ -55,9 +57,14 @@ function parseTable(text: string) {
   }
 }
 
+/** A callsign known outright, ahead of any prefix (the demo's made-up stations). */
+export function addKnownCall(call: string, country: string, lat: number, lon: number) {
+  exact.set(call, { entity: { country, prefix: call.slice(0, 2), dxcc: 0, continent: '', cq: 0, itu: 0, lat, lon } })
+}
+
 /** Loads the prefix table once; resolves when lookups can run. */
 export function loadPrefixTable(): Promise<void> {
-  return loading ??= fetch('/data/bigcty.csv')
+  return loading ??= fetch(publicUrl('data/bigcty.csv'))
     .then(r => { if (!r.ok) throw new Error(`prefix table: HTTP ${r.status}`); return r.text() })
     .then(t => { parseTable(t); ready = true; listeners.forEach(l => l()) })
     .catch(() => { loading = null })

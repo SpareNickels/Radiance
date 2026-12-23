@@ -2,6 +2,7 @@
 // public /status page (live user count, SNR). The status fetch is best-effort: it needs the
 // receiver to allow cross-origin reads and is blocked for plain-http receivers on an https page.
 
+import { DEMO } from '../../lib/demo'
 import { create } from 'zustand'
 import type { WebDetails } from './webTypes'
 
@@ -43,7 +44,7 @@ export const useWebDetails = create<DetailsState>((set, get) => ({
   clear: () => set({ target: null, details: {}, status: null }),
   async refresh() {
     const t = get().target
-    if (!t) return
+    if (!t || DEMO) return
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(), 6000)
     try {

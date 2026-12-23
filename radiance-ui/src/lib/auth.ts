@@ -1,3 +1,4 @@
+import { DEMO } from './demo'
 import { create } from 'zustand'
 import { mayMoveRadio } from './controls'
 
@@ -31,6 +32,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   status: 'loading',
   me: null,
   async refresh() {
+    if (DEMO) { set({ status: 'ready', me: null }); return }   // there is no server to ask
     try {
       const r = await fetch('/api/auth/me', { cache: 'no-store' })
       if (!r.ok) { set({ status: 'ready', me: null }); return }

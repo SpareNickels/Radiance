@@ -1,5 +1,6 @@
+import { DEMO } from '../../lib/demo'
 import { useEffect, useState, type ReactNode } from 'react'
-import { MODULE_REGISTRY, MODULE_ROLES } from '../../types/radio'
+import { LISTED_MODULES, MODULE_ROLES } from '../../types/radio'
 import { introDone } from '../../lib/intro'
 import RadioPicker from '../modules/RadioPicker'
 import RadioSupport from './RadioSupport'
@@ -21,13 +22,13 @@ import mapImg from '../../assets/guide/map.png'
 
 interface Mark { x: number; y: number; w: number; h: number; label?: string }
 interface Section { image?: string; marks?: Mark[]; body: ReactNode }
-interface Page extends Section { title: string; then?: Section }
+interface Page extends Section { title: string; then?: Section; realRadios?: boolean }   // left out of the demo
 
 const Kbd = ({ children }: { children: ReactNode }) => <kbd className="gs-kbd">{children}</kbd>
 
 const PAGES = (openRadios: () => void): Page[] => [
   {
-    title: 'Connect to a radio', image: radioImg,
+    title: 'Connect to a radio', realRadios: true, image: radioImg,
     marks: [{ x: 2, y: 42, w: 96, h: 14, label: 'Catalog, favorites, or your own address' }, { x: 26, y: 87, w: 48, h: 9 }],
     body: <>
       <p><b>Web receivers</b> are public radios worldwide, with nothing to install. Pick one from the <b>Catalog</b> or <b>Favorites</b>, or type an address under <b>Manual</b>.</p>
@@ -77,7 +78,7 @@ const PAGES = (openRadios: () => void): Page[] => [
     </>,
   },
   {
-    title: 'Radios differ',
+    title: 'Radios differ', realRadios: true,
     body: <>
       <p>Radios can do different things. A module the connected radio can't support is hidden, and comes back when you connect one that can. Pick a kind of radio to see.</p>
       <RadioSupport />
@@ -98,7 +99,7 @@ const PAGES = (openRadios: () => void): Page[] => [
     },
   },
   {
-    title: 'Save and share', image: shareImg,
+    title: 'Save and share', realRadios: true, image: shareImg,
     marks: [{ x: 81, y: 22, w: 15, h: 58, label: 'Copy a link' }],
     body: <>
       <p><b>Memory</b> keeps frequencies you want to come back to, and can tie one to a radio with its zoom and view.</p>
@@ -130,7 +131,7 @@ const LAST_TITLE = 'All modules'
 
 function ModuleList() {
   return <div className="gs-modules">{MODULE_ROLES.map(role => {
-    const mods = MODULE_REGISTRY.filter(m => m.role === role)
+    const mods = LISTED_MODULES.filter(m => m.role === role)
     return mods.length === 0 ? null : (
       <div key={role} className="gs-role">
         <div className="gs-role-name">{role}</div>
@@ -161,7 +162,7 @@ function Sec({ sec, small }: { sec: Section; small?: boolean }) {
 /** The flip-through. Inline on the start screen, or in a dialog when opened later. */
 export function GuideFlip({ onDone, doneLabel = 'Done' }: { onDone?: () => void; doneLabel?: string }) {
   const [i, setI] = useState(0)
-  const pages = PAGES(() => setRadios(true))
+  const pages = PAGES(() => setRadios(true)).filter(p => !DEMO || !p.realRadios)
   const total = pages.length + 1
   const last = i === total - 1
   const [radios, setRadios] = useState(false)

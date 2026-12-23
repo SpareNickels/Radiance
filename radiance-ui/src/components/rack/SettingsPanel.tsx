@@ -1,3 +1,4 @@
+import { DEMO } from '../../lib/demo'
 import { useSettings, GLOBAL_DEFAULTS, PLATES, BAR_COLORS, type PlateStyle, type BarColor } from '../../store/settingsStore'
 import { useState } from 'react'
 import BackupPanel from './BackupPanel'
@@ -173,9 +174,9 @@ export default function SettingsPanel({ onClose, onGuide }: { onClose: () => voi
             <div className="ab-list">
               <AboutRow title="About Radiance" text="What it is, and how it works" onClick={() => setAbout('about')} />
               <AboutRow title="What's new" text="The changes in each version" onClick={() => setAbout('new')} />
-              <AboutRow title="Supported radios" text="What each kind of radio can use" onClick={() => setAbout('radios')} />
+              {!DEMO && <AboutRow title="Supported radios" text="What each kind of radio can use" onClick={() => setAbout('radios')} />}
               <AboutRow title="Getting started" text="The guide to finding your way around" onClick={onGuide} />
-              <AboutRow title="Welcome screen" text="Show the first-run screen again" onClick={() => { introReplay(); onClose() }} />
+              {!DEMO && <AboutRow title="Welcome screen" text="Show the first-run screen again" onClick={() => { introReplay(); onClose() }} />}
             </div>
             <Toggle label="Show what's new after updates" checked={showNew} onChange={setWhatsNewEnabled}
                     hint="Shows the newest changes once on this device after Radiance updates" />

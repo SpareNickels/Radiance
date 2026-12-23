@@ -10,6 +10,7 @@ import {
   distanceBearing, isUsCall, loadPrefixTable, lookupCall, lookupUs, looksLikeCallsign, normalizeCall,
   onPrefixTableReady, prefixTableReady, type UsLicense,
 } from '../../lib/callsign'
+import { DEMO } from '../../lib/demo'
 import { gridToLatLon, useRadioLocation } from '../../lib/location'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
@@ -46,7 +47,7 @@ export default function CallsignPanel() {
   useEffect(() => { void loadPrefixTable(); return onPrefixTableReady(() => bump(n => n + 1)) }, [])
 
   const info = useMemo(() => current ? lookupCall(current) : null, [current, prefixTableReady()])   // eslint-disable-line react-hooks/exhaustive-deps
-  const wantsUs = !!current && useUs && isUsCall(info)
+  const wantsUs = !DEMO && !!current && useUs && isUsCall(info)   // the demo asks nobody online
 
   useEffect(() => {
     if (!current || !wantsUs) { setUs(undefined); return }
@@ -105,8 +106,8 @@ export default function CallsignPanel() {
           )}
           {info && !cond && (
             <div style={{ marginTop: 4 }}>
-              <Row k="Where" v={`${CONTINENT[info.continent] ?? info.continent} · DXCC ${info.dxcc}`} />
-              <Row k="Zones" v={`CQ ${info.cqZone} · ITU ${info.ituZone}`} />
+              {info.dxcc > 0 && <Row k="Where" v={`${CONTINENT[info.continent] ?? info.continent} · DXCC ${info.dxcc}`} />}
+              {info.dxcc > 0 && <Row k="Zones" v={`CQ ${info.cqZone} · ITU ${info.ituZone}`} />}
               {dist && <Row k="From you" v={`${exactPos ? '' : '≈ '}${Math.round(dist.km).toLocaleString()} km at ${Math.round(dist.bearing)}° from the receiver (${loc!.grid})${exactPos ? '' : ', to the middle of the country'}`} />}
               {!dist && <Row k="From you" v="Receiver location unknown" />}
             </div>
@@ -128,7 +129,7 @@ export default function CallsignPanel() {
               )}
             </div>
           )}
-          {!cond && (
+          {!cond && !DEMO && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
               <Ext href={`https://www.qrz.com/db/${encodeURIComponent(current.split('/')[0])}`}>QRZ</Ext>
               <Ext href={`https://www.hamqth.com/${encodeURIComponent(current.split('/')[0])}`}>HamQTH</Ext>

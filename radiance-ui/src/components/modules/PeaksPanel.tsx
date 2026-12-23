@@ -22,6 +22,8 @@ const LIST_HEIGHT = 232
 
 const freqText = (hz: number) => hz >= 30e6 ? `${(hz / 1e6).toFixed(3)} MHz` : `${(hz / 1e3).toFixed(1)} kHz`
 
+const rowKey = (p: { hz: number; widthHz: number }) => Math.round(p.hz / Math.max(50, p.widthHz / 2))
+
 /** Signals standing out of the noise in the view right now. Click one to tune to it. */
 export default function PeaksPanel() {
   const live = useReceiverStore(s => s.connectionStatus === 'Receiving')
@@ -63,10 +65,12 @@ export default function PeaksPanel() {
       <div style={{ height: LIST_HEIGHT, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' }}>
       {!live && <div style={hint}>Connect to a receiver to see what is on the band.</div>}
       {live && shown.length === 0 && <div style={hint}>Looking for signals standing out of the noise. Zoom in on a band to see more of them.</div>}
-      {shown.map(p => {
+      {shown.map((p, i) => {
+        // Two signals close together can round to the same key; number them apart.
+        const same = shown.slice(0, i).filter(q => rowKey(q) === rowKey(p)).length
         const on = tunedHz !== undefined && Math.abs(tunedHz - p.hz) < Math.max(300, p.widthHz)
         return (
-          <button key={Math.round(p.hz / Math.max(50, p.widthHz / 2))}
+          <button key={`${rowKey(p)}.${same}`}
                   onClick={() => void tuneTo({ hz: Math.round(p.hz / 100) * 100, mode: suggestMode(p.hz, p.widthHz) })}
                   title={`Tune to ${freqText(p.hz)} · ${p.snrDb.toFixed(0)} dB above the noise · ${describeWidth(p.widthHz)} · there for ${Math.round(p.seconds)} s`}
                   style={{

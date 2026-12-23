@@ -16,6 +16,8 @@ import DemodPanel from '../modules/DemodPanel'
 import PresencePanel from '../modules/PresencePanel'
 import { isOwner, useAuth } from '../../lib/auth'
 import RadioPicker from '../modules/RadioPicker'
+import DemoRadio from '../modules/DemoRadio'
+import { DEMO } from '../../lib/demo'
 import Waveform from '../modules/Waveform'
 import Tuner from '../modules/Tuner'
 import SignalMeter from '../modules/SignalMeter'
@@ -41,7 +43,7 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   MemoryPanel,
   DemodPanel,
   PresencePanel,
-  RadioPicker,
+  RadioPicker: DEMO ? DemoRadio : RadioPicker,
   Waveform,
   Tuner,
   SignalMeter,

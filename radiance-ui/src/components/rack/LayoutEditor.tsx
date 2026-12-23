@@ -1,7 +1,7 @@
 import { isOwner, useAuth } from '../../lib/auth'
 import { useState } from 'react'
 import { useLayoutStore, MAX_COLUMNS, editDirty } from '../../store/layoutStore'
-import { MODULE_REGISTRY, MODULE_ROLES, EFFECT_LABEL } from '../../types/radio'
+import { LISTED_MODULES, MODULE_ROLES, EFFECT_LABEL } from '../../types/radio'
 import { fs } from '../../lib/fs'
 import { CAPABILITY_LABEL } from '../../backends/capabilities'
 
@@ -109,7 +109,7 @@ export default function LayoutEditor() {
           <div key={role}>
             <div style={sectionHead}>{role}</div>
             <div className="le-col">
-              {MODULE_REGISTRY.filter(m => m.role === role && (owner || !m.ownerOnly)).map(m => {
+              {LISTED_MODULES.filter(m => m.role === role && (owner || !m.ownerOnly)).map(m => {
                 const placed = placedIds.has(m.id)
                 return (
                   <button key={m.id} className={`le-module ${placed ? 'placed' : ''}`}

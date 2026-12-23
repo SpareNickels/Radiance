@@ -2,6 +2,7 @@
 // (Radiance.Server/Services/EibiService.cs); a copy is also baked into the build. Names for the language, country and
 // target codes, and where transmitter sites are, come from eibi-codes.json (built by scripts/build-eibi-codes.mjs).
 
+import { publicUrl } from './demo'
 import { create } from 'zustand'
 
 export interface EibiEntry {
@@ -138,9 +139,9 @@ export const useEibi = create<EibiState>((set, get) => ({
     set({ status: 'loading' })
     try {
       const [csv, codes, meta] = await Promise.all([
-        fetch('/catalog/eibi.csv').then(r => { if (!r.ok) throw new Error(`eibi.csv ${r.status}`); return r.text() }),
-        fetch('/catalog/eibi-codes.json').then(r => r.json() as Promise<EibiCodes>),
-        fetch('/catalog/eibi.meta.json').then(r => r.json() as Promise<{ season: string; fetched: string }>).catch(() => ({ season: '', fetched: '' })),
+        fetch(publicUrl('catalog/eibi.csv')).then(r => { if (!r.ok) throw new Error(`eibi.csv ${r.status}`); return r.text() }),
+        fetch(publicUrl('catalog/eibi-codes.json')).then(r => r.json() as Promise<EibiCodes>),
+        fetch(publicUrl('catalog/eibi.meta.json')).then(r => r.json() as Promise<{ season: string; fetched: string }>).catch(() => ({ season: '', fetched: '' })),
       ])
       set({ data: { entries: parseCsv(csv), codes, season: meta.season, fetched: meta.fetched }, status: 'ready' })
     } catch { set({ status: 'error' }) }

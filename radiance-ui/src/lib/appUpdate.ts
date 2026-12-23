@@ -1,3 +1,4 @@
+import { DEMO } from './demo'
 import { useSyncExternalStore } from 'react'
 
 // Is a newer Radiance waiting to be installed? The tray app on the computer running Radiance finds out and the server
@@ -24,7 +25,7 @@ async function check() {
 
 let started = false
 export function initAppUpdate(): void {
-  if (started) return
+  if (started || DEMO) return
   started = true
   void check()
   setInterval(check, 10 * 60_000)

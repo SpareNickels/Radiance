@@ -1,3 +1,4 @@
+import { DEMO } from '../lib/demo'
 import type { Capability } from '../backends/capabilities';
 
 // ── Enums ─────────────────────────────────────────────────────────────────────
@@ -372,6 +373,11 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'MapPanel',           displayName: 'Map', blurb: 'A map of where stations and receivers are.',                role: 'Reference', affects: [],                   requires: [] },
   { id: 'RadioReference',     displayName: 'Radio Reference', blurb: 'Plain-language terms for listening, searchable.',    role: 'Reference', affects: [],                   requires: [] },
 ];
+
+/** The modules offered in lists. The demo has one pretend radio, so it leaves out those that are about real ones. */
+export const LISTED_MODULES: ModuleDefinition[] = !DEMO ? MODULE_REGISTRY : MODULE_REGISTRY
+  .filter(m => !['RadioControl', 'DemodPanel', 'PresencePanel'].includes(m.id))
+  .map(m => m.id === 'RadioPicker' ? { ...m, blurb: 'The stations on the demo radio.' } : m)
 
 export function formatHz(hz: number): string {
   if (hz >= 1e9) return `${(hz / 1e9).toFixed(4)} GHz`;

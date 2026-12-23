@@ -430,3 +430,6 @@ FodyWeavers.xsd
 
 wwwroot/
 catalog-data/
+
+# The demo build of the web app
+dist-demo/
