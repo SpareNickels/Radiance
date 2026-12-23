@@ -29,6 +29,7 @@ export const Push = {
   WaterfallLine: 'WaterfallLine',
   DeviceState:   'DeviceState',
   DeviceList:    'DeviceList',
+  RadioDrivers:  'RadioDrivers', // the state of each kind of radio's software
   Metrics:       'Metrics',   // SignalMetrics — now carries a demodId
   Presence:      'Presence',  // who is connected (owners only)
   Removed:       'Removed',   // an owner is disconnecting this device

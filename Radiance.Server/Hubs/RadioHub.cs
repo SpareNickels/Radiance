@@ -75,6 +75,7 @@ public class RadioHub : Hub<IRadioClient>
         try
         {
             await Clients.Caller.DeviceList(_radio.ListDevices());
+            await Clients.Caller.RadioDrivers(_radio.DriverStatuses());
         }
         catch (Exception ex)
         {
@@ -149,6 +150,7 @@ public class RadioHub : Hub<IRadioClient>
         {
             var devices = _radio.ListDevices();
             await Clients.All.DeviceList(devices);
+            await Clients.All.RadioDrivers(_radio.DriverStatuses());
             return devices;
         }
         catch (Exception ex)
@@ -364,6 +366,7 @@ public class RadioHub : Hub<IRadioClient>
         try
         {
             await Clients.All.DeviceList(_radio.ListDevices());
+            await Clients.All.RadioDrivers(_radio.DriverStatuses());
         }
         catch (Exception ex)
         {

@@ -6,6 +6,7 @@ import { localSpec } from '../../lib/radioSpecs'
 import RadioSpecs from './RadioSpecs'
 import { isOwner, useAuth } from '../../lib/auth'
 import ControlsLine from '../rack/ControlsLine'
+import { DriverSetup } from '../rack/DriverHelp'
 
 const mono = { fontFamily: 'var(--font-mono)' } as const
 const btn: React.CSSProperties = {
@@ -63,6 +64,7 @@ export default function LocalRadio() {
         <div style={{ ...mono, fontSize: fs(9), color: 'var(--text-dim)', margin: '8px 0 4px', lineHeight: 1.5 }}>
           The server is running but sees no SDR. Plug one in and scan.
           <div style={{ marginTop: 6 }}><button style={btn} disabled={busy} onClick={() => void run(refresh)}>⟳ Scan for devices</button></div>
+          <DriverSetup />
         </div>
       )}
 

@@ -14,7 +14,7 @@ public sealed class SdrPlayBackend : IRadioBackend
     private readonly ILogger<SdrPlayBackend> _log;
     private readonly object _lock = new();
     private SdrPlayDevice? _activeDevice;
-    private bool _warned;
+    private string? _failure;   // why the last listing failed
 
     public SdrPlayBackend(ILogger<SdrPlayBackend> log) => _log = log;
 
@@ -37,6 +37,7 @@ public sealed class SdrPlayBackend : IRadioBackend
                     {
                         var buf = new SdrPlayDevice[8];
                         SdrPlay.Check(SdrPlay.sdrplay_api_GetDevices(buf, out uint count, 8), "GetDevices");
+                        _failure = null;
                         return buf.Take((int)count).Select(d => Info(d, false)).ToArray();
                     }
                     finally { SdrPlay.sdrplay_api_UnlockDeviceApi(); }
@@ -45,11 +46,44 @@ public sealed class SdrPlayBackend : IRadioBackend
             }
             catch (Exception ex)
             {
-                if (!_warned) _log.LogWarning("SDRplay: cannot list radios ({Message}).", ex.Message);
-                _warned = true;
+                if (_failure is null) _log.LogWarning("SDRplay: cannot list radios ({Message}).", ex.Message);
+                _failure = ex.Message;
                 return [];
             }
         }
+    }
+
+    public DriverStatus Status()
+    {
+        lock (_lock)
+        {
+            var windows = OperatingSystem.IsWindows();
+            string[] setup =
+            [
+                "Install the SDRplay API from sdrplay.com. SDRconnect and SDRuno include it.",
+                windows ? "Check that SDRplay API Service is running in Windows Services. Its Recovery tab can restart it after a crash."
+                        : "Check that the sdrplay service is running.",
+                "Plug the radio in, close other SDR programs, then scan.",
+            ];
+            DriverStatus Say(DriverState state, string? message = null) =>
+                new(BackendId, "SDRplay", state, message, setup, "https://www.sdrplay.com/downloads/");
+
+            if (SdrPlayLoader.Handle == IntPtr.Zero) return Say(DriverState.Missing);
+            // A radio already open keeps being listed, so a service that has died underneath it has to be looked for.
+            if (_failure is null && _activeDevice is null) return Say(DriverState.Ready);
+            if (!ServiceRunning())
+                return Say(DriverState.Problem, "SDRplay's service is not running, so its radios cannot be used. "
+                    + (windows ? "Start SDRplay API Service in Windows Services, then scan." : "Start the sdrplay service, then scan."));
+            return _failure is null ? Say(DriverState.Ready)
+                : Say(DriverState.Problem, "SDRplay's service is running but not answering. Restart it, then scan.");
+        }
+    }
+
+    private static bool ServiceRunning()
+    {
+        var found = System.Diagnostics.Process.GetProcessesByName("sdrplay_apiService");
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
     }
 
     private static DeviceInfo Info(SdrPlayDevice d, bool inUse) =>
@@ -63,7 +97,11 @@ public sealed class SdrPlayBackend : IRadioBackend
                 throw new InvalidOperationException("The SDRplay driver (sdrplay_api.dll) is not installed.");
             var serial = deviceId.Contains(':') ? deviceId[(deviceId.IndexOf(':') + 1)..] : deviceId;
 
-            SdrPlay.Check(SdrPlay.sdrplay_api_Open(), "Open");
+            if (SdrPlay.sdrplay_api_Open() is var opened && opened != SdrPlayErr.Success)
+            {
+                _failure = SdrPlay.ErrStr(opened);
+                throw new InvalidOperationException(Status().Message);
+            }
             SdrPlayDevice dev;
             try
             {

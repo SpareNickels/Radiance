@@ -101,6 +101,17 @@ public record PresenceEntry(
 
 /// <summary>A radio the server can open. Id is "backend:serial" and is what Connect takes.</summary>
 public record DeviceInfo(string Id, string Backend, string Name, string Serial, bool InUse);
+/// <summary>Ready to use, not installed (nothing is wrong, the user may not own such a radio), or installed but not working.</summary>
+public enum DriverState { Ready, Missing, Problem }
+
+/// <summary>
+/// The state of the software one kind of radio needs, and how to set it up. Each backend describes its own, so the screen
+/// needs no knowledge of particular radios.
+/// </summary>
+/// <param name="Message">What is wrong, when the state is Problem.</param>
+/// <param name="Setup">The steps to get this kind of radio working, in order.</param>
+/// <param name="Link">Where to get the software.</param>
+public record DriverStatus(string Backend, string Name, DriverState State, string? Message, string[] Setup, string Link);
 
 /// <summary>
 /// Immutable snapshot of one demodulator's configuration.

@@ -5,6 +5,7 @@ import {
   type ReceiverState,
   type HardwareState,
   type DeviceInfo,
+  type DriverStatus,
   type DeviceState,
   type SignalMetrics,
   type WaterfallLine,
@@ -40,6 +41,7 @@ interface ReceiverStore {
   /** Whether the link to the Radiance server is up. Separate from connectionStatus, which follows whichever radio is active (a web receiver too). */
   hubUp:             boolean;
   availableDevices:  DeviceInfo[];
+  drivers:           DriverStatus[];
   /** The connected local radio, or null when none is. */
   radio:             RadioInfo | null;
 
@@ -212,6 +214,10 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     set({ availableDevices: devices });
   });
 
+  hub.on(Push.RadioDrivers, (drivers: DriverStatus[]) => {
+    set({ drivers });
+  });
+
   hub.onreconnecting(() => set({ connectionStatus: 'Reconnecting', hubUp: false }));
   hub.onreconnected(()   => { set({ connectionStatus: 'Connected', hubUp: true }); startWaterfallStream(); });
   hub.onclose(()         => set({ connectionStatus: 'Disconnected', hubUp: false }));
@@ -270,6 +276,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     connectionStatus:  'Disconnected',
     hubUp:             false,
     availableDevices:  [],
+    drivers:           [],
     radio:             null,
     backend:           'hub',
     hub:               hubBackend,

@@ -7,6 +7,7 @@
 public interface IRadioClient
 {
     Task DeviceList(DeviceInfo[] devices);
+    Task RadioDrivers(DriverStatus[] drivers);
     Task DeviceState(DeviceState state);
     Task WaterfallLine(WaterfallLine line);
     Task Metrics(string demodId, SignalMetrics metrics);

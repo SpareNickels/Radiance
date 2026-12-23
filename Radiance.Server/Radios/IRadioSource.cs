@@ -28,6 +28,11 @@ public interface IRadioBackend
     /// <summary>Radios this backend can see now. Must not throw: a backend whose driver is missing reports no radios.</summary>
     IReadOnlyList<DeviceInfo> List();
 
+    /// <summary>
+    /// How this kind of radio's driver is doing, as of the last <see cref="List"/>, or null if it needs none. Must not throw.
+    /// </summary>
+    DriverStatus? Status() => null;
+
     /// <summary>Opens the radio with this device id (as listed) and returns it, not yet streaming. Throws with a plain message on failure.</summary>
     IRadioSource Open(string deviceId);
 }

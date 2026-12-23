@@ -46,6 +46,7 @@ builder.Services.AddSignalR(o =>
 // Each kind of radio is a backend; add one here and it shows up in the device list. The simulated radio is for trying things
 // without hardware and is off unless "Radio:Simulated" is true.
 builder.Services.AddSingleton<IRadioBackend, SdrPlayBackend>();
+builder.Services.AddSingleton<IRadioBackend, RtlSdrBackend>();
 if (builder.Configuration.GetValue<bool>("Radio:Simulated")) builder.Services.AddSingleton<IRadioBackend, SimulatedBackend>();
 builder.Services.AddSingleton<RadioService>();
 builder.Services.AddSingleton<PresenceService>();

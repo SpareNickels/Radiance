@@ -4,7 +4,7 @@ A listening console for shortwave and the rest of the radio spectrum. It runs in
 and it can listen through:
 
 - **Web receivers**: KiwiSDR and OpenWebRX servers around the world, chosen from a directory with live status.
-- **A radio of your own**: an SDRplay plugged into the machine that runs Radiance (more devices are planned).
+- **A radio of your own**: an SDRplay plugged into the machine that runs Radiance, or an RTL-SDR with [your own copy of librtlsdr](docs/radios/rtl-sdr.md) (new, not yet tried on hardware).
 
 On top of either, Radiance gives you a rack of modules you arrange yourself: waterfall and spectrum, tuner, memories,
 a "what is on the air" guide from the shortwave schedules, propagation views, and decoders for FT8, FT4, CW, RTTY,

@@ -7,7 +7,7 @@ import { capabilitiesOf, meets, type RadioKind } from '../../backends/capabiliti
 const KINDS: { id: RadioKind; label: string; about: React.ReactNode }[] = [
   { id: 'kiwi', label: 'KiwiSDR', about: <>A public receiver on the internet. Nothing to install: pick one in the Radio module's <b>Catalog</b>. The receiver does the tuning and sends back audio and a picture of the spectrum.</> },
   { id: 'openwebrx', label: 'OpenWebRX', about: <>Also a public receiver, from the same Catalog. It shows one fixed slice of spectrum at a time, so there is no zooming along the band and it manages its own gain.</> },
-  { id: 'local', label: 'On this computer', about: <>A radio plugged into the computer running Radiance. You get its full controls. <b>SDRplay</b> radios (RSP1A, RSP1B, RSP2, RSPdx, RSPdx-R2, RSPduo) work today; install SDRplay's free API from sdrplay.com first, then plug in, choose <b>Radio plugged into this computer?</b> in the Radio module and scan. Other makes, such as RTL-SDR, are not supported yet.</> },
+  { id: 'local', label: 'On this computer', about: <>A radio plugged into the computer running Radiance. You get its full controls. <b>SDRplay</b> radios (RSP1A, RSP1B, RSP2, RSPdx, RSPdx-R2, RSPduo) work today; install SDRplay's free API from sdrplay.com first, then plug in, choose <b>Radio plugged into this computer?</b> in the Radio module and scan. <b>RTL-SDR</b> dongles are new and not yet tried on hardware: they need the WinUSB driver and your own copy of librtlsdr in the server's <code>drivers</code> folder.</> },
 ]
 
 /** Which modules each kind of radio can use, and which stay hidden. Reused in the guide and in About. */

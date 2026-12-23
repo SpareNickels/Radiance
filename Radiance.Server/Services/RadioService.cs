@@ -64,6 +64,21 @@ public sealed class RadioService : IDisposable
 
     // ── Devices ───────────────────────────────────────────────────────────────
 
+    /// <summary>The state of every kind of radio's driver. Ask after <see cref="ListDevices"/>, which is what finds problems.</summary>
+    public DriverStatus[] DriverStatuses()
+    {
+        lock (_lock)
+        {
+            var all = new List<DriverStatus>();
+            foreach (var b in _backends)
+            {
+                try { if (b.Status() is { } s) all.Add(s); }
+                catch (Exception ex) { _log.LogWarning(ex, "Asking about the {Backend} driver failed.", b.Id); }
+            }
+            return [.. all];
+        }
+    }
+
     /// <summary>Every radio any backend can see now, with the connected one marked in use.</summary>
     public DeviceInfo[] ListDevices()
     {

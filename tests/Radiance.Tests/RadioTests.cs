@@ -57,6 +57,7 @@ public class RadioServiceTests
         public Task Controls(ControlState state) => Task.CompletedTask;
         public Task DemodDropped(string id, double hz) => Task.CompletedTask;
         public Task DeviceList(DeviceInfo[] d) => Task.CompletedTask;
+        public Task RadioDrivers(DriverStatus[] drivers) => Task.CompletedTask;
         public Task DeviceState(DeviceState s) => Task.CompletedTask;
         public Task WaterfallLine(WaterfallLine l) => Task.CompletedTask;
         public Task Metrics(string id, SignalMetrics m) => Task.CompletedTask;
@@ -76,7 +77,7 @@ public class RadioServiceTests
         public IRadioClient Users(IReadOnlyList<string> u) => C;
         IRadioClient IHubClients<IRadioClient>.Clients(IReadOnlyList<string> ids) => C;
     }
-    sealed class Ctx : IHubContext<RadioHub, IRadioClient>
+    internal sealed class Ctx : IHubContext<RadioHub, IRadioClient>
     {
         public IHubClients<IRadioClient> Clients { get; } = new Clients();
         public IGroupManager Groups => throw new NotSupportedException();
@@ -171,6 +172,22 @@ public class RadioServiceTests
 
         radio.CreateDemod(Demod(145_000_000), Allowed);
         Assert.Equal(145_000_000, radio.GetState().HwCenterHz);
+    }
+
+    [Theory]
+    [InlineData(250_000)]
+    [InlineData(2_048_000)]
+    [InlineData(2_400_000)]
+    public void Every_kind_of_rtl_span_gives_audio(double rate)
+    {
+        using var radio = new RadioService(new Ctx(), NullLogger<RadioService>.Instance, [new RtlSdrBackend(new RtlSdrTests.FakeApi(), NullLogger.Instance)]);
+        using var heard = new ManualResetEventSlim();
+        radio.AudioReady += (_, pcm) => { if (pcm.Length > 0) heard.Set(); };
+        radio.Connect(new ConnectCmd("", 100_000_000, rate));
+        Assert.Equal(rate, radio.GetState().SampleRateHz);
+        radio.SetAudioEnabled(radio.CreateDemod(Demod(100_010_000), Refused), true);
+        Assert.True(heard.Wait(5000));
+        radio.Disconnect();
     }
 
     [Fact]

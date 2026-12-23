@@ -9,6 +9,7 @@ import RackModule from '../rack/RackModule'
 import VfdScreen from '../rack/VfdScreen'
 import { fs } from '../../lib/fs'
 import { useModuleSize } from '../../lib/moduleSize'
+import { DriverProblems } from '../rack/DriverHelp'
 import { useLocalAvailable, useSourceChoice, type SourceChoice } from '../../backends/capabilities'
 import { useWebDetails } from '../../backends/web/webDetails'
 import { fmtMins } from '../../lib/duration'
@@ -237,6 +238,8 @@ export default function RadioPicker() {
           </button>
         </div>
       )}
+
+      <DriverProblems />
 
       {shown === 'local' ? <LocalRadio /> : <>
       <VfdScreen

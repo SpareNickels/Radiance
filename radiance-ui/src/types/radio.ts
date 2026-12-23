@@ -127,6 +127,16 @@ export const DEFAULT_RECEIVER_STATE: ReceiverState = {
 // ── Server push types ─────────────────────────────────────────────────────────
 // These mirror the C# record types in Radiance.Shared.
 
+/** The software one kind of radio needs: how it is doing and how to set it up. */
+export interface DriverStatus {
+  backend: string;
+  name:    string;
+  state:   'Ready' | 'Missing' | 'Problem';
+  message: string | null;
+  setup:   string[];
+  link:    string;
+}
+
 /** A radio the server can open. `id` is what Connect takes. */
 export interface DeviceInfo {
   id:      string;
