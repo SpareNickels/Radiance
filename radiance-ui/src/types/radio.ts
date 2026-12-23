@@ -137,6 +137,25 @@ export interface DriverStatus {
   link:    string;
 }
 
+/** One choice of one of a radio's options (an antenna connector, say), as the owner has set it up. */
+export interface ChoiceProfile {
+  option:  string;
+  choice:  string;
+  label:   string | null;
+  hidden:  boolean;
+  /** Nothing that could harm what is plugged in (bias-T) may be on while this is chosen. */
+  noPower: boolean;
+}
+
+/** What the owner has said about one radio. */
+export interface RadioProfile {
+  name:    string | null;
+  place:   string | null;
+  /** A 4 or 6 character grid square. */
+  grid:    string | null;
+  choices: ChoiceProfile[];
+}
+
 /** A radio the server can open. `id` is what Connect takes. */
 export interface DeviceInfo {
   id:      string;
@@ -144,6 +163,8 @@ export interface DeviceInfo {
   name:    string;
   serial:  string;
   inUse:   boolean;
+  /** The owner's name for it, if any. */
+  label?:  string | null;
 }
 
 /** One adjustable gain stage of the connected radio, in the radio's own units. */
@@ -188,6 +209,7 @@ export interface DeviceState {
   gains:              Record<string, number>;
   options:            Record<string, string>;
   capabilities:       RadioCapabilities | null;
+  profile?:           RadioProfile | null;
   demods:             DemodDescriptor[];
 }
 
@@ -327,6 +349,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'SignalMeter',         displayName: 'Signal', blurb: 'How strong the signal is, with an S-meter.',             role: 'Meters',    affects: ['gain'],             requires: [] },
   { id: 'RecorderPanel',      displayName: 'Recorder', blurb: 'Record what you hear and play it back.',           role: 'Controls',  affects: ['audio'],            requires: ['audioTap'] },
   { id: 'DecodersPanel',      displayName: 'Decoders', blurb: 'Turn signals into text or pictures: FT8, Morse, weather faxes and more.',           role: 'Decoders',  affects: ['tuning'],           requires: ['audioTap'] },
+  { id: 'RadioSetup',         displayName: 'Radio Setup', blurb: 'Owners only: name the radio on this computer, label its antennas, choose which are offered and say roughly where it is.', role: 'Source', affects: ['source'], requires: ['hardwareControl'], ownerOnly: true },
   { id: 'PresencePanel',      displayName: "Who's here", blurb: 'Owners only: the devices connected to this Radiance, what each is listening to, and a disconnect button.', role: 'Controls', affects: [], requires: [], ownerOnly: true },
   { id: 'SpeechPanel',        displayName: 'Speech', blurb: 'Notices speech, guesses the language and writes out what is said, in your browser.',             role: 'Decoders',  affects: [],                   requires: ['audioTap'] },
   { id: 'PropagationPanel',   displayName: 'Propagation', blurb: 'Space weather and how far the bands should carry.',        role: 'Reference', affects: [],                   requires: [] },

@@ -3,6 +3,7 @@ using Radiance.Server.Dsp;
 using Radiance.Server.Hubs;
 using Radiance.Server.Radios;
 using Radiance.Shared;
+using Radiance.Shared.Settings;
 using System.Diagnostics;
 
 namespace Radiance.Server.Services;
@@ -20,6 +21,8 @@ public sealed class RadioService : IDisposable
     private readonly IHubContext<RadioHub, IRadioClient> _hub;
     private readonly ILogger<RadioService> _log;
     private readonly IReadOnlyList<IRadioBackend> _backends;
+    private readonly RadioProfiles _profiles;
+    private readonly Func<ServerSettings> _rules;
 
     // Protects everything below. Radios push samples from their own thread and never take it.
     private readonly object _lock = new();
@@ -50,8 +53,10 @@ public sealed class RadioService : IDisposable
     /// <summary>Audio from a demodulator: its id and the PCM chunk. Raised on a thread-pool thread.</summary>
     public event Action<string, byte[]>? AudioReady;
 
-    public RadioService(IHubContext<RadioHub, IRadioClient> hub, ILogger<RadioService> log, IEnumerable<IRadioBackend> backends)
+    public RadioService(IHubContext<RadioHub, IRadioClient> hub, ILogger<RadioService> log, IEnumerable<IRadioBackend> backends, RadioProfiles? profiles = null, ServerSettingsFile? settings = null)
     {
+        _rules = () => settings?.Current ?? new ServerSettings();
+        _profiles = profiles ?? new RadioProfiles();
         _hub = hub;
         _log = log;
         _backends = backends.ToList();
@@ -90,7 +95,7 @@ public sealed class RadioService : IDisposable
                 try { all.AddRange(b.List()); }
                 catch (Exception ex) { _log.LogWarning(ex, "Listing {Backend} radios failed.", b.Id); }
             }
-            return all.Select(d => d with { InUse = d.Id == _deviceId && _source is not null }).ToArray();
+            return all.Select(d => d with { InUse = d.Id == _deviceId && _source is not null, Label = _profiles.Get(d.Id)?.Name }).ToArray();
         }
     }
 
@@ -122,6 +127,7 @@ public sealed class RadioService : IDisposable
                 if (!_saved.TryGetValue(id, out var s)) _saved[id] = s = new Settings { Agc = caps.HasAgc };
                 foreach (var g in caps.Gains) s.Gains.TryAdd(g.Id, g.Default);
                 foreach (var o in caps.Options) s.Options.TryAdd(o.Id, o.Default);
+                foreach (var (option, value) in Corrections(caps, s.Options, _profiles.Get(id))) s.Options[option] = value;
 
                 var pipeline = new PipelineManager(_hwCenterHz, _sampleRateHz);
                 pipeline.WaterfallLineReady += OnWaterfallLine;
@@ -182,7 +188,7 @@ public sealed class RadioService : IDisposable
         _ = Task.Run(async () =>
         {
             Disconnect();
-            try { await _hub.Clients.All.DeviceState(GetState()); } catch { /* clients may have gone */ }
+            try { await StateBroadcast.Tell(_hub.Clients, GetState(), _rules()); } catch { /* clients may have gone */ }
         });
     }
 
@@ -253,9 +259,66 @@ public sealed class RadioService : IDisposable
                 ?? throw new ArgumentException($"{src.Capabilities.Model} has no option '{id}'.");
             if (opt.Kind == OptionKind.Toggle && value is not ("on" or "off"))
                 throw new ArgumentException($"{opt.Label} is on or off.");
-            src.SetOption(id, value);
-            _saved[_deviceId].Options[id] = value;
+
+            var profile = _profiles.Get(_deviceId);
+            var current = _saved[_deviceId].Options;
+            if (profile?.Choices.Any(c => c.Option == id && c.Choice == value && c.Hidden) == true)
+                throw new ArgumentException($"{value} is not offered on this radio.");
+            if (opt.Caution && value == "on" && PowerForbidden(current, profile))
+                throw new InvalidOperationException($"{opt.Label} stays off: what is selected is marked as never to be powered.");
+
+            // Choosing something that must not be powered turns the power off before switching to it.
+            var after = new Dictionary<string, string>(current) { [id] = value };
+            foreach (var (other, off) in Corrections(src.Capabilities, after, profile)) Apply(src, other, off);
+            Apply(src, id, value);
         }
+    }
+
+    /// <summary>Saves what the owner says about the connected radio, and applies it at once.</summary>
+    public void SaveProfile(RadioProfile profile)
+    {
+        lock (_lock)
+        {
+            var src = Source();
+            var tidy = RadioProfiles.Checked(profile, src.Capabilities);
+            _profiles.Save(_deviceId, tidy);
+            foreach (var (option, value) in Corrections(src.Capabilities, _saved[_deviceId].Options, tidy)) Apply(src, option, value);
+        }
+    }
+
+    private void Apply(IRadioSource src, string option, string value)
+    {
+        src.SetOption(option, value);
+        _saved[_deviceId].Options[option] = value;
+    }
+
+    private static bool PowerForbidden(IReadOnlyDictionary<string, string> options, RadioProfile? profile) =>
+        profile?.Choices.Any(c => c.NoPower && options.GetValueOrDefault(c.Option) == c.Choice) == true;
+
+    /// <summary>
+    /// The changes needed for the settings to agree with the profile: power off where it is forbidden (first, so it is off
+    /// before anything is switched), then away from any choice that is no longer offered.
+    /// </summary>
+    private static List<(string Option, string Value)> Corrections(
+        RadioCapabilities caps, IReadOnlyDictionary<string, string> options, RadioProfile? profile)
+    {
+        var changes = new List<(string, string)>();
+        if (profile is null) return changes;
+        var after = new Dictionary<string, string>(options);
+        var moved = new List<(string, string)>();
+        foreach (var o in caps.Options.Where(o => o.Kind == OptionKind.Choice))
+        {
+            bool Hidden(string choice) => profile.Choices.Any(c => c.Option == o.Id && c.Choice == choice && c.Hidden);
+            if (after.TryGetValue(o.Id, out var now) && Hidden(now) && o.Choices?.FirstOrDefault(c => !Hidden(c)) is { } other)
+            {
+                after[o.Id] = other;
+                moved.Add((o.Id, other));
+            }
+        }
+        if (PowerForbidden(after, profile))
+            changes.AddRange(caps.Options.Where(o => o.Caution && after.GetValueOrDefault(o.Id) == "on").Select(o => (o.Id, "off")));
+        changes.AddRange(moved);
+        return changes;
     }
 
     private IRadioSource Source() =>
@@ -281,10 +344,19 @@ public sealed class RadioService : IDisposable
         throw new HubException($"That channel belongs to {maker.Name}. Make your own to change it.");
     }
 
+    private void EnsureBelowLimit(DemodCaller? by)
+    {
+        var most = _rules().MaxDemodsPerPerson;
+        if (by is null || by.IsOwner || most == 0) return;
+        var theirs = (_pipeline?.GetDemodDescriptors() ?? []).Count(d => _makers.TryGetValue(d.Id, out var m) && m.Id == by.Id);
+        if (theirs >= most) throw new InvalidOperationException($"You have {most} demodulators, the most this server allows each person. Remove one first.");
+    }
+
     public string CreateDemod(CreateDemodCmd cmd, Action retune, DemodCaller? by = null)
     {
         lock (_lock)
         {
+            EnsureBelowLimit(by);   // before anything else, so a refused one never moves the span
             EnsureInSpan(cmd.FrequencyHz, retune);
             var id = _pipeline?.CreateDemod(cmd) ?? throw new InvalidOperationException("No radio is connected.");
             if (by is not null) _makers[id] = by;
@@ -408,7 +480,8 @@ public sealed class RadioService : IDisposable
                 Capabilities: caps,
                 Demods: (_pipeline?.GetDemodDescriptors() ?? [])
                     .Select(d => _makers.TryGetValue(d.Id, out var m) ? d with { MadeById = m.Id, MadeBy = m.Name } : d)
-                    .ToArray());
+                    .ToArray(),
+                Profile: _source is null ? null : _profiles.Get(_deviceId));
         }
     }
 

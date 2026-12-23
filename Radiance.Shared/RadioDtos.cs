@@ -93,14 +93,32 @@ public record DeviceState(
     Dictionary<string, string> Options,
     /// <summary>What the connected radio can do. Null when nothing is connected. The UI draws its controls from this.</summary>
     RadioCapabilities? Capabilities,
-    DemodDescriptor[] Demods);
+    DemodDescriptor[] Demods,
+
+    /// <summary>What the owner has said about the connected radio, or null.</summary>
+    RadioProfile? Profile = null);
 
 /// <summary>One connected device, as owners see it. Listening holds the ids of the demodulators it is playing.</summary>
 public record PresenceEntry(
     string ConnectionId, string Name, string Role, bool Guest, bool CanRetune, bool Local, string Device, DateTimeOffset Since, string[] Listening);
 
 /// <summary>A radio the server can open. Id is "backend:serial" and is what Connect takes.</summary>
-public record DeviceInfo(string Id, string Backend, string Name, string Serial, bool InUse);
+public record DeviceInfo(string Id, string Backend, string Name, string Serial, bool InUse, string? Label = null);
+
+/// <summary>
+/// What the owner has said about one radio. It works from whatever the radio reports, so nothing here is about a
+/// particular make.
+/// </summary>
+/// <param name="Name">What the owner calls it.</param>
+/// <param name="Place">Where it is, in words ("New York"). Everyone who listens can see it.</param>
+/// <param name="Grid">Where it is as a 4 or 6 character Maidenhead grid square: deliberately not exact.</param>
+public record RadioProfile(string? Name, string? Place, string? Grid, ChoiceProfile[] Choices);
+
+/// <summary>One choice of one of the radio's options, such as an antenna connector.</summary>
+/// <param name="Hidden">Not offered: nothing is plugged into it.</param>
+/// <param name="NoPower">Nothing that could harm what is plugged in (bias-T) may be on while this is chosen.</param>
+public record ChoiceProfile(string Option, string Choice, string? Label, bool Hidden, bool NoPower);
+
 /// <summary>Ready to use, not installed (nothing is wrong, the user may not own such a radio), or installed but not working.</summary>
 public enum DriverState { Ready, Missing, Problem }
 

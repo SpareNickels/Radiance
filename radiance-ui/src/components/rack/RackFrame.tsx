@@ -8,6 +8,7 @@ import SpectrumWaterfall from '../modules/SpectrumWaterfall'
 import MiniWaterfall from '../modules/MiniWaterfall'
 import TuneHistory from '../modules/TuneHistory'
 import RadioControl from '../modules/RadioControl'
+import RadioSetup from '../modules/RadioSetup'
 import { createPortal } from 'react-dom'
 import { ModuleShown } from '../../lib/moduleShown'
 import { useModuleHosts } from './moduleHosts'
@@ -38,6 +39,7 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   MiniWaterfall,
   TuneHistory,
   RadioControl,
+  RadioSetup,
   MemoryPanel,
   DemodPanel,
   PresencePanel,

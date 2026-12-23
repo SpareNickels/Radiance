@@ -41,7 +41,10 @@ export default function App() {
   // Only name a radio we have confirmed: the connected web receiver, or the local device that is in use.
   const webHost   = useReceiverStore(s => selectOnWeb(s) && s.connectionStatus === 'Receiving' ? s.webHost : null)
   const webName   = useWebDetails(s => s.details.name)
-  const localName  = useReceiverStore(s => !selectOnWeb(s) && s.connectionStatus === 'Receiving' ? s.availableDevices.find(d => d.inUse)?.name : undefined)
+  const localName  = useReceiverStore(s => {
+    const d = !selectOnWeb(s) && s.connectionStatus === 'Receiving' ? s.availableDevices.find(x => x.inUse) : undefined
+    return d?.label || d?.name
+  })
   const radioName  = webHost ? (webName || webHost) : localName || null
 
   useShareHashSync()

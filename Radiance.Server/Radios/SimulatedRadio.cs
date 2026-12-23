@@ -52,7 +52,9 @@ public sealed class SimulatedSource : IRadioSource
         SampleRates: [250_000, 1_000_000, 2_000_000, 4_000_000],
         HasAgc: true,
         Gains: [new GainStage("level", "Level", 0, 10, 1, "state", false, 5, "How strong the simulated signals are.")],
-        Options: [new RadioOption("carriers", "Test signals", OptionKind.Toggle, "on", Help: "Turn the made-up signals off to see only noise.")],
+        Options: [new RadioOption("carriers", "Test signals", OptionKind.Toggle, "on", Help: "Turn the made-up signals off to see only noise."),
+            new RadioOption("antenna", "Antenna", OptionKind.Choice, "Port A", ["Port A", "Port B"], "Two pretend connectors; they sound the same."),
+            new RadioOption("bias-t", "Bias-T power", OptionKind.Toggle, "off", Help: "Powers nothing: it is here to try the setup.", Caution: true)],
         Note: "A made-up radio for trying things out. Signals sit at every 100 kHz plus an AM tone at 100.1 MHz.");
 
     public void Start(RadioConfig config, IqSink sink)

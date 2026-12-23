@@ -190,7 +190,7 @@ public sealed class SdrPlaySource : IRadioSource
         {
             new("lna", "LNA state", 0, SdrPlayModel.LnaStates(hw) - 1, 1, "state", true, 3,
                 "Front-end gain reduction. 0 is the most gain; raise it when strong stations overload the radio. Bands with fewer steps use their highest."),
-            new("if", "IF gain reduction", 20, 59, 1, "dB", true, 40,
+            new("if", "IF reduction", 20, 59, 1, "dB", true, 40,
                 "Extra gain reduction after the tuner. Lower is louder."),
         };
         var options = new List<RadioOption>();
@@ -199,29 +199,29 @@ public sealed class SdrPlaySource : IRadioSource
         {
             case SdrPlayHwVer.RSP1A:
             case SdrPlayHwVer.RSP1B:
-                options.Add(Toggle("bias-t", "Bias-T (powers the antenna)", "Puts 4.7 V on the antenna connector for an active antenna or LNA. Leave off for a passive antenna.", true));
-                options.Add(Toggle("fm-notch", "FM broadcast notch", "Cuts the FM broadcast band (about 88 to 108 MHz) to protect other signals."));
+                options.Add(Toggle("bias-t", "Bias-T power", "Puts 4.7 V on the antenna connector for an active antenna or LNA. Leave off for a passive antenna.", true));
+                options.Add(Toggle("fm-notch", "FM notch", "Cuts the FM broadcast band (about 88 to 108 MHz) to protect other signals."));
                 options.Add(Toggle("dab-notch", "DAB notch", "Cuts digital radio broadcasts (about 174 to 240 MHz)."));
                 break;
             case SdrPlayHwVer.RSP2:
                 options.Add(new RadioOption("antenna", "Antenna", OptionKind.Choice, "Antenna A", ["Antenna A", "Antenna B", "Hi-Z"], "Hi-Z is the high impedance port for long wires below 60 MHz."));
-                options.Add(Toggle("bias-t", "Bias-T (powers the antenna)", "Puts power on antenna port B. Leave off for a passive antenna.", true));
-                options.Add(Toggle("fm-notch", "FM broadcast notch", "Cuts the FM broadcast band."));
+                options.Add(Toggle("bias-t", "Bias-T power", "Puts power on antenna port B. Leave off for a passive antenna.", true));
+                options.Add(Toggle("fm-notch", "FM notch", "Cuts the FM broadcast band."));
                 break;
             case SdrPlayHwVer.RSPduo:
                 options.Add(new RadioOption("antenna", "Antenna", OptionKind.Choice, "50 ohm", ["50 ohm", "Hi-Z"], "Hi-Z is the high impedance port for long wires below 60 MHz."));
-                options.Add(Toggle("bias-t", "Bias-T (powers the antenna)", "Puts power on the antenna connector. Leave off for a passive antenna.", true));
-                options.Add(Toggle("fm-notch", "FM broadcast notch", "Cuts the FM broadcast band."));
+                options.Add(Toggle("bias-t", "Bias-T power", "Puts power on the antenna connector. Leave off for a passive antenna.", true));
+                options.Add(Toggle("fm-notch", "FM notch", "Cuts the FM broadcast band."));
                 options.Add(Toggle("dab-notch", "DAB notch", "Cuts digital radio broadcasts."));
                 options.Add(Toggle("am-notch", "AM broadcast notch", "Cuts the medium wave band on the Hi-Z port."));
                 note = "Single tuner mode. The second tuner is not used.";
                 break;
             case SdrPlayHwVer.RSPdx:
             case SdrPlayHwVer.RSPdxR2:
-                options.Add(new RadioOption("antenna", "Antenna", OptionKind.Choice, "Antenna A", ["Antenna A", "Antenna B", "Antenna C"], "Three antenna connectors."));
-                options.Add(Toggle("bias-t", "Bias-T (powers the antenna)", "Puts power on antenna port A. Leave off for a passive antenna.", true));
-                options.Add(Toggle("fm-notch", "FM broadcast notch", "Cuts the FM broadcast band."));
-                options.Add(Toggle("dab-notch", "DAB notch", "Cuts digital radio broadcasts."));
+                options.Add(new RadioOption("antenna", "Antenna", OptionKind.Choice, "Antenna A", ["Antenna A", "Antenna B", "Antenna C"], "A and B cover everything. C is the BNC connector, for below 200 MHz."));
+                options.Add(Toggle("bias-t", "Bias-T power", "Powers an active antenna or LNA on antenna port B only. Leave off for a passive antenna.", true));
+                options.Add(Toggle("fm-notch", "FM + AM notch", "Cuts the FM and medium wave broadcast bands. Turn it off to listen to either."));
+                options.Add(Toggle("dab-notch", "DAB notch", "Cuts digital radio broadcasts (about 174 to 240 MHz)."));
                 break;
         }
         return new RadioCapabilities(

@@ -40,7 +40,7 @@ export default function LocalRadio() {
 
   return (
     <>
-      <VfdScreen palette="green" header={<span>{active ? active.name : 'LOCAL RADIO'}</span>}>
+      <VfdScreen palette="green" header={<span>{active ? active.label || active.name : 'LOCAL RADIO'}</span>}>
         <div className="vfd-row-active" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <span>{onWeb ? 'WEB RECEIVER ACTIVE' : status === 'Receiving' ? 'RECEIVING' : serverUp ? (devices.length ? 'READY' : 'NO RADIO FOUND') : 'SERVER OFFLINE'}</span>
           <span>{!onWeb && status === 'Receiving' && spanHz ? `SPAN ${(spanHz / 1e6).toFixed(2)} MHz` : '—'}</span>
@@ -75,7 +75,7 @@ export default function LocalRadio() {
         }}>
           <div className={`faceplate-led ${d.inUse && !onWeb ? '' : 'off'}`} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...mono, fontSize: fs(10), color: d.inUse && !onWeb ? 'var(--accent)' : 'var(--text-primary)' }}>{d.name}</div>
+            <div style={{ ...mono, fontSize: fs(10), color: d.inUse && !onWeb ? 'var(--accent)' : 'var(--text-primary)' }}>{d.label || d.name}</div>
             <div style={{ ...mono, fontSize: fs(8), color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.serial}</div>
           </div>
           {d.inUse && !onWeb

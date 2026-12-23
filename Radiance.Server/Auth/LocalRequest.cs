@@ -1,4 +1,5 @@
 using System.Net;
+using Radiance.Shared.Settings;
 
 namespace Radiance.Server.Auth;
 
@@ -15,7 +16,8 @@ public static class LocalRequest
         ["X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "CF-Ray", "Tailscale-User-Login"];
 
     /// <summary>Decide once, first thing, before forwarded headers are applied and removed.</summary>
-    public static void Mark(HttpContext ctx) => ctx.Items[Key] = Compute(ctx);
+    public static void Mark(HttpContext ctx) =>
+        ctx.Items[Key] = Compute(ctx) && ctx.RequestServices?.GetService<ServerSettingsFile>()?.Current.RequireSignInHere != true;
 
     public static bool Is(HttpContext ctx) => ctx.Items[Key] is true;
 

@@ -7,6 +7,7 @@ import {
 import { useAuth, canRetune } from '../../lib/auth'
 import { useControls } from '../../lib/controls'
 import RackModule from '../rack/RackModule'
+import { ControlRow, Segmented, Slider, Toggle } from '../ui/Controls'
 import { fs } from '../../lib/fs'
 
 // The radio on this computer: how wide a span it captures, its gain, and the options its hardware has.
@@ -14,24 +15,14 @@ import { fs } from '../../lib/fs'
 
 interface LogEntry { ts: string; text: string; color: string }
 
-const inputStyle: React.CSSProperties = {
-  background: '#0a0d0f', border: '1px solid var(--border)', borderRadius: 2,
-  color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: fs(10),
-  padding: '2px 4px', outline: 'none', flex: 1,
-}
-const btnStyle: React.CSSProperties = {
-  background: 'linear-gradient(180deg, #1a2830 0%, #0e1820 100%)',
-  borderTop: '1px solid #2a3a47', borderLeft: '1px solid #2a3a47',
-  borderRight: '1px solid #0a1418', borderBottom: '1px solid #0a1418',
-  borderRadius: 3, cursor: 'pointer',
-  fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1,
-  padding: '3px 8px', color: 'var(--text-secondary)',
-}
 const sectionLabel: React.CSSProperties = {
   fontFamily: 'var(--font-mono)', fontSize: fs(8), letterSpacing: 2,
   textTransform: 'uppercase', color: 'var(--text-dim)',
   marginBottom: 4, marginTop: 6,
 }
+/** Sample rates in MHz, without trailing zeros where they are whole: 2, 4, 10, or 0.25, 2.40. */
+const width = (hz: number) => (hz / 1e6).toFixed(hz % 1e6 ? 2 : 0)
+
 const note: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-dim)', marginBottom: 6, lineHeight: 1.5 }
 
 export default function RadioControl() {
@@ -84,20 +75,16 @@ export default function RadioControl() {
 
       {radio && (
         <>
-          <div style={{ ...sectionLabel, marginTop: 0 }}>{radio.capabilities.model}</div>
+          <div style={{ ...sectionLabel, marginTop: 0 }}>{radio.profile?.name ?? radio.capabilities.model}</div>
           {radio.capabilities.note && <div style={note}>{radio.capabilities.note}</div>}
           {!isOwner && <div style={note}>The owner controls this radio's gain and antenna.</div>}
 
           {/* The radio sees one slice of spectrum at a time. This is where that slice sits and how wide it is;
               what you listen to inside it is chosen in the Tuner. */}
           <div style={sectionLabel}>Span</div>
-          <div className="ctrl-row" style={{ marginBottom: 4 }}>
-            <span className="ctrl-label" title="How much spectrum the radio captures at once">Width</span>
-            <select style={inputStyle} disabled={busy || !mayRetune} value={hardware.sampleRateHz}
-                    onChange={e => void run(`Width → ${(+e.target.value / 1e6).toFixed(2)} MHz`, () => setSampleRate(+e.target.value))}>
-              {radio.capabilities.sampleRates.map(r => <option key={r} value={r}>{(r / 1e6).toFixed(2)} MHz</option>)}
-            </select>
-          </div>
+          <Segmented label="Width, MHz" hint="How much spectrum the radio captures at once" disabled={busy || !mayRetune}
+                     value={hardware.sampleRateHz} options={radio.capabilities.sampleRates.map(r => [r, width(r)] as [number, string])}
+                     onChange={r => void run(`Width → ${width(r)} MHz`, () => setSampleRate(r))} />
           <div style={note}>
             Capturing {(hardware.spanLowHz / 1e6).toFixed(3)} ↔ {(hardware.spanHighHz / 1e6).toFixed(3)} MHz.
             The span follows you: drag the waterfall past its edge, scroll out, or type a frequency in the Tuner.
@@ -111,42 +98,50 @@ export default function RadioControl() {
 
           <div style={sectionLabel}>Gain</div>
           {radio.capabilities.hasAgc && (
-            <div className="ctrl-row" style={{ marginBottom: 4 }}>
-              <span className="ctrl-label">AGC</span>
-              <input type="checkbox" checked={radio.agc} disabled={busy || !maySet} style={{ margin: '0 4px' }}
-                     onChange={e => void run(`AGC ${e.target.checked ? 'on' : 'off'}`, () => setAgc(e.target.checked))} />
-            </div>
+            <Toggle label="AGC" hint="Let the radio set its own gain" checked={radio.agc} disabled={busy || !maySet}
+                    onChange={on => void run(`AGC ${on ? 'on' : 'off'}`, () => setAgc(on))} />
           )}
           {radio.capabilities.gains.map(g => (
-            <div key={g.id} className="ctrl-row" style={{ marginBottom: 4 }} title={g.help ?? undefined}>
-              <span className="ctrl-label">{g.label}</span>
-              <input type="range" min={g.min} max={g.max} step={g.step} disabled={!maySet}
-                     value={radio.gains[g.id] ?? g.default} style={{ flex: 1 }}
-                     onChange={e => void run(`${g.label} ${e.target.value}`, () => setGainStage(g.id, +e.target.value))} />
-              <span className="ctrl-value" style={{ minWidth: 44, textAlign: 'right' }}>
-                {radio.gains[g.id] ?? g.default}{g.unit === 'dB' ? ' dB' : ''}
-              </span>
-            </div>
+            <Slider key={g.id} label={g.label} hint={g.help ?? undefined} min={g.min} max={g.max} step={g.step} disabled={!maySet}
+                    value={radio.gains[g.id] ?? g.default} defaultValue={g.default}
+                    format={v => g.unit === 'dB' ? `${v} dB` : String(v)}
+                    onChange={v => void run(`${g.label} ${v}`, () => setGainStage(g.id, v))} />
           ))}
           {radio.capabilities.gains.some(g => g.attenuation) && (
             <div style={note}>For these, a higher number means less gain. Raise them if strong stations overload the radio.</div>
           )}
 
           {radio.capabilities.options.length > 0 && <div style={sectionLabel}>Options</div>}
-          {radio.capabilities.options.map(o => (
-            <div key={o.id} className="ctrl-row" style={{ marginBottom: 4 }} title={o.help ?? undefined}>
-              <span className="ctrl-label">{o.label}</span>
-              {o.kind === 'Toggle' ? (
-                <input type="checkbox" checked={(radio.options[o.id] ?? o.default) === 'on'} disabled={busy || !maySet} style={{ margin: '0 4px' }}
-                       onChange={e => void run(`${o.label} ${e.target.checked ? 'on' : 'off'}`, () => setOption(o.id, e.target.checked ? 'on' : 'off'))} />
-              ) : (
-                <select style={inputStyle} disabled={busy || !maySet} value={radio.options[o.id] ?? o.default}
-                        onChange={e => void run(`${o.label} → ${e.target.value}`, () => setOption(o.id, e.target.value))}>
-                  {(o.choices ?? []).map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              )}
-            </div>
-          ))}
+          {radio.capabilities.options.map(o => {
+            const setup = (value: string) => radio.profile?.choices.find(c => c.option === o.id && c.choice === value)
+            const current = radio.options[o.id] ?? o.default
+            // Bias-T and the like stay off while something marked "never power it" is selected.
+            const forbidden = !!o.caution && !!radio.profile?.choices.some(c => c.noPower && radio.options[c.option] === c.choice)
+            const set = (value: string) => void run(`${o.label} → ${value}`, () => setOption(o.id, value))
+
+            if (o.kind === 'Toggle') {
+              return <Toggle key={o.id} label={o.label} checked={current === 'on'} disabled={busy || !maySet || forbidden}
+                             hint={forbidden ? 'Off: what is selected is set to never be powered' : o.help ?? undefined}
+                             onChange={on => set(on ? 'on' : 'off')} />
+            }
+            // "Antenna A, B, C" under a row already called Antenna reads better as A, B, C.
+            const choices = (o.choices ?? []).filter(c => c === current || !setup(c)?.hidden).map(c => {
+              const plain = c.startsWith(`${o.label} `) ? c.slice(o.label.length + 1) : c
+              const mine = setup(c)?.label
+              return [c, mine ? `${mine} (${plain})` : plain] as [string, string]
+            })
+            // Short names sit side by side; longer ones need a list.
+            return choices.reduce((n, [, name]) => n + name.length, 0) <= 22
+              ? <Segmented key={o.id} label={o.label} hint={o.help ?? undefined} disabled={busy || !maySet} value={current} options={choices} onChange={set} />
+              : (
+                <ControlRow key={o.id} label={o.label} hint={o.help ?? undefined} disabled={busy || !maySet}>
+                  <select className="ctl-select" aria-label={o.label} disabled={busy || !maySet} value={current} onChange={e => set(e.target.value)}>
+                    {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                  </select>
+                </ControlRow>
+              )
+          })}
+          {isOwner && <div style={note}>To name this radio, label its antennas or set where it is, add the Radio Setup module with Layout.</div>}
         </>
       )}
 
@@ -154,7 +149,7 @@ export default function RadioControl() {
       <details style={{ marginTop: 10 }}>
         <summary style={{ ...sectionLabel, cursor: 'pointer', margin: 0 }}>Activity log</summary>
         <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '4px 0 2px' }}>
-          <button style={btnStyle} onClick={() => setLog([])}>Clear</button>
+          <button className="rack-tool-btn" onClick={() => setLog([])}>Clear</button>
         </div>
         <div style={{
           maxHeight: 160, overflowY: 'auto', borderRadius: 2, padding: '4px 6px',

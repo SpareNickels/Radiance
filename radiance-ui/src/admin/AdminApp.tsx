@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { hasHost } from '../lib/host'
 import UsersPanel from '../components/rack/UsersPanel'
 import { GeneralTab, UpdatesTab, DataTab } from './ServerTabs'
+import SharingTab from './SharingTab'
 
-type Tab = 'general' | 'people' | 'updates' | 'data'
-const TABS: [Tab, string][] = [['general', 'General'], ['people', 'People & sign-in'], ['updates', 'Updates'], ['data', 'Data']]
+type Tab = 'general' | 'sharing' | 'people' | 'updates' | 'data'
+const TABS: [Tab, string][] = [['general', 'General'], ['sharing', 'Sharing'], ['people', 'People & sign-in'], ['updates', 'Updates'], ['data', 'Data']]
 
 /** The private name the Radiance tray serves this page under (it is not on the network). */
 export const ADMIN_HOST = 'radiance-admin.example'
@@ -37,6 +38,7 @@ export default function AdminApp() {
           ))}
         </div>
         {tab === 'general' && <GeneralTab />}
+        {tab === 'sharing' && <SharingTab />}
         {tab === 'people' && <UsersPanel />}
         {tab === 'updates' && <UpdatesTab checkNow={query.get('check') === '1'} />}
         {tab === 'data' && <DataTab />}

@@ -7,6 +7,7 @@ import {
   type DeviceInfo,
   type DriverStatus,
   type DeviceState,
+  type RadioProfile,
   type SignalMetrics,
   type WaterfallLine,
   type ConnectionStatus,
@@ -31,6 +32,7 @@ export interface RadioInfo {
   gains: Record<string, number>;
   options: Record<string, string>;
   capabilities: RadioCapabilities;
+  profile: RadioProfile | null;
 }
 
 // ── Store shape ───────────────────────────────────────────────────────────────
@@ -83,6 +85,7 @@ interface ReceiverStore {
   setGainStage: (stage: string, value: number) => Promise<void>;
   setAgc:       (enabled: boolean) => Promise<void>;
   setOption:    (id: string, value: string) => Promise<void>;
+  saveRadioProfile: (profile: RadioProfile) => Promise<void>;
 
   // ── View (client-side only, never sent to server) ──────────────────────────
   setViewCenter:(hz: number) => void;
@@ -202,7 +205,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
           demods:   ds.demods,
         },
         radio: ds.connected && ds.capabilities
-          ? { backend: ds.backend, model: ds.model, serial: ds.serial, agc: ds.agc, gains: ds.gains, options: ds.options, capabilities: ds.capabilities }
+          ? { backend: ds.backend, model: ds.model, serial: ds.serial, agc: ds.agc, gains: ds.gains, options: ds.options, capabilities: ds.capabilities, profile: ds.profile ?? null }
           : null,
         connectionStatus: ds.connected ? 'Receiving' : 'Connected',
       };
@@ -353,6 +356,7 @@ export const useReceiverStore = create<ReceiverStore>((set, get) => {
     async setGainStage(stage, value) { await invoke(Invoke.SetGainStage, { stage, value }); },
     async setAgc(enabled)            { await invoke(Invoke.SetAgc, { enabled }); },
     async setOption(id, value)       { await invoke(Invoke.SetOption, { id, value }); },
+    async saveRadioProfile(profile)  { await invoke(Invoke.SaveRadioProfile, profile); },
 
     // ── View (client-side only) ───────────────────────────────────────────────
 

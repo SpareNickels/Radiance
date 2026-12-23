@@ -13,6 +13,7 @@ sealed class TrayContext : ApplicationContext
     readonly NotifyIcon icon;
     readonly Control ui = new();                    // to hop back onto the UI thread
     readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
+    readonly System.Windows.Forms.Timer requestTimer = new() { Interval = 2000 };
     readonly ToolStripMenuItem status = new() { Enabled = false };
     readonly ToolStripMenuItem update = new() { Visible = false, Font = new Font(Ui.Font, FontStyle.Bold) };
     readonly ToolStripMenuItem check = new("Check for updates…");
@@ -58,6 +59,8 @@ sealed class TrayContext : ApplicationContext
 
         updateTimer.Tick += async (_, _) => await CheckQuietlyAsync();
         updateTimer.Start();
+        requestTimer.Tick += (_, _) => CheckForRequest();
+        requestTimer.Start();
         var first = new System.Windows.Forms.Timer { Interval = 20_000 };
         first.Tick += async (_, _) => { first.Stop(); first.Dispose(); await CheckQuietlyAsync(); };
         first.Start();
@@ -178,6 +181,46 @@ sealed class TrayContext : ApplicationContext
         w.Activate();
     }
 
+    // ── How the radio is shared ───────────────────────────────────────────────
+
+    readonly Radiance.Shared.Settings.ServerSettingsFile sharing = new(Path.Combine(AppPaths.Data, "server"));
+    static readonly System.Text.Json.JsonSerializerOptions Web = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    object SaveSharing(System.Text.Json.JsonElement args)
+    {
+        var next = System.Text.Json.JsonSerializer.Deserialize<Radiance.Shared.Settings.ServerSettings>(args, Web)
+            ?? throw new InvalidOperationException("Nothing to save.");
+        // Turning this on with no owner who can sign in would leave nobody able to run the radio.
+        if (next.RequireSignInHere && !sharing.Current.RequireSignInHere && !AnOwnerCanSignIn())
+            throw new InvalidOperationException("Add an owner with a password or a Google address first, under People & sign-in.");
+        sharing.Save(next);
+        return sharing.Current;
+    }
+
+    bool AnOwnerCanSignIn()
+    {
+        var google = people.Settings().GoogleEnabled;
+        return people.Users().Any(u => u.Role == "owner" && !u.Disabled && (u.PasswordHash is not null || (google && !string.IsNullOrEmpty(u.Email))));
+    }
+
+    DateTime requestSeen = DateTime.UtcNow;
+
+    /// <summary>The server leaves a note when someone asks an owner for the controls: show it as a Windows notification.</summary>
+    void CheckForRequest()
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.Data, "server", Radiance.Shared.Settings.ControlRequestNote.FileName);
+            var written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (written <= requestSeen) return;
+            requestSeen = written;
+            var note = System.Text.Json.JsonSerializer.Deserialize<Radiance.Shared.Settings.ControlRequestNote>(File.ReadAllText(path));
+            if (note is null || DateTimeOffset.UtcNow - note.At > TimeSpan.FromSeconds(30)) return;
+            Balloon(note.Name + " is asking for the radio controls", "From " + note.Device + ". Click to open Radiance and answer.", OpenUi);
+        }
+        catch { /* half written: the next look will read it */ }
+    }
+
     // What the admin page may ask of the tray, by name. Anything else is refused.
     async Task<object?> AdminCommand(string cmd, System.Text.Json.JsonElement args, Action<object> emit)
     {
@@ -228,6 +271,8 @@ sealed class TrayContext : ApplicationContext
                 people.UpdateSettings(Bool(args, "allowGuests"), Bool(args, "googleEnabled"), Str(args, "googleClientId"), Str(args, "googleClientSecret"),
                     args.TryGetProperty("allowedDomains", out var dm) && dm.ValueKind == System.Text.Json.JsonValueKind.Array ? dm.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : null);
                 return PeopleState();
+            case "sharing": return sharing.Current;
+            case "sharingSave": return SaveSharing(args);
             case "restartServer": _ = StartServerAsync(false); return null;
             case "openData": try { Directory.CreateDirectory(AppPaths.Data); Process.Start(new ProcessStartInfo(AppPaths.Data) { UseShellExecute = true }); } catch { } return null;
             case "openLog": ShowLog(); return null;
@@ -356,7 +401,7 @@ sealed class TrayContext : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { icon.Dispose(); server.Dispose(); updateTimer.Dispose(); ui.Dispose(); }
+        if (disposing) { icon.Dispose(); server.Dispose(); updateTimer.Dispose(); requestTimer.Dispose(); ui.Dispose(); }
         base.Dispose(disposing);
     }
 }

@@ -5,7 +5,7 @@
 // dragging and tuning feel instant.
 
 import { canRetune } from '../../lib/auth'
-import { nudge, useControls } from '../../lib/controls'
+import { nudge, say, useControls } from '../../lib/controls'
 import { isDeviceDemod, rememberDeviceDemod } from '../../lib/demodOwner'
 import { Invoke } from '../../lib/signalr'
 import { isInSpan, type DemodDescriptor, type DemodMode } from '../../types/radio'
@@ -57,10 +57,17 @@ export function createHubBackend(host: HubHost) {
         await host.invoke(Invoke.UpdateDemod, { id, frequencyHz: hz, mode, filterLowHz: lowHz, filterHighHz: highHz })
         return id
       }
-      const made = await host.invoke<string>(Invoke.CreateDemod, {
-        id: '',    // the server assigns it
-        frequencyHz: hz, mode, filterLowHz: lowHz, filterHighHz: highHz,
-      })
+      let made: string | null
+      try {
+        made = await host.invoke<string>(Invoke.CreateDemod, {
+          id: '',    // the server assigns it
+          frequencyHz: hz, mode, filterLowHz: lowHz, filterHighHz: highHz,
+        })
+      } catch (e) {
+        // Said out loud: the server has limits of its own, such as how many demodulators one person may have.
+        say(e instanceof Error ? e.message.replace(/^.*HubException:\s*/, '') : 'That did not work.')
+        return null
+      }
       // The server's push will fill in the demodulator list. Select it now so the screen responds without waiting for the round trip.
       if (made) { rememberDeviceDemod(made); setActive(made); useControls.setState({ lost: null }) }
       return made

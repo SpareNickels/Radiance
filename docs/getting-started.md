@@ -6,8 +6,13 @@ Download `Radiance-win-Setup.exe` from the [releases page](https://github.com/Sp
 There are no questions to answer: it installs for your user into `%LocalAppData%\Radiance`, starts Radiance, and puts an icon
 in the system tray. Right-click the icon for the menu (open, settings, check for updates, quit). **Settings** opens the
 Radiance server window: who may sign in (people, guests, Google), the port (default 4747), start with Windows, updates
-and your data. Someone at this computer never needs to sign in. On a machine with no tray, use `Radiance.Server users`
-in a terminal instead (see [Sign in with Google](guides/google-sign-in.md)).
+and your data. Someone at this computer never needs to sign in, unless you require it. On a machine with no tray, use
+`Radiance.Server users` in a terminal instead (see [Sign in with Google](guides/google-sign-in.md)).
+
+The window's **Sharing** tab sets how the radio is shared: when idle controls free up, the longest turn, how long a request
+waits, who may pick up free controls, demodulators per person, who sees the radio's location, and whether this computer must
+sign in. It is saved as `server-settings.json` in the data folder, which you can edit by hand on a machine with no tray. The
+tray also shows a Windows notification when someone asks an owner for the controls.
 
 Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
 module and choose a receiver, or **Local** if an SDRplay is connected (install the

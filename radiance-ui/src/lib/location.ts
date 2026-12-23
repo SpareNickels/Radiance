@@ -10,7 +10,7 @@ import { getCatalog } from './receiverCatalog'
 import { useRadioKey } from '../store/memoryStore'
 import { useSettings } from '../store/settingsStore'
 
-export type LocationSource = 'manual' | 'receiver GPS' | 'receiver grid' | 'directory listing'
+export type LocationSource = 'radio setup' | 'manual' | 'receiver GPS' | 'receiver grid' | 'directory listing'
 export interface RadioLocation { lat: number; lon: number; grid: string; source: LocationSource; place?: string }
 
 /** "(30.018018, -90.124620)" as reported by a Kiwi. */
@@ -65,6 +65,10 @@ export function useRadioLocation(): RadioLocation | null {
   const manual   = useSettings(s => radio ? s.modules[MANUAL_LOC_MODULE]?.[manualLocKey(radio)] : undefined) as { lat: number; lon: number } | undefined
   const [dir, setDir] = useState<{ key: string; lat: number; lon: number; place?: string } | null>(null)
 
+  // The radio on this computer is where its owner says it is.
+  const grid  = useReceiverStore(s => selectOnWeb(s) ? null : s.radio?.profile?.grid ?? null)
+  const town  = useReceiverStore(s => selectOnWeb(s) ? null : s.radio?.profile?.place ?? null)
+
   useEffect(() => {
     if (!radio) return
     let live = true
@@ -75,6 +79,8 @@ export function useRadioLocation(): RadioLocation | null {
     return () => { live = false }
   }, [radio])
 
+  const own = gridToLatLon(grid ?? undefined)
+  if (own) return { ...own, grid: grid!, source: 'radio setup', place: town ?? undefined }
   if (!radio) return null
   // A place name, when we know one: what the receiver says about itself, else its directory entry.
   const place = (connected ? details.location : undefined) || (dir && dir.key === radio ? dir.place : undefined) || undefined

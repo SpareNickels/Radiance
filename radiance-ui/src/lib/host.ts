@@ -40,3 +40,9 @@ export interface TrayState {
   version: string; installed: boolean; dataPath: string; address: string; serverPort: number
   pending: { version: string; notes: string } | null
 }
+
+/** How the server shares its radio (Radiance.Shared/Settings/ServerSettings.cs). */
+export interface SharingSettings {
+  idleMinutes: number; maxTurnMinutes: number; answerSeconds: number; onlyOwnersTakeFree: boolean
+  maxDemodsPerPerson: number; locationNeedsSignIn: boolean; requireSignInHere: boolean
+}

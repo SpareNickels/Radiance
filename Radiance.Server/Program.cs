@@ -1,3 +1,4 @@
+using Radiance.Shared.Settings;
 using Radiance.Server.Radios;
 using Microsoft.AspNetCore.StaticFiles;
 using Radiance.Server.Auth;
@@ -48,9 +49,12 @@ builder.Services.AddSignalR(o =>
 builder.Services.AddSingleton<IRadioBackend, SdrPlayBackend>();
 builder.Services.AddSingleton<IRadioBackend, RtlSdrBackend>();
 if (builder.Configuration.GetValue<bool>("Radio:Simulated")) builder.Services.AddSingleton<IRadioBackend, SimulatedBackend>();
+builder.Services.AddSingleton(sp => new RadioProfiles(Path.Combine(
+    DataFolder.Resolve(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()), "radio-profiles.json")));
 builder.Services.AddSingleton<RadioService>();
 builder.Services.AddSingleton<PresenceService>();
-builder.Services.AddSingleton(new ControlDesk(TimeProvider.System));
+builder.Services.AddSingleton(sp => new ServerSettingsFile(DataFolder.Resolve(builder.Configuration, builder.Environment)));
+builder.Services.AddSingleton(sp => new ControlDesk(TimeProvider.System, () => sp.GetRequiredService<ServerSettingsFile>().Current));
 builder.Services.AddHostedService<ControlHost>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CatalogService>());

@@ -1,3 +1,4 @@
+using Radiance.Shared.Settings;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -32,12 +33,15 @@ public class RadioHub : Hub<IRadioClient>
 
     private readonly ControlDesk _controls;
 
-    public RadioHub(RadioService radio, PresenceService presence, ControlDesk controls, ILogger<RadioHub> log)
+    private readonly ServerSettingsFile _settings;
+
+    public RadioHub(RadioService radio, PresenceService presence, ControlDesk controls, ILogger<RadioHub> log, ServerSettingsFile settings)
     {
         _radio = radio;
         _controls = controls;
         _presence = presence;
         _log = log;
+        _settings = settings;
     }
 
     // ── Connection lifecycle ──────────────────────────────────────────────────
@@ -70,7 +74,10 @@ public class RadioHub : Hub<IRadioClient>
             http is not null && LocalRequest.Is(http)));
         await Clients.Caller.Controls(_controls.For(Context.ConnectionId));
 
-        await Clients.Caller.DeviceState(_radio.GetState());
+        var guest = user.FindFirstValue(ClaimTypes.NameIdentifier) == AuthSetup.GuestId;
+        await Groups.AddToGroupAsync(Context.ConnectionId, guest ? StateBroadcast.Guests : StateBroadcast.SignedIn);
+        var state = _radio.GetState();
+        await Clients.Caller.DeviceState(guest && _settings.Current.LocationNeedsSignIn ? StateBroadcast.WithoutLocation(state) : state);
 
         try
         {
@@ -109,7 +116,7 @@ public class RadioHub : Hub<IRadioClient>
         _controls.Leave(Context.ConnectionId);
         // A guest who comes back is a new maker, so their channels would be left for only an owner to remove.
         if (Caller().Id.StartsWith($"{AuthSetup.GuestId}:") && _radio.DestroyDemodsOf(Caller().Id))
-            await Clients.All.DeviceState(_radio.GetState());
+            await StateBroadcast.Tell(Clients, _radio.GetState(), _settings.Current);
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -203,6 +210,15 @@ public class RadioHub : Hub<IRadioClient>
     [Authorize(Roles = Roles.Owner)]
     public Task SetOption(SetOptionCmd cmd) => Settings(() => _radio.SetOption(cmd.Id, cmd.Value), "SetOption");
 
+    /// <summary>What the owner says about the connected radio. It can switch antennas, so it needs the controls too.</summary>
+    [Authorize(Roles = Roles.Owner)]
+    public async Task SaveRadioProfile(RadioProfile profile)
+    {
+        RequireControls();
+        await Do(() => _radio.SaveProfile(profile), "SaveRadioProfile", false);
+        await BroadcastStateAndDevices();
+    }
+
     private Task Settings(Action change, string what)
     {
         RequireControls();
@@ -248,7 +264,7 @@ public class RadioHub : Hub<IRadioClient>
             _log.LogError(ex, "DestroyAllDemods failed");
         }
 
-        await Clients.All.DeviceState(_radio.GetState());
+        await StateBroadcast.Tell(Clients, _radio.GetState(), _settings.Current);
     }
 
     /// <summary>
@@ -339,7 +355,7 @@ public class RadioHub : Hub<IRadioClient>
     private async Task Change(Action change, string what)
     {
         try { await Do(change, what, false); }
-        finally { await Clients.All.DeviceState(_radio.GetState()); }
+        finally { await StateBroadcast.Tell(Clients, _radio.GetState(), _settings.Current); }
     }
 
     private Task Do(Action change, string what, bool alwaysTell)
@@ -361,7 +377,7 @@ public class RadioHub : Hub<IRadioClient>
 
     private async Task BroadcastStateAndDevices()
     {
-        await Clients.All.DeviceState(_radio.GetState());
+        await StateBroadcast.Tell(Clients, _radio.GetState(), _settings.Current);
 
         try
         {
