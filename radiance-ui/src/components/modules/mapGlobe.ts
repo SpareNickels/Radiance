@@ -210,7 +210,7 @@ export function drawGlobe(canvas: HTMLCanvasElement, s: GlobeScene): Hit[] {
 
   // Ionosphere contours (MUF or foF2), with the value at the middle of each line.
   if (s.iono.length) {
-    ctx.lineWidth = 1.5; ctx.globalAlpha = 0.85; ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.lineWidth = 1.5; ctx.globalAlpha = 0.85; ctx.font = '9px "Cascadia Mono", Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     for (const l of s.iono) {
       const pts = l.pts.map(([lon, lat]) => project(lat, lon))
       ctx.strokeStyle = ionoColor(l.value)

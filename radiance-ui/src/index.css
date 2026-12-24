@@ -15,10 +15,21 @@
   --text-primary:   #c8d8e0;
   --text-secondary: #7a9aaa;
   --text-dim:       #3a5060;
-  --font-mono:      'JetBrains Mono', 'Fira Mono', 'Consolas', monospace;
+  --font-mono:      'Cascadia Mono', 'Consolas', monospace;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Bundled, so it looks the same on a computer or phone that doesn't have it. */
+@font-face {
+  font-family: 'Cascadia Mono';
+  src: url('./assets/fonts/CascadiaMono.ttf') format('truetype');
+  font-weight: 200 700;
+  font-display: swap;
+}
+
+/* One typeface throughout: form controls would otherwise fall back to the system's own. */
+button, input, select, textarea { font-family: var(--font-mono); }
 
 html, body, #root {
   height: 100%;

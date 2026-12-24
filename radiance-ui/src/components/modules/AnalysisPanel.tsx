@@ -67,7 +67,7 @@ function Trend() {
         ctx.stroke()
       }
       line(noi, 'rgba(160,160,170,0.7)'); line(sig, '#7ff0ff')
-      ctx.fillStyle = '#6a7a80'; ctx.font = '8px monospace'
+      ctx.fillStyle = '#6a7a80'; ctx.font = '8px "Cascadia Mono", Consolas, monospace'
       ctx.fillText(`${Math.round(hi)} dBm`, 3, 9); ctx.fillText(`${Math.round(lo)}`, 3, H - 3); ctx.fillText('10 min', W - 36, H - 3)
     }
     const id = setInterval(draw, 1000); draw()

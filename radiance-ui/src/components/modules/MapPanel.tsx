@@ -190,7 +190,7 @@ function draw(canvas: HTMLCanvasElement, s: Scene): Hit[] {
   }
 
   if (s.iono.length) {
-    ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.font = '9px "Cascadia Mono", Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     for (const l of s.iono) {
       const color = ionoColor(l.value)
       ctx.strokeStyle = color; ctx.globalAlpha = 0.85; ctx.beginPath()

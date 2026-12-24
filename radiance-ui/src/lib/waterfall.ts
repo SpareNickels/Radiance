@@ -958,7 +958,7 @@ export function init(
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke()
     ctx.setLineDash([])
     ctx.fillStyle = 'rgba(255,90,90,0.95)'
-    ctx.font = `${scaledPx(9) * d}px monospace`
+    ctx.font = `${scaledPx(9) * d}px "Cascadia Mono", Consolas, monospace`
     ctx.textBaseline = 'bottom'
     ctx.fillText('N', Math.min(x + 3 * d, pw - 10 * d), ph - 2 * d)
     ctx.restore()
@@ -968,7 +968,7 @@ export function init(
   function drawMarkers(ctx: CanvasRenderingContext2D, pw: number, ph: number, d: number): void {
     if (markers.length === 0) return
     ctx.save()
-    ctx.font = `${scaledPx(9) * d}px monospace`
+    ctx.font = `${scaledPx(9) * d}px "Cascadia Mono", Consolas, monospace`
     ctx.textBaseline = 'top'
     const laneEnd: number[] = [-1e9, -1e9, -1e9, -1e9]
     for (const m of markers) {
@@ -1057,7 +1057,7 @@ export function init(
           const first    = Math.ceil(st.minDbm / interval) * interval
 
           ctx.save()
-          ctx.font         = `${scaledPx(10) * d}px monospace`
+          ctx.font         = `${scaledPx(10) * d}px "Cascadia Mono", Consolas, monospace`
           ctx.textAlign    = 'left'
           ctx.textBaseline = 'middle'
 
@@ -1098,7 +1098,7 @@ export function init(
 
           ctx.setLineDash([])
           ctx.shadowBlur   = 0
-          ctx.font         = `${scaledPx(10) * d}px monospace`
+          ctx.font         = `${scaledPx(10) * d}px "Cascadia Mono", Consolas, monospace`
           ctx.textAlign    = 'right'
           ctx.textBaseline = 'bottom'
           ctx.fillStyle    = 'rgba(255,100,100,0.85)'

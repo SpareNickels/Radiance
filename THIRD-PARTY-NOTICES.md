@@ -66,6 +66,7 @@ Each of these requires its copyright notice to be kept; the licenses are in the 
 | Microsoft.Web.WebView2 | BSD-3-Clause (text in `licenses/WebView2-license.txt`) | the tray app's window |
 | System.IO.Hashing | MIT | hashing (server) |
 | React, React DOM | MIT | UI |
+| Cascadia Mono | SIL OFL 1.1 based (text in `licenses/CascadiaMono-license.txt`) | the UI's typeface |
 | zustand | MIT | UI state |
 | @microsoft/signalr | MIT | live connection to the server |
 | topojson-client, world-atlas | ISC | map outlines |
