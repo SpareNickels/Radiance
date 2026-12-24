@@ -7,14 +7,14 @@ instructions see the root `README.md` and [getting-started.md](getting-started.m
 
 ## Shape of the app
 
-- **Radiance.Server** (ASP.NET) hosts the UI, a SignalR hub for the local SDRplay hardware, and a ws→wss relay
-  so an HTTPS page can reach plain `ws://` Kiwi receivers. It is optional for Kiwi use.
+- **Radiance.Server** (ASP.NET) hosts the UI, the receiver catalog, sign-in, a SignalR hub for a local radio (SDRplay or
+  RTL-SDR), and a ws-to-wss relay so an HTTPS page can reach plain `ws://` receivers.
 - **Radiance.Tray** (Windows) is the installed app: it runs the server, shows the tray icon and the app window, and
   updates the app. It is installed with Velopack (see [architecture.md](architecture.md#the-desktop-app)).
 - **radiance-ui** is a rack of independent *modules* (panels) the user arranges. Most state lives in a few zustand
   stores; modules are thin views over them.
-- The browser talks to Kiwi receivers directly (`src/backends/web`), and to the local hub through SignalR
-  (`src/store/receiverStore.ts`). `receiverStore` exposes one interface for both; the active one is `backend`.
+- The browser talks to KiwiSDR and OpenWebRX receivers directly (`src/backends/web`), and to the local hub through
+  SignalR (`src/store/receiverStore.ts`). `receiverStore` exposes one interface for both; the active one is `backend`.
 
 ## Modules
 
@@ -24,21 +24,22 @@ mapped to a component in `RackFrame.tsx`.
 | Field | Meaning |
 |---|---|
 | `role` | What the module is for, ordered upstream to downstream: **Source** (picks/connects the radio), **Controls** (changes what is tuned), **Displays** (spectrum, waveform; may also tune by clicking), **Meters** (read-only readouts), **Decoders** (audio to data), **Reference** (information from outside the radio: propagation, callsigns) |
-| `affects` | Everything the module may change on the radio: `source`, `tuning`, `audio`, `gain`, `view`. Empty means read-only. Shown in the layout editor and each module's ⚙ menu so crossover is visible |
+| `affects` | Everything the module may change on the radio: `source`, `tuning`, `audio`, `gain`, `view`. Empty means read-only. Shown in the layout editor and each module's gear menu so crossover is visible |
 | `requires` | Capabilities the active radio must offer (below). A module whose requirements are unmet is not shown |
+| `ownerOnly` | Shown only to owners |
 
 Rules that keep the lanes clean:
 
 1. **All retuning goes through `tuneTo` (`src/lib/radio.ts`).** Controls, a click on the spectrum, decoders
-   (e.g. "go to the FT8 frequency") and memories all call it. It owns passband defaults and demod bookkeeping.
-   Do not call `updateDemod` directly from a module (the hub-only Demod/Radio Control panels are the
+   (e.g. "go to the FT8 frequency") and the Memory module all call it. It owns passband defaults and demod bookkeeping.
+   Do not call `updateDemod` directly from a module (the hub-only Multi-Demodulator and Local Radio Controls panels are the
    exception, because they drive hardware specifics).
 2. **Reference modules never touch the radio.** They read stores and external data only.
 3. **A module declares what it needs, not which radio it is for.** No `if (backend === 'kiwi')` for gating.
 
-### Sizes and the ⚙ menu
+### Sizes and the gear menu
 
-Every module has a ⚙ menu (`ModuleMenu.tsx`) with its size, its own options, and a reset. Sizes are **full**,
+Every module has a gear menu (`ModuleMenu.tsx`) with its size, its own options, and a reset. Sizes are **full**,
 **condensed** (the module trims itself; opt in with `<RackModule condensed>` and read `useModuleSize(id)`) and
 **minimized** (title bar only; children stay mounted so decoders and audio keep running). Size is stored per
 viewport, so a phone can start with most modules minimized. Module options are declared as a list
@@ -57,13 +58,20 @@ viewport, so a phone can start with most modules minimized. Module options are d
 | `serverZoom` | The server zooms and pans the waterfall; the client asks for a view |
 | `audioTap` | Demodulated audio is available in the browser, so in-browser decoders (FT8, RTTY, ...) can run |
 
-Current sources: **kiwi** = `tune, serverZoom, remoteAgc, audioTap`; **hub** (local SDRplay) = `tune, multiDemod,
-hardwareControl`.
+Current sources:
+
+| Source | Capabilities |
+|---|---|
+| **web**, KiwiSDR | `tune`, `serverZoom`, `remoteAgc`, `audioTap` |
+| **web**, OpenWebRX | `tune`, `audioTap` |
+| **hub** (radio on this computer) | `tune`, `multiDemod`, `hardwareControl`, `audioTap` |
+
+The demo radio is a pretend web receiver (see [demo.md](demo.md)).
 
 ### The Radio module (source selector)
 
 The first module (id `RadioPicker`, shown as **Radio**) picks the source: **Local** (a physical radio on the server) or
-**Web** (a KiwiSDR). Rules:
+**Web** (a KiwiSDR or OpenWebRX receiver). Rules:
 
 - With no explicit choice, Local is the default when the server is reachable and reports at least one device; otherwise Web.
 - An explicit choice is stored in settings (`RadioPicker.source`) and wins, except that being connected to a web
@@ -73,21 +81,21 @@ The first module (id `RadioPicker`, shown as **Radio**) picks the source: **Loca
 
 The Radio module also carries a **Specs** cheatsheet (make/model, tuning range, bandwidth, ADC, antenna ports, notch
 filters, bias-T) for the selected radio. Local figures live in `src/lib/radioSpecs.ts`, keyed on the hardware name the
-server reports, and follow SDRplay's datasheets; add a row there when supporting a new model. Web receivers show the
+server reports, and follow the makers' datasheets; add a row there when supporting a new model. Web receivers show the
 fixed KiwiSDR limits plus the live zoom and span.
 
 Zoom for web receivers is a spectrum/waterfall control (shown only for sources with `serverZoom`), not a Radio control.
-The spectrum's look (trace style, peak hold, waterfall palette, dBm scale, squelch line) lives in its ⚙ menu and
+The spectrum's look (trace style, peak hold, waterfall palette, dBm scale, squelch line) lives in its gear menu and
 persists under the module id; the bar keeps only operating controls (zoom, auto range, floor/ceiling).
 
 After a web receiver zooms in, the waterfall's older rows were captured at lower resolution and can only be stretched,
-which looks blocky next to fresh rows. "Rows from before a zoom" (⚙ menu) keeps, dims (default) or clears them.
+which looks blocky next to fresh rows. "Rows from before a zoom" (gear menu) keeps, dims (default) or clears them.
 
 ### Adding a new radio type (WebSDR, OpenWebRX, ...)
 
 1. Write the backend under `src/backends/<name>/` and implement `RadioBackend` (`backends/radioBackend.ts`): which
    demodulator is tuned, how to tune, select and remove one, and what the wheel and a drag do to the view. Model it
-   on `hub/hubBackend.ts` (a radio on this computer) or `kiwi/webBackend.ts` (a public receiver). It receives a small
+   on `hub/hubBackend.ts` (a radio on this computer) or `web/webBackend.ts` (a public receiver). It receives a small
    host (`getState`, `patchState`, plus whatever it needs) and keeps the demod list in the shared store, so `tuneTo`
    works unchanged.
 2. Add the source to `BackendKind` and `SOURCE_CAPABILITIES` in `capabilities.ts`, listing only what it really
@@ -104,7 +112,7 @@ which looks blocky next to fresh rows. "Rows from before a zoom" (⚙ menu) keep
 See [architecture.md](architecture.md) for how the browser, server and receivers fit together.
 
 Known Kiwi facts worth remembering: audio is 12 kHz (some firmware 20.25 kHz), so passbands are limited to
-±rate/2 (`widthRange` in `lib/bands.ts` takes the Nyquist from the receiver); the waterfall arrives as 1024 bins
+plus or minus half the sample rate (`widthRange` in `lib/bands.ts` takes the Nyquist from the receiver); the waterfall arrives as 1024 bins
 at roughly 10 rows/s; an anonymous connect that is refused (`badp=1`) means the password-free channels are full
 or the receiver requires a password, which the `/status` page often foreshadows (`status=private`).
 
@@ -144,9 +152,9 @@ profile and per address (`radiance.localhost:4747` and `localhost:4747` keep sep
 
 ## Memory
 
-`memoryStore.ts`. Two scopes: **global** (frequency, mode, passband that work on any receiver) and **per radio**
-(keyed `host:port`, also remembers zoom and view center). Recall goes through `tuneTo`. Per-radio lists only
-exist while connected to that radio. The old fixed 20-slot list migrates into global once.
+`memoryStore.ts`. One list. Each entry holds a frequency, mode and passband, can be tied to one radio (which also keeps
+zoom and view center) or left **Global**, and takes free-form tags and a note. Recall goes through `tuneTo`, and recalling
+an entry tied to another radio asks before connecting to it. Older saved formats migrate on load.
 
 ## Receiver catalog
 
@@ -186,6 +194,9 @@ per radio under the `Location` settings scope.
 | `lib/sun.ts` | Day/night, gray line, sunrise/sunset | Pure maths, no network |
 | Big CTY (`public/data/bigcty.csv`, country-files.com) | Callsign to country, zones, reference position | Bundled; refresh occasionally from <https://www.country-files.com/bigcty/cty.csv> |
 | callook.info | US license details | Free, no key, CORS open. Sends the callsign to a third party; there is a toggle |
+| EiBi (eibispace.de) | On air schedule, station names | The server fetches the season's file once a day; a copy is built in |
+| KC2G (GIRO stations) | MUF and foF2 map overlay | Fetched through the server, every 15 minutes |
+| open-meteo.com | The receiver's time zone | Sends the receiver's rounded position |
 
 Ideas not built yet: band conditions from hamqsl.com (no CORS headers, so it needs a small proxy in
 Radiance.Server), QRZ/HamQTH lookups (need the user's own account; credentials must live on the server, never in
@@ -202,7 +213,7 @@ decodes and the text decoders.
 
 ## Working on the UI
 
-- `npm run dev` serves on port 4401; a web receiver can be tested by choosing a receiver from the Catalog in the Radio module
+- `npm run dev` serves on port 4401; a web receiver can be tested by choosing one from the Catalog in the Radio module
   (Web). The dev site is normally reached through the server's YARP proxy on 4400.
 - `.\eng\check.ps1` (add `-Fix` to let eslint fix what it can) runs lint, types, tests, audits and a warning-free
   build. CI runs the same script.

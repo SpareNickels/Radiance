@@ -5,7 +5,7 @@ offsets are **measured** with this probe against the installed API headers, not 
 
 Re-run it whenever the SDRplay API is upgraded (open a Visual Studio x64 developer prompt):
 
-```
+```powershell
 cl /nologo /EHsc /I"C:\Program Files\SDRplay\API\inc" probe.cpp
 probe.exe
 ```

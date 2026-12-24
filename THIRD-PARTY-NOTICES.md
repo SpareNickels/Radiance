@@ -73,7 +73,7 @@ Each of these requires its copyright notice to be kept; the licenses are in the 
 | @huggingface/transformers | Apache-2.0 | speech-to-text in the browser |
 | onnxruntime-web | MIT | runs the speech models (its WebAssembly runtime ships in the UI) |
 
-The MIT-licensed packages above are © their respective authors (Microsoft Corporation; Velopack Ltd;
+The MIT-licensed packages above are (c) their respective authors (Microsoft Corporation; Velopack Ltd;
 Meta Platforms, Inc. for React; the zustand authors; and so on). The MIT license text is the same as the one reproduced
 for ft8_lib above, with each package's own copyright line; the original texts are in each package.
 

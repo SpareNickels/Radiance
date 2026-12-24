@@ -18,11 +18,11 @@ sign in. It is saved as `server-settings.json` in the data folder, which you can
 tray also shows a Windows notification when someone asks an owner for the controls.
 
 Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
-module and choose a receiver, or **Local** if an SDRplay is connected (install the
-[SDRplay API](https://www.sdrplay.com/api/) first).
+module and choose a receiver, or **Local** if a radio is plugged in: an SDRplay
+(install the [SDRplay API](https://www.sdrplay.com/api/) first) or an [RTL-SDR](radios/rtl-sdr.md).
 
 Your settings, layouts and memories live in the browser; the Backup in Settings, Data saves them to a file. Logs and server data
-live in `%AppData%\Roaming\Radiance`.
+live in `%AppData%\Radiance`.
 
 ## Work on it
 
@@ -68,11 +68,12 @@ It runs every step and lists what needs attention. The pieces, if you want one a
 
 ```powershell
 .\eng\pack.ps1                         # a dev build into artifacts\dev
-.\eng\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-feed.md
+.\eng\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-installer-feed.md
 ```
 
 A real release is built by the **Build** workflow on GitHub (Actions, Run workflow, tick "release", enter the version).
-Versions, tracks and signing are in [planning/release.md](planning/release.md).
+The version comes from the top entry of the changelog (see [changelog format](dev/changelog-format.md)). The installer is
+not code-signed yet.
 
 ### Receiver catalog
 

@@ -51,7 +51,6 @@
 | `src/Radiance.Shared/` | Types shared by the server and its clients, and the manager that writes people and sign-in options (`Auth/`). |
 | `tests/` | .NET tests (the UI's tests live in `src/radiance-ui/scripts/`). |
 | `eng/` | `pack.ps1` (installer), `check.ps1` (lint, tests, audits), license texts, and tools for generated assets (FT8 decoder, logo). |
-| `design/` | Logo artwork. |
 | `docs/` | Documentation, below. |
 
 ## Documentation
@@ -61,9 +60,11 @@
 - [UI design decisions](docs/design.md): modules, radios and capabilities, layout, settings, adding a radio.
 - [Reach it from another device](docs/guides/remote-access.md): Tailscale or Cloudflare Tunnel, with the trade-offs.
 - [Sign in with Google](docs/guides/google-sign-in.md): set up Google sign-in for the people you let in.
-- [Release plan](docs/planning/release.md): installer, updates, signing, the road to a public release.
-- [Developer notes](docs/dev/): [local update feed](docs/dev/local-feed.md), [changelog format](docs/dev/changelog-format.md).
-- [Signal analysis corpus](docs/analysis-corpus.md) and [research notes](docs/notes/).
+- [RTL-SDR dongles](docs/radios/rtl-sdr.md): driver and library setup.
+- [Demo mode](docs/demo.md): a build with a pretend radio, for a website.
+- [Developer notes](docs/dev/): [local installer feed](docs/dev/local-installer-feed.md), [changelog format](docs/dev/changelog-format.md).
+- [Security](SECURITY.md): how to report a problem.
+- [Signal analysis corpus](docs/analysis-corpus.md).
 
 ## License
 

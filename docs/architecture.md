@@ -19,7 +19,7 @@ flowchart LR
         Static["Serves the app"]
         Catalog["Catalog service<br/>list, health, regions"]
         Relay["Relay<br/>ws:// to wss://"]
-        Hub["Local radio hub (SignalR)<br/>radio backends (SDRplay, simulated) + DSP"]
+        Hub["Local radio hub (SignalR)<br/>radio backends (SDRplay, RTL-SDR, simulated) + DSP"]
     end
 
     subgraph Remote["Receiver on the internet"]
@@ -57,6 +57,9 @@ The receiver does the radio work and the browser does the listening work. That i
 one receiver, and why Radiance needs no radio of its own to get started.
 
 ## Connecting and listening to a web receiver
+
+Before connecting to a KiwiSDR, the app asks whether its owner allows outside apps. If not, Radiance says so and links
+to the receiver's own page.
 
 ```mermaid
 sequenceDiagram
@@ -113,7 +116,7 @@ flowchart LR
     subgraph PC["Your PC (installed under %LocalAppData%\Radiance)"]
         Tray["Radiance.Tray (process 1)<br/>tray icon, windows, updates,<br/>the manager (AuthManager)"]
         Server["Radiance.Server (process 2)<br/>http://127.0.0.1:PORT"]
-        Data[("%AppData%\Roaming\Radiance<br/>settings.json, logs")]
+        Data[("%AppData%\Radiance<br/>settings.json, logs")]
         Auth[("server\auth\auth.db (SQLite)<br/>people, sign-in options")]
         Tray -->|"starts, stops (job object)"| Server
         Tray -->|"reads / writes"| Data
@@ -136,12 +139,12 @@ flowchart LR
 ```
 
 - **Install and update** use [Velopack](https://velopack.io): a per-user install, no administrator rights, small delta
-  updates. `eng/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
-- **Your data** lives in `%AppData%\Roaming\Radiance` (people and sign-in options in `server\auth`) and survives updates and reinstalling. Uninstall keeps it unless you ask.
+  updates. `eng/pack.ps1` builds the installer; see [dev/local-installer-feed.md](dev/local-installer-feed.md) for trying a build from your own update feed.
+- **Your data** lives in `%AppData%\Radiance` (people and sign-in options in `server\auth`) and survives updates and reinstalling. Uninstall keeps it unless you ask.
 - **Remote access** is not built in. Another device reaches Radiance through a tunnel the user runs beside it (Tailscale or Cloudflare Tunnel; see
   [guides/remote-access.md](guides/remote-access.md)). Radiance does not bundle or start one. A tunnel connects from this computer, so its requests carry
   proxy headers and must sign in, and the session cookie is `Secure` when the forwarded scheme is https.
-- **Two programs, three ways in.** The tray and the server are separate processes. The one that may change who can sign in is the manager, which runs inside the tray (the server window) or as `Radiance.Server users …` in a terminal. The server only reads.
+- **Two programs, three ways in.** The tray and the server are separate processes. The one that may change who can sign in is the manager, which runs inside the tray (the server window) or as `Radiance.Server users ...` in a terminal. The server only reads.
 - **`*.localhost`** addresses count as a secure context in the browsers, so `http://radiance.localhost:PORT` works without https.
 
 ### How an update reaches the page
@@ -180,8 +183,9 @@ flowchart TD
     Cookie -->|yes| Role{"Role"}
     Cookie -->|no| Login["Sign in: username and password,<br/>or Google"]
     Login -->|ok| Cookie
-    Role -->|owner| Tune["Tune the radio"]
-    Role -->|viewer| Listen["Listen and watch"]
+    Role -->|owner| Full["Full control: choose the radio,<br/>set gain and antenna, manage controls"]
+    Role -->|operator| Tune["Retune the radio<br/>while at the controls"]
+    Role -->|listener| Listen["Listen, watch and tune<br/>within what the radio covers"]
 ```
 
 - **A tunnel is not "this computer".** Tailscale serve and Cloudflare Tunnel connect from 127.0.0.1, so a loopback
@@ -194,8 +198,10 @@ flowchart TD
   socket upgrades from another site's origin are refused.
 - **What is protected.** The default is "signed in". Only the page itself, `/health`, the `/api/auth/*` sign-in routes
   and the public catalog files are open. The hub, the audio socket, the relay and every other `/api` route need a session.
-- **Viewer or owner.** Retuning is shared hardware: connecting, tuning, gain, antenna and sample rate need an owner.
-  Viewers can create and move their own demodulators, but nothing yet stops one viewer from closing another's.
+- **Owner, operator or listener.** An owner can do everything, including connecting the radio and setting gain, AGC and
+  antenna options. An operator can also move the shared radio (center frequency and span). A listener can listen and watch.
+  Everyone may make demodulators of their own inside what the radio covers (four each by default, no limit for owners), and
+  only the person who made one, or an owner, can change or remove it.
 - **The server cannot change who may sign in.** It has no route that adds, edits or removes a person or an option, and
   no password change. People and sign-in options are written by a separate **manager** (`src/Radiance.Shared/Auth`,
   `AuthManager`) into `auth.db`. Two processes share that one file on the same computer, which SQLite is built for: the
@@ -204,7 +210,7 @@ flowchart TD
   change bumps a revision number in the same transaction; the server checks that number every couple of seconds and
   re-reads when it moves, and a database it cannot read keeps the last good copy. (It must be on a local disk, not a
   network share, which SQLite's locking does not suit.) The only thing the server writes is `seen.json`, when each person last signed in. The manager is two things
-  that share the one `AuthManager`: the tray's **Radiance server** window on Windows, and `Radiance.Server users …` in a
+  that share the one `AuthManager`: the tray's **Radiance server** window on Windows, and `Radiance.Server users ...` in a
   terminal for a machine with no tray (Linux, Docker). Neither talks to the server.
 - **The server window** is the web app's own page, loaded by WebView2 straight from the install folder under a private
   name (`radiance-admin.example`), never from the server, so it works while the server is stopped and cannot be opened from
@@ -214,11 +220,23 @@ flowchart TD
   server and the manager share. Both run as your Windows user, so a program running as you could still edit the files;
   what is gone is any way to do it from the network.
 - **Guests** are off by default. When the owner turns them on, a request that is not local and has no session becomes a
-  viewer called Guest, with no sign-in; it can listen and watch but not tune. A guest can still choose "Sign in…" in Settings. Meant for a private address (home network, Tailscale).
+  listener called Guest, with no sign-in; it cannot move the radio. A guest can still choose "Sign in..." in Settings. Meant for a private address (home network, Tailscale).
 - **Google** is the standard OpenID Connect code flow, with the owner's own Google client (see
   [guides/google-sign-in.md](guides/google-sign-in.md)). A Google sign-in succeeds only when Google says the address is
-  verified and it is on the list, or on a listed domain (those are viewers with no entry of their own: they stay valid while
+  verified and it is on the list, or on a listed domain (those are listeners with no entry of their own: they stay valid while
   the domain is listed, and an entry for their address governs instead).
+
+## Taking turns at the controls
+
+The radio is shared, so only one device at a time may move it or change its settings: the one "at the controls"
+(`Services/ControlDesk.cs`).
+
+- Owners and operators take the controls when they are free, or ask whoever has them, who has 30 seconds to answer.
+- Owners can take them at any time, or hand them to anyone connected.
+- Controls left alone for five minutes free themselves.
+- The server window's **Sharing** tab changes these times, the longest turn, the demodulator limit, who may pick up free
+  controls, who sees the radio's location and whether this computer must sign in. They are kept in `server-settings.json`.
+- Owners have a **Who's here** module showing each connected device, what it is listening to, and a disconnect button.
 
 ## Releases and checks
 
@@ -226,7 +244,7 @@ flowchart TD
 flowchart LR
     Dev["Edit code"] --> Check["eng/check.ps1 [-Fix]<br/>lint, types, tests, audits, build"]
     Check --> Commit["Commit, push"]
-    Commit --> CI["GitHub Actions: Check<br/>(same script)"]
+    Commit --> CI["GitHub Actions: Build<br/>(same script)"]
     CI -->|"Run workflow with release"| Pack["eng/pack.ps1<br/>Velopack installer + update packages"]
     Pack --> Rel["GitHub release"]
     Rel --> Tray2["Installed apps pick it up"]
@@ -284,7 +302,7 @@ one app drives very different radios. Adding a radio type is described in [desig
 
 ## Other web radio types
 
-**WebSDR** (websdr.org, by PA3FWM) is the best known and is not supported. As far as I could find, its server
+**WebSDR** (websdr.org, by PA3FWM) is the best known and is not supported. From what is public, its server
 software is distributed by the author on request and is not open source, and its browser client is not documented.
 A forum thread has the author saying third-party clients are not wanted, and a gist that takes the client script
 apart carries a copyright notice against reverse engineering. Radiance does not try to speak it.
@@ -314,3 +332,5 @@ A new backend would be modeled on `OwrxSession.ts`: connect, decode the stream, 
 | Installer, checks | `eng/pack.ps1`, `eng/check.ps1`, `.github/workflows/build.yml` |
 | Tests | `src/radiance-ui/scripts/modetests/`, `eng/ft8wasm/test.mjs`, `tests/Radiance.Tests/` |
 | Capabilities | `src/radiance-ui/src/backends/capabilities.ts` |
+| Taking turns | `src/Radiance.Server/Services/ControlDesk.cs`, `ControlHost.cs`, `PresenceService.cs` |
+| Demo mode | `src/radiance-ui/src/backends/demo/`, see [demo.md](demo.md) |

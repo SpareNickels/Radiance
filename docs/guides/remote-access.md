@@ -17,7 +17,7 @@ this itself and does not open anything on your router. It works with two free to
 | Traffic goes through | Straight between your devices (a relay is used if needed) | Cloudflare's servers, which end the https connection |
 | Setup effort | Low | Medium (domain and tunnel) |
 
-**Which should I use?**
+**Which one to use?**
 - Only you (and a few people you trust) on your own devices: **Tailscale**. It is private, there is nothing public to attack, and it takes minutes.
 - You want to send people a link, or you do not want to install anything on their devices: **Cloudflare Tunnel**.
 - Both work at once. Many people use Tailscale for themselves and a Cloudflare address for everyone else.
@@ -81,7 +81,7 @@ If you change Radiance's port, change the URL in the public hostname to match. C
 ### Good to know
 - Your session passes through Cloudflare's servers. That is fine for most people but worth knowing.
 - Cloudflare can put its own login (Cloudflare Access) in front of the address, so people pass that before Radiance's sign-in. It is optional and set up in Cloudflare.
-- Cloudflare's terms limit serving video and large files through its CDN on free plans. I have not confirmed whether Tunnel traffic carrying Radiance's audio is affected,
+- Cloudflare's terms limit serving video and large files through its CDN on free plans. Whether that covers Tunnel traffic carrying Radiance's audio is not confirmed,
   so read Cloudflare's current terms before sharing the address widely.
 - Cloudflare's "quick tunnels" (a random address with no account) are not supported: they have no stable address, so they cannot do Google sign-in,
   and Cloudflare says they do not work when a `config.yaml` exists in the `.cloudflared` folder.

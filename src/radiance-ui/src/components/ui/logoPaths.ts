@@ -1,4 +1,4 @@
-// Generated from design/logo.svg by eng/logo/build.mjs. Do not edit by hand.
+// Generated from eng/logo/logo.svg by eng/logo/build.mjs. Do not edit by hand.
 
 export const WIDTH = 886
 export const HEIGHT = 1551

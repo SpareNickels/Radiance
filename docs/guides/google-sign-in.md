@@ -1,15 +1,15 @@
 # Sign in with Google
 
 Radiance can let people sign in with a Google account instead of a password. You set it up once, in
-the Radiance tray icon, under **Settings → People & sign-in** on Windows (on a machine with no tray, use `Radiance.Server users google set <client id>` and `google on`; see below). Passwords keep working, and
+the Radiance tray icon, under **Settings > People & sign-in** on Windows (on a machine with no tray, use `Radiance.Server users google set <client id>` and `google on`; see below). Passwords keep working, and
 you can turn Google off again at any time.
 
 ## Before you start
 
 - **Google only accepts https addresses** (and `localhost`). A plain home-network address such as `http://192.168.1.20:4747`
   cannot be used. Reach Radiance through Tailscale (`tailscale serve`) or a Cloudflare Tunnel and use that https name.
-- You do this **at the computer running Radiance**, unless an owner allowed managing from other devices.
-- It is free and takes about five minutes. Nothing about your people is sent to us: they sign in with Google straight
+- You do this **at the computer running Radiance**. People and sign-in options cannot be changed over the network.
+- It is free and takes about five minutes. Nothing about your people goes to the Radiance project: they sign in with Google straight
   to your own Radiance, using a client you own.
 
 ## Steps
@@ -28,7 +28,7 @@ you can turn Google off again at any time.
 - **Named people.** On the **People** tab, add someone with their Google address (a password is optional). They sign in with
   Google and get the role you chose.
 - **A whole domain.** In the Google settings, list a domain you control (a club or company). Anyone with a verified
-  address there joins as a **viewer** the first time and is listed under "Joined through a Google domain" in People. To keep one of them out, add them as a person and disable them.
+  address there joins as a **listener** the first time and is listed under "Joined through a Google domain" in People. To keep one of them out, add them as a person and disable them.
   Public services such as gmail.com are refused, since anyone could sign in.
 - **Everyone else** is turned back with a message. A Google account that is not on the list gets nothing.
 
@@ -47,10 +47,10 @@ kept beside it, so copying that file to another computer does not carry the secr
 Everything above can be done from a terminal, in the folder the server runs from (or with `--data <folder>`). The running
 server notices within a couple of seconds.
 
-```
+```powershell
 Radiance.Server users google set <client id>     # asks for the secret
 Radiance.Server users domains club.example
 Radiance.Server users google on
-Radiance.Server users add pat --email pat@club.example --role viewer
+Radiance.Server users add pat --email pat@club.example --role listener
 Radiance.Server users list
 ```

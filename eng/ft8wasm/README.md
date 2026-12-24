@@ -5,8 +5,10 @@ Radiance decodes FT8 and FT4 in the browser with [ft8_lib](https://github.com/kg
 
 The compiled output is committed, so **you only need this folder to rebuild or upgrade it**:
 
-    eng\ft8wasm\build.ps1        # needs git and Docker; compiles inside a pinned emscripten image
-    node eng/ft8wasm/test.mjs    # round-trip test: synthesizes FT8 and FT4 slots with noise and decodes them
+```powershell
+eng\ft8wasm\build.ps1        # needs git and Docker; compiles inside a pinned emscripten image
+node eng/ft8wasm/test.mjs    # round-trip test: synthesizes FT8 and FT4 slots with noise and decodes them
+```
 
 `build.ps1` checks out ft8_lib at a pinned commit into `.cache/` (git-ignored), runs `build.sh` in the
 `emscripten/emsdk` image, and copies `ft8x.js` and `ft8x.wasm` into `src/radiance-ui/src/backends/ft8/wasm/`.

@@ -26,7 +26,7 @@ function Step([string]$Name, [scriptblock]$Body) {
 Step 'Changelog: newest entry has the expected heading' {
     $text = [System.IO.File]::ReadAllText((Join-Path $ui 'src\content\changelog.md'), [System.Text.Encoding]::UTF8)
     $first = [regex]::Match($text, '(?m)^## .*$').Value.TrimEnd("`r")  # a Windows checkout has CRLF line endings
-    if ($first -notmatch "^## v\d+\.\d+\.\d+ $([char]0xB7) \w+ \d{1,2}, \d{4}`$") { Write-Host "Unexpected heading: '$first' (see docs/dev/changelog-format.md)"; $global:LASTEXITCODE = 1 }
+    if ($first -notmatch "^## v\d+\.\d+\.\d+ - \w+ \d{1,2}, \d{4}`$") { Write-Host "Unexpected heading: '$first' (see docs/dev/changelog-format.md)"; $global:LASTEXITCODE = 1 }
 }
 
 Step 'Versions: the Velopack library and the vpk tool match' {
