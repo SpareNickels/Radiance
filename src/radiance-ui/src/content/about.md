@@ -29,7 +29,7 @@ Radiance is three things working together.
 
 When you pick a receiver, your browser connects to it and tunes it. Sound and spectrum flow back and the app does the rest. KiwiSDR and OpenWebRX receivers speak different languages, but the app hides the difference.
 
-The diagrams are in the project's `docs/architecture.md`.
+More detail is in the project's `docs/architecture.md`.
 
 ## What's new
 

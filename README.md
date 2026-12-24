@@ -56,8 +56,7 @@
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, run from source, build, test.
-- [Architecture](docs/architecture.md): what runs where, and the flows, with diagrams.
-- [UI design decisions](docs/design.md): modules, radios and capabilities, layout, settings, adding a radio.
+- [Architecture](docs/architecture.md): what runs where, sharing a radio, and notes for contributors.
 - [Reach it from another device](docs/guides/remote-access.md): Tailscale or Cloudflare Tunnel, with the trade-offs.
 - [Sign in with Google](docs/guides/google-sign-in.md): set up Google sign-in for the people you let in.
 - [RTL-SDR dongles](docs/radios/rtl-sdr.md): driver and library setup.

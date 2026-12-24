@@ -22,7 +22,7 @@ this itself and does not open anything on your router. It works with two free to
 - You want to send people a link, or you do not want to install anything on their devices: **Cloudflare Tunnel**.
 - Both work at once. Many people use Tailscale for themselves and a Cloudflare address for everyone else.
 
-Either way, everyone away from the computer must **sign in** (see [Who may use it](../architecture.md#who-may-use-it)); you at the computer
+Either way, everyone away from the computer must **sign in** (see [Signing in](../architecture.md#signing-in)); you at the computer
 never do. A tunnel makes the address reachable, so add people in **Settings, People & sign-in** first. Do not open Radiance's port on your
 router to the internet yourself.
 

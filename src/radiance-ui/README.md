@@ -17,5 +17,5 @@ npm run catalog        # snapshot receiverbook's KiwiSDR list to public/catalog/
 npm run catalog:check  # probe each receiver's /status page and write public/catalog/health.json
 ```
 
-Design decisions, how modules and radios fit together, and how to add a new radio are in
-[the design notes](../../docs/design.md).
+How modules and radios fit together, and how to add a new radio, are in
+[the architecture notes](../../docs/architecture.md#for-contributors).
