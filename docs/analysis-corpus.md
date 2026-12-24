@@ -1,11 +1,11 @@
 # Signal analysis test recordings
 
-`radiance-ui/scripts/analysis-corpus.mts` runs the classifier (the module behind **Signal analysis**) over a folder of
+`src/radiance-ui/scripts/analysis-corpus.mts` runs the classifier (the module behind **Signal analysis**) over a folder of
 recordings and reports how often its top guess is right. It feeds each clip through the same feature extraction,
 classifier and smoothing the app uses, repeating short clips out to 75 seconds and scoring after the first 30.
 
 ```powershell
-cd radiance-ui
+cd src/radiance-ui
 node scripts/analysis-corpus.mts <folder> --verbose
 ```
 

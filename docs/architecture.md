@@ -136,7 +136,7 @@ flowchart LR
 ```
 
 - **Install and update** use [Velopack](https://velopack.io): a per-user install, no administrator rights, small delta
-  updates. `build/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
+  updates. `eng/pack.ps1` builds the installer; see [dev/local-feed.md](dev/local-feed.md) for pushing a build to your own PC.
 - **Your data** lives in `%AppData%\Roaming\Radiance` (people and sign-in options in `server\auth`) and survives updates and reinstalling. Uninstall keeps it unless you ask.
 - **Remote access** is not built in. Another device reaches Radiance through a tunnel the user runs beside it (Tailscale or Cloudflare Tunnel; see
   [guides/remote-access.md](guides/remote-access.md)). Radiance does not bundle or start one. A tunnel connects from this computer, so its requests carry
@@ -197,7 +197,7 @@ flowchart TD
 - **Viewer or owner.** Retuning is shared hardware: connecting, tuning, gain, antenna and sample rate need an owner.
   Viewers can create and move their own demodulators, but nothing yet stops one viewer from closing another's.
 - **The server cannot change who may sign in.** It has no route that adds, edits or removes a person or an option, and
-  no password change. People and sign-in options are written by a separate **manager** (`Radiance.Shared/Auth`,
+  no password change. People and sign-in options are written by a separate **manager** (`src/Radiance.Shared/Auth`,
   `AuthManager`) into `auth.db`. Two processes share that one file on the same computer, which SQLite is built for: the
   database is in write-ahead-log mode, so the server can read while the manager writes, and writers queue behind each
   other. The server opens it **read-only**, so the database itself (not only the code) stops the server changing it. Every
@@ -224,15 +224,15 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Dev["Edit code"] --> Check["build/check.ps1 [-Fix]<br/>lint, types, tests, audits, build"]
+    Dev["Edit code"] --> Check["eng/check.ps1 [-Fix]<br/>lint, types, tests, audits, build"]
     Check --> Commit["Commit, push"]
     Commit --> CI["GitHub Actions: Check<br/>(same script)"]
-    CI -->|"Run workflow with release"| Pack["build/pack.ps1<br/>Velopack installer + update packages"]
+    CI -->|"Run workflow with release"| Pack["eng/pack.ps1<br/>Velopack installer + update packages"]
     Pack --> Rel["GitHub release"]
     Rel --> Tray2["Installed apps pick it up"]
 ```
 
-Version numbers come from the top entry of `radiance-ui/src/content/changelog.md`; see
+Version numbers come from the top entry of `src/radiance-ui/src/content/changelog.md`; see
 [dev/changelog-format.md](dev/changelog-format.md). Dev builds add `-dev.<timestamp>`, which never needs a tag.
 
 ## The catalog
@@ -302,15 +302,15 @@ A new backend would be modeled on `OwrxSession.ts`: connect, decode the stream, 
 
 | Part | Code |
 |---|---|
-| Receiver protocols | `radiance-ui/src/backends/web/` (`KiwiSession`, `OwrxSession`, `webBackend`, `WebAudio`) |
-| Band switching, Seek | `radiance-ui/src/lib/bandSwitch.ts`, `lib/signalSeek.ts` |
-| Catalog (browser) | `radiance-ui/src/lib/receiverCatalog.ts`, `components/rack/CatalogBrowser.tsx` |
-| Catalog (server) | `Radiance.Server/Services/CatalogService.cs`, `RegionIndex.cs` |
-| Relay | `Radiance.Server/KiwiRelay.cs` |
-| Local radio | `Radiance.Server/Hubs/RadioHub.cs`, `Dsp/` (`Fft.cs` is the in-house FFT), `Native/` |
-| Desktop app | `Radiance.Tray/` (`TrayContext`, `ServerHost`, `Updater`, `AppWindow`, `Dialogs`) |
-| Sign-in, users, roles | `Radiance.Server/Auth/` (`UserStore`, `AuthSetup`, `AuthEndpoints`, `LocalRequest`), `radiance-ui/src/lib/auth.ts`, `components/rack/LoginScreen.tsx`, `UsersPanel.tsx`, `GoogleSetup.tsx` |
-| Update note, version | `Radiance.Server/Services/AppVersion.cs`, `/api/update` in `Program.cs`, `radiance-ui/src/lib/appUpdate.ts` |
-| Installer, checks | `build/pack.ps1`, `build/check.ps1`, `.github/workflows/build.yml` |
-| Tests | `radiance-ui/scripts/modetests/`, `tools/ft8wasm/test.mjs`, `tests/Radiance.Tests/` |
-| Capabilities | `radiance-ui/src/backends/capabilities.ts` |
+| Receiver protocols | `src/radiance-ui/src/backends/web/` (`KiwiSession`, `OwrxSession`, `webBackend`, `WebAudio`) |
+| Band switching, Seek | `src/radiance-ui/src/lib/bandSwitch.ts`, `lib/signalSeek.ts` |
+| Catalog (browser) | `src/radiance-ui/src/lib/receiverCatalog.ts`, `components/rack/CatalogBrowser.tsx` |
+| Catalog (server) | `src/Radiance.Server/Services/CatalogService.cs`, `RegionIndex.cs` |
+| Relay | `src/Radiance.Server/KiwiRelay.cs` |
+| Local radio | `src/Radiance.Server/Hubs/RadioHub.cs`, `Dsp/` (`Fft.cs` is the in-house FFT), `Native/` |
+| Desktop app | `src/Radiance.Tray/` (`TrayContext`, `ServerHost`, `Updater`, `AppWindow`, `Dialogs`) |
+| Sign-in, users, roles | `src/Radiance.Server/Auth/` (`UserStore`, `AuthSetup`, `AuthEndpoints`, `LocalRequest`), `src/radiance-ui/src/lib/auth.ts`, `components/rack/LoginScreen.tsx`, `UsersPanel.tsx`, `GoogleSetup.tsx` |
+| Update note, version | `src/Radiance.Server/Services/AppVersion.cs`, `/api/update` in `Program.cs`, `src/radiance-ui/src/lib/appUpdate.ts` |
+| Installer, checks | `eng/pack.ps1`, `eng/check.ps1`, `.github/workflows/build.yml` |
+| Tests | `src/radiance-ui/scripts/modetests/`, `eng/ft8wasm/test.mjs`, `tests/Radiance.Tests/` |
+| Capabilities | `src/radiance-ui/src/backends/capabilities.ts` |

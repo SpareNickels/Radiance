@@ -31,27 +31,32 @@ for the tray app and the SDRplay driver; the UI and server also run elsewhere fo
 
 ```powershell
 git clone https://github.com/SpareNickels/Radiance.git
-cd Radiance\radiance-ui
+cd Radiance\src\radiance-ui
 npm ci
-cd ..
-dotnet run --project Radiance.Server --launch-profile http
+cd ..\..
+dotnet run --project src\Radiance.Server --launch-profile http
 ```
 
 Open http://localhost:4400. The server starts the Vite dev server (port 4401) itself and proxies to it, so UI edits reload live.
 In Visual Studio, open `Radiance.sln` and press F5 on `Radiance.Server`.
 
-To run the way the installed app does (built UI, no Vite): `.\run-prod.ps1` (port 4410).
+To run the way the installed app does (built UI, no Vite), on a port the installed app isn't using:
+
+```powershell
+npm run build --prefix src\radiance-ui
+dotnet run --project src\Radiance.Server -c Release --no-launch-profile --urls http://localhost:4420
+```
 
 ### Checks
 
 ```powershell
-.\build\check.ps1          # lint, type check, tests, security audits, warning-free build (what CI runs)
-.\build\check.ps1 -Fix     # let eslint fix what it can first
+.\eng\check.ps1          # lint, type check, tests, security audits, warning-free build (what CI runs)
+.\eng\check.ps1 -Fix     # let eslint fix what it can first
 ```
 
 It runs every step and lists what needs attention. The pieces, if you want one alone:
 
-| What | Command (from `radiance-ui` unless noted) |
+| What | Command (from `src\radiance-ui` unless noted) |
 |---|---|
 | Lint | `npm run lint` |
 | Types | `npm run typecheck` |
@@ -62,8 +67,8 @@ It runs every step and lists what needs attention. The pieces, if you want one a
 ### Build the installer
 
 ```powershell
-.\build\pack.ps1                         # a dev build into artifacts\dev
-.\build\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-feed.md
+.\eng\pack.ps1                         # a dev build into artifacts\dev
+.\eng\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-feed.md
 ```
 
 A real release is built by the **Build** workflow on GitHub (Actions, Run workflow, tick "release", enter the version).

@@ -18,11 +18,11 @@ Built and tested with the simulated radio and unit tests. **Not tried on a real 
 
 | Item | Where |
 |---|---|
-| `IRadioBackend` / `IRadioSource`: a radio describes itself (`RadioCapabilities`: range, sample rates, gain stages, AGC, options) and pushes float I/Q | `Radiance.Server/Radios/IRadioSource.cs`, `Radiance.Shared/RadioCapabilities.cs` |
-| `RadioService` is now the manager: lists radios from every backend, opens one, remembers each radio's settings, feeds the pipeline | `Radiance.Server/Services/RadioService.cs` |
-| `SdrPlayBackend` / `SdrPlaySource`: per-model gain stages (LNA state count by model plus IF gain reduction) and options (antenna, bias-T, FM/DAB/AM notches) | `Radiance.Server/Radios/SdrPlayRadio.cs` |
-| Simulated radio (noise, carriers every 100 kHz, an AM tone at 100.1 MHz), on with `Radio:Simulated=true` | `Radiance.Server/Radios/SimulatedRadio.cs` |
-| Struct offsets are **measured** by compiling a probe against the API headers; the old hand-counted table wrote AGC, gain, and the RSPdx notch into the wrong fields | `tools/sdrplay-offsets/` |
+| `IRadioBackend` / `IRadioSource`: a radio describes itself (`RadioCapabilities`: range, sample rates, gain stages, AGC, options) and pushes float I/Q | `src/Radiance.Server/Radios/IRadioSource.cs`, `src/Radiance.Shared/RadioCapabilities.cs` |
+| `RadioService` is now the manager: lists radios from every backend, opens one, remembers each radio's settings, feeds the pipeline | `src/Radiance.Server/Services/RadioService.cs` |
+| `SdrPlayBackend` / `SdrPlaySource`: per-model gain stages (LNA state count by model plus IF gain reduction) and options (antenna, bias-T, FM/DAB/AM notches) | `src/Radiance.Server/Radios/SdrPlayRadio.cs` |
+| Simulated radio (noise, carriers every 100 kHz, an AM tone at 100.1 MHz), on with `Radio:Simulated=true` | `src/Radiance.Server/Radios/SimulatedRadio.cs` |
+| Struct offsets are **measured** by compiling a probe against the API headers; the old hand-counted table wrote AGC, gain, and the RSPdx notch into the wrong fields | `eng/sdrplay-offsets/` |
 | Hub: `SetGainStage`, `SetAgc`, `SetOption` (owner), `SetHwCenter` / `SetSampleRate` need the *tune* permission; a listener's demodulator that would need a retune gets a clear error | `RadioHub.cs` |
 | **May retune the radio**: a per-person permission for viewers (SQLite column, `users tune <name> on\|off`, a checkbox in the server window). Owners always may | `AuthDb`, `AuthManager`, `AuthSetup` |
 | `RadioControl` draws gain, options and rates from the radio's description; a missing serial now fails with a message; the hub claims `audioTap` and feeds the decoders from the active demodulator's audio | `RadioControl.tsx`, `useDemodAudio.ts`, `capabilities.ts` |

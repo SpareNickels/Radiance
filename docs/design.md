@@ -204,8 +204,8 @@ decodes and the text decoders.
 
 - `npm run dev` serves on port 4401; a web receiver can be tested by choosing a receiver from the Catalog in the Radio module
   (Web). The dev site is normally reached through the server's YARP proxy on 4400.
-- `.\build\check.ps1` (add `-Fix` to let eslint fix what it can) runs lint, types, tests, audits and a warning-free
+- `.\eng\check.ps1` (add `-Fix` to let eslint fix what it can) runs lint, types, tests, audits and a warning-free
   build. CI runs the same script.
 - Verify layout changes at phone, tablet and desktop widths. Text must stay readable at the XL text size.
-- Keep `.\build\check.ps1` clean. Lint allows at most the number of warnings set in `package.json` (the React Compiler
+- Keep `.\eng\check.ps1` clean. Lint allows at most the number of warnings set in `package.json` (the React Compiler
   rules are warnings for now); lower that number when you fix some.

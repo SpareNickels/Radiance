@@ -12,13 +12,13 @@ Use this to push a build to the Radiance you have installed, before (or without)
    ```
 
    Programs only read it when they start, so quit Radiance from its tray icon and start it again.
-3. Build once and install from the feed: `.\build\pack.ps1 -Feed C:\RadianceFeed`, then run
+3. Build once and install from the feed: `.\eng\pack.ps1 -Feed C:\RadianceFeed`, then run
    `C:\RadianceFeed\Radiance-win-Setup.exe`.
 
 ## Every time you want to push a build
 
 ```powershell
-.\build\pack.ps1 -Feed C:\RadianceFeed
+.\eng\pack.ps1 -Feed C:\RadianceFeed
 ```
 
 Then, in the tray icon's menu, choose **Check for updates…** and **Update**. Radiance restarts on the new version.
@@ -38,4 +38,4 @@ Keep the older files in the feed folder: Velopack uses them to build small updat
   ```powershell
   [Environment]::SetEnvironmentVariable('RADIANCE_UPDATE_SOURCE', $null, 'User')
   ```
-- `.\build\pack.ps1` with no `-Feed` writes to `artifacts\dev` instead, so you can try an installer without touching the feed.
+- `.\eng\pack.ps1` with no `-Feed` writes to `artifacts\dev` instead, so you can try an installer without touching the feed.

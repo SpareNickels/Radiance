@@ -138,12 +138,12 @@ Built with Velopack, unsigned for now.
 
 ## Versions, builds and tracks
 
-One script, `build\pack.ps1`, builds everything and is the only thing CI will call, so a local build and a CI build are the same.
+One script, `eng\pack.ps1`, builds everything and is the only thing CI will call, so a local build and a CI build are the same.
 
 | Track | Version looks like | Where it comes from | Signed | Who gets it |
 |---|---|---|---|---|
-| **Dev** | `0.10.0-dev.20261213004553` | `.\build\pack.ps1` on a developer PC, never uploaded | no | that PC |
-| **Early (local feed)** | dev or release versions | `.\build\pack.ps1 -Feed C:\RadianceFeed`, with `RADIANCE_UPDATE_SOURCE` pointing at that folder | no | the maintainer's own PC (the "prod" install) |
+| **Dev** | `0.10.0-dev.20261213004553` | `.\eng\pack.ps1` on a developer PC, never uploaded | no | that PC |
+| **Early (local feed)** | dev or release versions | `.\eng\pack.ps1 -Feed C:\RadianceFeed`, with `RADIANCE_UPDATE_SOURCE` pointing at that folder | no | the maintainer's own PC (the "prod" install) |
 | **Nightly** (later, CI) | `0.10.1-nightly.20261214` | CI from `main`, a GitHub pre-release, pruned | no | opt in with "include pre-release versions" |
 | **Stable** | `0.10.0` | CI from a `vX.Y.Z` tag | yes | everyone |
 
@@ -177,7 +177,7 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 
 ## Build and release pipeline
 
-- **Local first.** `build\pack.ps1` is the one entry point (UI build, server and tray publish into one folder, Velopack
+- **Local first.** `eng\pack.ps1` is the one entry point (UI build, server and tray publish into one folder, Velopack
   pack, release notes from the top changelog entry). Run it by hand for dev builds and the early track.
 - **GitHub Actions on a version tag** runs the same script and also builds Linux x64 and arm64 tarballs and the Docker
   image. It signs the Windows files (see Code signing) and attaches everything to a GitHub release: the installer, the
@@ -237,13 +237,13 @@ One script, `build\pack.ps1`, builds everything and is the only thing CI will ca
 - [ ] `IIqSource` refactor, SDRplay moved behind it.
 - [ ] Browser decoders on local radio audio.
 - [ ] RTL-SDR support and the first device pages.
-- [x] In-house FFT (`Radiance.Server/Dsp/Fft.cs`) replaced Math.NET and MKL. Measured at 2048 points: MKL 4.7 us, in-house 17 us, Math.NET managed 31 us, results agree to 3e-14.
+- [x] In-house FFT (`src/Radiance.Server/Dsp/Fft.cs`) replaced Math.NET and MKL. Measured at 2048 points: MKL 4.7 us, in-house 17 us, Math.NET managed 31 us, results agree to 3e-14.
 
 ### Phase 3: package it
 - [x] Self-contained Windows publish, tray app, Velopack installer (unsigned), update check and uninstall flow.
 - [x] Radiance's own window (WebView2) and the `radiance.localhost` address.
 - [x] Tray server window: General, People & sign-in, Updates, Data.
-- [x] `build\pack.ps1` with dev builds and the `-Feed` local update feed.
+- [x] `eng\pack.ps1` with dev builds and the `-Feed` local update feed.
 - [ ] Prove `Update.exe --uninstall` from the tray; test updates between dev builds from a folder feed.
 - [ ] Firewall rule and "allow other devices" switch (after Phase 1).
 - [ ] Driver checks (SDRplay API, WinUSB) with a fix-it card.

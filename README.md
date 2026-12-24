@@ -45,13 +45,13 @@
 
 | Folder | What it is |
 |---|---|
-| `radiance-ui/` | The web app: React, TypeScript, Vite. Modules, receiver protocols, decoders. |
-| `Radiance.Server/` | ASP.NET server: serves the UI, receiver catalog, relay, local radio hub and DSP. |
-| `Radiance.Tray/` | The Windows desktop app: tray icon, windows, updates, and the server window that manages people and sign-in. |
-| `Radiance.Shared/` | Types shared by the server and its clients, and the manager that writes people and sign-in options (`Auth/`). |
-| `tests/` | .NET tests (the UI's tests live in `radiance-ui/scripts/`). |
-| `build/` | `pack.ps1` (installer), `check.ps1` (lint, tests, audits), shared license texts. |
-| `tools/` | Build tools for generated assets (the FT8 decoder in WebAssembly). |
+| `src/radiance-ui/` | The web app: React, TypeScript, Vite. Modules, receiver protocols, decoders. |
+| `src/Radiance.Server/` | ASP.NET server: serves the UI, receiver catalog, relay, local radio hub and DSP. |
+| `src/Radiance.Tray/` | The Windows desktop app: tray icon, windows, updates, and the server window that manages people and sign-in. |
+| `src/Radiance.Shared/` | Types shared by the server and its clients, and the manager that writes people and sign-in options (`Auth/`). |
+| `tests/` | .NET tests (the UI's tests live in `src/radiance-ui/scripts/`). |
+| `eng/` | `pack.ps1` (installer), `check.ps1` (lint, tests, audits), license texts, and tools for generated assets (FT8 decoder, logo). |
+| `design/` | Logo artwork. |
 | `docs/` | Documentation, below. |
 
 ## Documentation

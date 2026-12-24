@@ -1,0 +1,137 @@
+// Rebuilds everything derived from the logo artwork. After changing design/logo.af, export it over
+// design/logo.svg, then run from the repo root:
+//
+//   node eng/logo/build.mjs
+//
+// First time: npm install, in eng/logo.
+//
+// Writes:
+//   src/radiance-ui/src/components/ui/logoPaths.ts   the geometry the Logo component draws
+//   src/radiance-ui/public/                          icon SVGs and PNGs, favicon, Apple touch icon
+//   src/Radiance.Tray/Radiance.ico                   the Windows tray and window icon
+//   design/logo-parts.svg                        the same geometry as layers, to look at
+//
+// What it expects of the artwork: filled shapes which, merged, leave five enclosed holes. From the top these are
+// the three cutouts between the waves (which animate), then the centre of the bowl and the triangle (always open).
+
+import { Resvg } from '@resvg/resvg-js'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import paper from 'paper-jsdom'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const source = join(root, 'design', 'logo.svg')
+const ui = join(root, 'src', 'radiance-ui')
+const pub = join(ui, 'public')
+const BACKGROUND = '#0b1215'   // matches theme_color in the web manifest
+
+const accent = /--accent:\s*(#[0-9a-fA-F]{6})/.exec(readFileSync(join(ui, 'src', 'index.css'), 'utf8'))?.[1]
+if (!accent) throw new Error('No --accent colour found in index.css')
+
+const sourceText = readFileSync(source, 'utf8')
+const viewBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(sourceText)
+if (!viewBox) throw new Error('logo.svg needs a viewBox starting at 0 0')
+let [width, height] = [Number(viewBox[1]), Number(viewBox[2])]
+
+const document = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>\n`
+const render = (svg, size) => new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng()
+
+// 1. Read the artwork. Affinity writes width and height as 100%, so give them the viewBox's size.
+paper.setup(new paper.Size(width, height))
+const art = paper.project.importSVG(sourceText.replace('width="100%"', `width="${width}"`).replace('height="100%"', `height="${height}"`), { expandShapes: true })
+const shapes = art.getItems({ match: item => item instanceof paper.PathItem && !(item.parent instanceof paper.CompoundPath) && !item.clipMask })
+if (!shapes.length) throw new Error('No shapes found in logo.svg')
+
+// Neighbouring shapes share edges, but their transforms leave them thousandths of a unit apart, which defeats
+// the merge. Snapping every point to a 0.1 unit grid (far below a pixel) makes shared edges identical.
+const snap = n => Math.round(n * 10) / 10
+for (const shape of shapes)
+  for (const segment of (shape.children ?? [shape]).flatMap(path => path.segments))
+    segment.point = new paper.Point(snap(segment.point.x), snap(segment.point.y))
+
+// 2. Merge every shape, and drop the hairline slivers left where two shapes' edges do not quite meet.
+const merged = shapes.reduce((all, shape) => all.unite(shape, { insert: false }))
+const parts = (merged.children ?? [merged]).filter(part => Math.abs(part.area) > 100)
+
+// 3. One outline and five holes: the three cutouts that animate, then the two that are always open.
+const [outline, ...holes] = [...parts].sort((a, b) => Math.abs(b.area) - Math.abs(a.area))
+if (holes.length !== 5 || !holes.every(hole => outline.bounds.contains(hole.bounds)))
+  throw new Error(`Expected one outline with 5 holes in the merged logo, found ${parts.length} parts`)
+holes.sort((a, b) => a.bounds.y - b.bounds.y)
+// Holes wind against the outline, so they stay open under the default (nonzero) fill rule.
+outline.clockwise = true
+for (const hole of holes) hole.clockwise = false
+
+// Crop to the artwork, so the size and position of the page it was drawn on make no difference.
+const { x: left, y: top } = outline.bounds
+for (const part of [outline, ...holes]) part.translate(new paper.Point(-left, -top))
+width = Math.ceil(outline.bounds.width - 0.05)
+height = Math.ceil(outline.bounds.height - 0.05)
+
+const data = (...list) => list.map(part => part.getPathData(null, 2)).join('')
+const mark = data(outline, ...holes)
+const solid = data(outline, ...holes.slice(3))
+const gaps = holes.slice(0, 3).map(hole => data(hole))
+
+// 4. Geometry for the component.
+writeFileSync(join(ui, 'src', 'components', 'ui', 'logoPaths.ts'), `// Generated from design/logo.svg by eng/logo/build.mjs. Do not edit by hand.
+
+export const WIDTH = ${width}
+export const HEIGHT = ${height}
+/** The plain logo. */
+export const MARK = '${mark}'
+/** The logo with the three cutouts filled in. */
+export const SOLID = '${solid}'
+/** The cutouts, outermost first. */
+export const GAPS = [
+${gaps.map(d => `  '${d}',`).join('\n')}
+] as const
+`)
+
+writeFileSync(join(root, 'design', 'logo-parts.svg'), `<!-- Generated by eng/logo/build.mjs. Do not edit by hand. -->
+${document(`
+  <g id="solid" fill="${accent}" opacity="0.25"><path d="${solid}"/></g>
+  <g id="mark" fill="${accent}"><path d="${mark}"/></g>
+${gaps.map((d, i) => `  <g id="gap-${i + 1}" fill="#ffffff" opacity="0.35"><path d="${d}"/></g>`).join('\n')}
+`)}`)
+
+// 5. Icons: the mark centred on the app background.
+const icon = (markHeight, radius = 0) => {
+  const scale = markHeight / height
+  const x = (256 - (width * scale) / 2).toFixed(2)
+  const y = (256 - markHeight / 2).toFixed(2)
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512"${radius ? ` rx="${radius}"` : ''} fill="${BACKGROUND}"/><g fill="${accent}" transform="translate(${x} ${y}) scale(${scale.toFixed(5)})"><path d="${mark}"/></g></svg>\n`
+}
+writeFileSync(join(pub, 'icon.svg'), icon(392))
+writeFileSync(join(pub, 'icon-maskable.svg'), icon(320))   // smaller, to survive a circular crop
+writeFileSync(join(pub, 'favicon.svg'), icon(400, 112))
+
+const png = (from, to, size) => writeFileSync(join(pub, to), render(readFileSync(join(pub, from), 'utf8'), size))
+for (const size of [192, 512]) {
+  png('icon.svg', `icon-${size}.png`, size)
+  png('icon-maskable.svg', `icon-maskable-${size}.png`, size)
+}
+png('icon.svg', 'apple-touch-icon.png', 180)
+
+// 6. The .ico: a directory of PNG images.
+const sizes = [16, 24, 32, 48, 64, 256]
+const favicon = readFileSync(join(pub, 'favicon.svg'), 'utf8')
+const images = sizes.map(size => render(favicon, size))
+const header = Buffer.alloc(6 + 16 * sizes.length)
+header.writeUInt16LE(1, 2)
+header.writeUInt16LE(sizes.length, 4)
+let offset = header.length
+sizes.forEach((size, i) => {
+  const at = 6 + 16 * i
+  header.writeUInt8(size % 256, at)
+  header.writeUInt8(size % 256, at + 1)
+  header.writeUInt16LE(1, at + 4)
+  header.writeUInt16LE(32, at + 6)
+  header.writeUInt32LE(images[i].length, at + 8)
+  header.writeUInt32LE(offset, at + 12)
+  offset += images[i].length
+})
+writeFileSync(join(root, 'src', 'Radiance.Tray', 'Radiance.ico'), Buffer.concat([header, ...images]))
+
+console.log('Logo rebuilt. Check the changes with git diff and look at design/logo-parts.svg.')

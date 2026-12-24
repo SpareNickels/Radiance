@@ -41,14 +41,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: radiance-ui/package-lock.json
+          cache-dependency-path: src/radiance-ui/package-lock.json
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      # Same script as on a dev machine. Run `.\build\check.ps1 -Fix` locally to have the tools fix what they can first.
+      # Same script as on a dev machine. Run `.\eng\check.ps1 -Fix` locally to have the tools fix what they can first.
       - name: Check
         shell: pwsh
-        run: ./build/check.ps1
+        run: ./eng/check.ps1
 
   release:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
@@ -69,7 +69,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: radiance-ui/package-lock.json
+          cache-dependency-path: src/radiance-ui/package-lock.json
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -82,7 +82,7 @@ jobs:
           if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Release from the main branch.' }
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Enter a version like 0.11.0 (got '$v')." }
           # The newest entry becomes the release notes, so it has to be this version's.
-          $first = Select-String -Path radiance-ui/src/content/changelog.md -Pattern '^## ' | Select-Object -First 1
+          $first = Select-String -Path src/radiance-ui/src/content/changelog.md -Pattern '^## ' | Select-Object -First 1
           if ($first.Line -notmatch "^## v$([regex]::Escape($v)) ") { throw "The newest changelog entry is not v$v." }
           # An existing tag on another commit would label the release with code it was not built from.
           $tags = git -c "http.extraheader=AUTHORIZATION: basic $([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")))" ls-remote --tags origin "refs/tags/v$v" "refs/tags/v$v^{}"
@@ -101,7 +101,7 @@ jobs:
           dotnet vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token $env:GITHUB_TOKEN -o artifacts/releases
       - name: Pack
         shell: pwsh
-        run: ./build/pack.ps1 -Version $env:VERSION
+        run: ./eng/pack.ps1 -Version $env:VERSION
       # Unsigned for now (signing, if added, goes here, in CI only). Checksums and provenance let a download be checked.
       - name: Write checksums
         shell: pwsh

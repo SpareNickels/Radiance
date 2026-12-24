@@ -1,6 +1,6 @@
 # Writing a changelog entry
 
-The changelog is `radiance-ui/src/content/changelog.md`. The app reads it twice: the **What's new** dialog shows the newest
+The changelog is `src/radiance-ui/src/content/changelog.md`. The app reads it twice: the **What's new** dialog shows the newest
 entry once per device after an update, and Settings, About, What's new shows every entry. The newest heading also sets the
 version the app reports, so add the next version's heading before a release (a dev build is `<top version>-dev.<timestamp>`).
 

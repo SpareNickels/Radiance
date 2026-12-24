@@ -2,7 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /radiance-ui
+    directory: /src/radiance-ui
     schedule: { interval: weekly }
     groups:
       npm-minor-and-patch: { update-types: [minor, patch] }

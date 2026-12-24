@@ -14,7 +14,7 @@ decoders read something. Nothing here is built yet.
 | Shows the real server side | No | Yes |
 
 The browser version is the better first demo. The app already treats a radio as one `RadioBackend`
-(`radiance-ui/src/backends/radioBackend.ts`) with two kinds, `hub` and `web`. A third, `demo`, fits the same seam.
+(`src/radiance-ui/src/backends/radioBackend.ts`) with two kinds, `hub` and `web`. A third, `demo`, fits the same seam.
 
 ## How the demo radio works
 
@@ -92,12 +92,12 @@ Run it with `npm run demo` in `radiance-ui` (or add `?demo` to a dev server's ad
 ### Putting it on a website
 
 ```
-cd radiance-ui
+cd src/radiance-ui
 npm ci
 npm run build:demo
 ```
 
-Upload the contents of `radiance-ui/dist-demo` to any static host, in any folder: `/`, `/demo/` and deeper all work,
+Upload the contents of `src/radiance-ui/dist-demo` to any static host, in any folder: `/`, `/demo/` and deeper all work,
 because the addresses inside are relative. The folder's address needs its closing slash (`/demo/`); most hosts add it
 themselves. If yours serves `/demo` without redirecting, pin the path: `npm run build:demo -- --base=/demo/`.
 
