@@ -1,16 +1,33 @@
 # Radiance
 
-A listening console for shortwave and the rest of the radio spectrum. It runs in a browser or as a Windows desktop app,
-and it can listen through:
+**One console, tuned to your liking, for your radio and others shared around the world.**
 
-- **Web receivers**: KiwiSDR and OpenWebRX servers around the world, chosen from a directory with live status.
-- **A radio of your own**: an SDRplay plugged into the machine that runs Radiance, or an RTL-SDR with [your own copy of librtlsdr](docs/radios/rtl-sdr.md) (new, not yet tried on hardware).
+## Why Radiance
 
-On top of either, Radiance gives you a rack of modules you arrange yourself: waterfall and spectrum, tuner, memories,
-a "what is on the air" guide from the shortwave schedules, propagation views, and decoders for FT8, FT4, CW, RTTY,
-PSK31, SSTV and weather fax that run in your browser, plus signal analysis that suggests what a signal is.
+- **Lots built in.** Waterfall, decoders, schedules, propagation and more, with no extra programs or virtual audio cables.
+- **Yours to arrange.** Every feature is a module you can move, resize or leave out, across as many tabs as you like.
+- **Use it from anywhere.** It runs in a browser, so once [remote access](docs/guides/remote-access.md) is set up your phone or laptop works too, and you can install it there as an app.
+- **Things connect.** Click a callsign from a decode to look it up, or a signal or scheduled broadcast to tune to it.
+- **One interface for every radio.** Your own and one on the other side of the planet work the same way, and you can share yours with family and friends.
 
-> Early software. People away from the computer must sign in (username and password, or Google), but Radiance has no https of its own. To reach it from other devices use a [Tailscale or Cloudflare tunnel](docs/guides/remote-access.md), and do not open its port to the internet yourself.
+## What's inside
+
+| | |
+|---|---|
+| **Listen** | Waterfall and spectrum, tuner with band presets and seek, band overview, signal meter, noise cleanup, waveform, recorder with replay |
+| **Decode** | FT8, FT4, CW (Morse), RTTY, PSK31, SSTV pictures, weather fax, speech to text |
+| **Explore** | Map, callsign lookup, propagation, clocks, radio reference |
+| **Save** | Saved stations, tuning history with undo, links to a frequency, backup to a file |
+| **Share** | Sign-in, taking turns at the controls, separate tuning for each listener, seeing who's connected |
+| **Find** | What's on the air, signals in view, receiver directory, signal identification |
+
+**Radios it can use**
+
+- **Over the internet:** KiwiSDR and OpenWebRX receivers. Nothing to buy.
+- **Plugged in by USB:** SDRplay, or an RTL-SDR with [your own copy of librtlsdr](docs/radios/rtl-sdr.md) (new, not yet tried on hardware). More to come.
+
+> **Early software.** People away from the computer must sign in, but Radiance has no https of its own. To reach it from
+> other devices use a [Tailscale or Cloudflare tunnel](docs/guides/remote-access.md), and do not open its port to the internet yourself.
 
 ## Get it
 
@@ -22,25 +39,7 @@ PSK31, SSTV and weather fax that run in your browser, plus signal analysis that 
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-    subgraph PC["Your PC"]
-        Tray["Radiance.Tray<br/>tray icon, windows, updates,<br/>manager of people and sign-in"]
-        Server["Radiance.Server<br/>serves the app, relay, local radio"]
-        Auth[("auth.db<br/>people, sign-in options")]
-        Tray -->|"starts"| Server
-        Tray ==>|"writes"| Auth
-        Server -.->|"read-only"| Auth
-        Radio["SDRplay radio (optional)"] <-->|"SDRplay API"| Server
-    end
-    Browser["Browser or the app window<br/>React UI, audio, decoders"] <-->|"HTTP + SignalR"| Server
-    Browser -->|"wss://"| Web["KiwiSDR / OpenWebRX<br/>receivers on the internet"]
-    Browser -->|"ws:// via the relay"| Server -->|"ws://"| Web
-    Server -->|"daily"| Dir["receiverbook.de<br/>receiver directory"]
-```
-
-Web receivers do the radio work (tuning, demodulating, drawing the spectrum); your browser plays the audio and decodes the
-signals. Details, with diagrams of every flow, are in [docs/architecture.md](docs/architecture.md).
+<img src="docs/images/overview.svg" width="880" alt="Radiance on your computer: where you can use it from, and what it can listen to">
 
 ## Repository
 
