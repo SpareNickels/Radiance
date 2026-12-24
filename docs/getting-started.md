@@ -26,7 +26,7 @@ live in `%AppData%\Roaming\Radiance`.
 
 ## Work on it
 
-You need [Node.js](https://nodejs.org) 22 or newer and the [.NET 10 SDK](https://dotnet.microsoft.com/download). Windows is needed
+You need [Node.js](https://nodejs.org) 24 or newer and the [.NET 10 SDK](https://dotnet.microsoft.com/download). Windows is needed
 for the tray app and the SDRplay driver; the UI and server also run elsewhere for web receivers.
 
 ```powershell

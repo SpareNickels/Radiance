@@ -34,15 +34,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: radiance-ui/package-lock.json
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       # Same script as on a dev machine. Run `.\build\check.ps1 -Fix` locally to have the tools fix what they can first.
@@ -62,15 +62,15 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}   # passed as data, never pasted into a script
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: radiance-ui/package-lock.json
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Check the version
@@ -111,10 +111,10 @@ jobs:
             Set-Content artifacts/releases/SHA256SUMS.txt -Encoding ascii
       - name: Attest where the files were built
         if: ${{ !github.event.repository.private }}   # not offered to private repositories on the free plan
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: artifacts/releases/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Radiance-${{ inputs.version }}
           path: artifacts/releases/*
