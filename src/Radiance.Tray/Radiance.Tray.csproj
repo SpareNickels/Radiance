@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Radiance.Shared\Radiance.Shared.csproj" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <EmbeddedResource Include="Radiance.ico" />
   </ItemGroup>
