@@ -108,4 +108,4 @@ Three rules keep this working:
 - **A new kind of web receiver:** implement `RadioBackend` under `src/backends` (`web/OwrxSession.ts` is a good model),
   declare its capabilities and register it in `receiverStore`.
 
-A radio is listed as supported only after someone has tried it on real hardware.
+A radio is listed as experimental until it has been tested on real hardware.

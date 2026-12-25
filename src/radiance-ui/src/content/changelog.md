@@ -8,7 +8,7 @@ Sharing one radio now works properly: one device at a time is at the controls, a
 - **Your own channel on each device**: Phones and computers each tune their own demodulator inside what the radio covers, without pulling each other around.
 - **Who's here**: A module for owners that shows the devices connected, what each is listening to, and a button to disconnect one.
 - **Sign in from the top bar**: A sign-in button and account menu.
-- **RTL-SDR support (new and untested)**: RTL-SDR dongles now work alongside SDRplay radios. This has not yet been tried on real hardware. It needs the librtlsdr driver, which you install yourself.
+- **RTL-SDR support (experimental)**: RTL-SDR dongles now work alongside SDRplay radios. It is being tested now. It needs the librtlsdr driver, which you install yourself.
 - **Radio setup**: A new Radio tab in the server window: name your radio, label its antennas, choose which are offered, keep bias-T off the ones that must not be powered, and say roughly where it is.
 - **Startup settings**: In the same tab, choose the frequency, mode, width, gain and options your radio starts with every time.
 - **Server settings from the app**: An owner on the server computer can open the server window from Settings, or go straight to the radio from the Radio module.

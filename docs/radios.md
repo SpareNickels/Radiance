@@ -36,7 +36,7 @@ The RSPduo is used as a single tuner.
 
 Radiance uses an RTL-SDR through `librtlsdr`, which you install yourself (it is GPL, so Radiance does not ship it).
 
-**Not yet tried on a real dongle.** The code is tested against a stand-in for the library only.
+**Experimental, and being tested now.** Expect rough edges.
 
 ### Windows
 
