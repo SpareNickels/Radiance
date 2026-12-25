@@ -19,7 +19,7 @@ tray also shows a Windows notification when someone asks an owner for the contro
 
 Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
 module and choose a receiver, or **Local** if a radio is plugged in: an SDRplay
-(install the [SDRplay API](https://www.sdrplay.com/api/) first) or an [RTL-SDR](radios/rtl-sdr.md).
+(install the [SDRplay API](https://www.sdrplay.com/api/) first) or an [RTL-SDR](radios.md#rtl-sdr).
 
 Your settings, layouts and memories live in the browser; the Backup in Settings, Data saves them to a file. Logs and server data
 live in `%AppData%\Radiance`.

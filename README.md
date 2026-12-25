@@ -24,7 +24,7 @@
 **Radios it can use**
 
 - **Over the internet:** KiwiSDR and OpenWebRX receivers. Nothing to buy.
-- **Plugged in by USB:** SDRplay, or an RTL-SDR with [your own copy of librtlsdr](docs/radios/rtl-sdr.md) (new, not yet tried on hardware). More to come.
+- **Plugged in by USB:** SDRplay, or an RTL-SDR with [your own copy of librtlsdr](docs/radios.md#rtl-sdr) (new, not yet tried on hardware). More to come.
 
 > **Early software.** People away from the computer must sign in, but Radiance has no https of its own. To reach it from
 > other devices use a [Tailscale or Cloudflare tunnel](docs/guides/remote-access.md), and do not open its port to the internet yourself.
@@ -59,7 +59,7 @@
 - [Architecture](docs/architecture.md): what runs where, sharing a radio, and notes for contributors.
 - [Reach it from another device](docs/guides/remote-access.md): Tailscale or Cloudflare Tunnel, with the trade-offs.
 - [Sign in with Google](docs/guides/google-sign-in.md): set up Google sign-in for the people you let in.
-- [RTL-SDR dongles](docs/radios/rtl-sdr.md): driver and library setup.
+- [Local radios](docs/radios.md): setting up an SDRplay or RTL-SDR.
 - [Demo mode](docs/demo.md): a build with a pretend radio, for a website.
 - [Developer notes](docs/dev/): [local installer feed](docs/dev/local-installer-feed.md), [changelog format](docs/dev/changelog-format.md).
 - [Security](SECURITY.md): how to report a problem.
