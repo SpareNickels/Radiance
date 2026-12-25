@@ -374,9 +374,10 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   { id: 'RadioReference',     displayName: 'Radio Reference', blurb: 'Plain-language terms for listening, searchable.',    role: 'Reference', affects: [],                   requires: [] },
 ];
 
-/** The modules offered in lists. The demo has one pretend radio, so it leaves out those that are about real ones. */
+/** The modules offered in lists. The demo has one pretend radio, so it leaves out those that are about real ones, and
+ *  Speech, which has to download a model and is too large for some static hosts. */
 export const LISTED_MODULES: ModuleDefinition[] = !DEMO ? MODULE_REGISTRY : MODULE_REGISTRY
-  .filter(m => !['RadioControl', 'DemodPanel', 'PresencePanel'].includes(m.id))
+  .filter(m => !['RadioControl', 'DemodPanel', 'PresencePanel', 'SpeechPanel'].includes(m.id))
   .map(m => m.id === 'RadioPicker' ? { ...m, blurb: 'The stations on the demo radio.' } : m)
 
 export function formatHz(hz: number): string {

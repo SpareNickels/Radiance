@@ -1,12 +1,13 @@
-import { rmSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 
-// What the demo leaves out of its build: the receiver lists (it never connects to anyone's receiver) and the files that
-// make the app installable, which assume it has a whole site to itself.
+// What the demo leaves out of its build: the receiver lists (it never connects to anyone's receiver), the files that
+// make the app installable, which assume it has a whole site to itself, and the speech-to-text engine (the demo has no
+// Speech module, and its WASM is over the 25 MiB per file that Cloudflare accepts).
 function demoBuild(): Plugin {
   let outDir = ''
   return {
@@ -16,6 +17,8 @@ function demoBuild(): Plugin {
     closeBundle() {
       for (const f of ['catalog/kiwisdr.json', 'catalog/health.json', 'catalog/extra.json', 'receivers.config.json', 'manifest.webmanifest', 'sw.js'])
         rmSync(resolve(outDir, f), { force: true })
+      for (const f of readdirSync(resolve(outDir, 'assets')))
+        if (/^(ort-wasm|speechWorker)/.test(f)) rmSync(resolve(outDir, 'assets', f), { force: true })
     },
   }
 }
