@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <!-- Seals the Google client secret. The server and whatever manages it (tray, command line) share one key folder. -->
-    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="11.0.*" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.*" />
     <!-- People and sign-in options live in a small SQLite file: the manager writes it, the server opens it read-only. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
