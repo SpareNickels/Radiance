@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:serif="http://www.serif.com/" viewBox="0 0 880 348" width="880" height="348" role="img" aria-label="Radiance runs on your computer. Use it there, from your own devices with Tailscale, or from anywhere with Tailscale Funnel or a Cloudflare Tunnel. It listens to your own radio over USB, or to KiwiSDR and OpenWebRX receivers over the internet.">
+<g id="background" serif:id="Background" inkscape:groupmode="layer" inkscape:label="Background"><rect width="880" height="348" rx="14" fill="#0b1215"/></g>
+<g id="headings" serif:id="Headings" inkscape:groupmode="layer" inkscape:label="Headings">
+<text x="144" y="32" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11" fill="#6f8791" text-anchor="middle" letter-spacing="2">WHERE YOU USE IT</text>
+<text x="736" y="32" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11" fill="#6f8791" text-anchor="middle" letter-spacing="2">WHAT IT CAN HEAR</text>
+</g>
+<g id="your-computer" serif:id="Your computer" inkscape:groupmode="layer" inkscape:label="Your computer">
+<rect x="24" y="48" width="240" height="68" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1"/>
+<text x="42" y="76" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Your computer</text>
+<circle cx="45" cy="93.5" r="2" fill="#00d4ff"/>
+<text x="55" y="98" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">App window or browser</text>
+</g>
+<g id="your-own-devices" serif:id="Your own devices" inkscape:groupmode="layer" inkscape:label="Your own devices">
+<rect x="24" y="128" width="240" height="82" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="42" y="153" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Your own devices</text>
+<circle cx="45" cy="171.0" r="2" fill="#00d4ff"/>
+<text x="55" y="175" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Free with Tailscale</text>
+<circle cx="45" cy="190.0" r="2" fill="#00d4ff"/>
+<text x="55" y="194" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Install its app on each one</text>
+</g>
+<g id="anywhere-with-sign-in" serif:id="Anywhere, with sign-in" inkscape:groupmode="layer" inkscape:label="Anywhere, with sign-in">
+<rect x="24" y="222" width="240" height="102" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="42" y="248" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Anywhere, with sign-in</text>
+<circle cx="45" cy="265.5" r="2" fill="#00d4ff"/>
+<text x="55" y="270" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Tailscale Funnel or</text>
+<text x="55" y="288" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Cloudflare Tunnel</text>
+<circle cx="45" cy="303.5" r="2" fill="#00d4ff"/>
+<text x="55" y="308" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">A domain is optional</text>
+</g>
+<g id="your-own-radio" serif:id="Your own radio" inkscape:groupmode="layer" inkscape:label="Your own radio">
+<rect x="616" y="48" width="240" height="130" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="634" y="88" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Your own radio</text>
+<circle cx="637" cy="105.5" r="2" fill="#00d4ff"/>
+<text x="647" y="110" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">SDRplay, RTL-SDR,</text>
+<text x="647" y="128" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">and more to come</text>
+<circle cx="637" cy="143.5" r="2" fill="#00d4ff"/>
+<text x="647" y="148" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Needs its driver installed</text>
+</g>
+<g id="radios-around-the-world" serif:id="Radios around the world" inkscape:groupmode="layer" inkscape:label="Radios around the world">
+<rect x="616" y="194" width="240" height="130" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="634" y="243" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Radios around the world</text>
+<circle cx="637" cy="261.0" r="2" fill="#00d4ff"/>
+<text x="647" y="265" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">KiwiSDR and OpenWebRX</text>
+<circle cx="637" cy="280.0" r="2" fill="#00d4ff"/>
+<text x="647" y="284" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Nothing to buy or plug in</text>
+</g>
+<g id="radiance" serif:id="Radiance" inkscape:groupmode="layer" inkscape:label="Radiance">
+<rect x="340" y="48" width="200" height="276" rx="10" fill="#10242c" stroke="#00d4ff" stroke-width="2"/>
+<path transform="translate(408.0 82) scale(0.07221)" d="M295.3,0c325.94,0 590.5,264.67 590.5,590.6c0,217.84 -118.2,408.24 -293.9,510.6l-7.27,-12.51l268.37,462.01h-853v-1550.7zM295.3,118.1c260.75,0 472.4,211.75 472.4,472.5c0,174.27 -94.54,326.61 -235.1,408.5l-20.3,-34.93l49.91,85.93c158.13,-92.13 264.59,-263.44 264.59,-459.49c0,-293.34 -238.16,-531.5 -531.5,-531.5zM295.3,236.2c195.56,0 354.3,158.84 354.3,354.4c0,130.7 -70.97,244.87 -176.38,306.29l29.69,51.11c122.99,-71.66 205.7,-204.91 205.7,-357.4c0,-228.15 -185.15,-413.4 -413.3,-413.4zM295.3,354.3c130.37,0 236.2,105.93 236.2,236.3c0,87.13 -47.31,163.25 -117.59,204.19l32.21,55.45l-2.52,-4.34c87.85,-51.18 146.9,-146.38 146.9,-255.3c0,-162.97 -132.23,-295.3 -295.2,-295.3zM295.3,590.6l88.92,153.09c52.7,-30.71 88.18,-87.74 88.18,-153.09c0,-97.78 -79.32,-177.2 -177.1,-177.2zM295.3,1505.5h472.4l-472.4,-813.3z" fill="#00d4ff"/>
+<text x="440" y="236" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="25" fill="#c8d8e0" text-anchor="middle" letter-spacing="5">RADIANCE</text>
+<text x="440" y="268" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad" text-anchor="middle">Installed on your</text>
+<text x="440" y="286" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad" text-anchor="middle">computer</text>
+</g>
+<g id="connections" serif:id="Connections" inkscape:groupmode="layer" inkscape:label="Connections">
+<line x1="264" y1="82" x2="340" y2="82" stroke="#00d4ff" stroke-width="2" stroke-linecap="round"/>
+<circle cx="264" cy="82" r="3.5" fill="#00d4ff"/>
+<circle cx="340" cy="82" r="3.5" fill="#00d4ff"/>
+<line x1="264" y1="169" x2="340" y2="169" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-dasharray='2 7'/>
+<circle cx="264" cy="169" r="3.5" fill="#00d4ff"/>
+<circle cx="340" cy="169" r="3.5" fill="#00d4ff"/>
+<line x1="264" y1="273" x2="340" y2="273" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-dasharray='2 7'/>
+<circle cx="264" cy="273" r="3.5" fill="#00d4ff"/>
+<circle cx="340" cy="273" r="3.5" fill="#00d4ff"/>
+<line x1="540" y1="113" x2="616" y2="113" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-dasharray='2 7'/>
+<circle cx="540" cy="113" r="3.5" fill="#00d4ff"/>
+<circle cx="616" cy="113" r="3.5" fill="#00d4ff"/>
+<text x="578" y="103" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">USB</text>
+<line x1="540" y1="259" x2="616" y2="259" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-dasharray='2 7'/>
+<circle cx="540" cy="259" r="3.5" fill="#00d4ff"/>
+<circle cx="616" cy="259" r="3.5" fill="#00d4ff"/>
+<text x="578" y="249" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">INTERNET</text>
+</g>
+</svg>

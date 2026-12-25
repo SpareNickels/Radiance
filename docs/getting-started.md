@@ -18,11 +18,11 @@ sign in. It is saved as `server-settings.json` in the data folder, which you can
 tray also shows a Windows notification when someone asks an owner for the controls.
 
 Open **http://radiance.localhost:4747** in any browser on the same machine, or use the app window. Pick **Web** in the Radio
-module and choose a receiver, or **Local** if an SDRplay is connected (install the
-[SDRplay API](https://www.sdrplay.com/api/) first).
+module and choose a receiver, or **Local** if a radio is plugged in: an SDRplay
+(install the [SDRplay API](https://www.sdrplay.com/api/) first) or an [RTL-SDR](radios.md#rtl-sdr).
 
 Your settings, layouts and memories live in the browser; the Backup in Settings, Data saves them to a file. Logs and server data
-live in `%AppData%\Roaming\Radiance`.
+live in `%AppData%\Radiance`.
 
 ## Work on it
 
@@ -31,27 +31,32 @@ for the tray app and the SDRplay driver; the UI and server also run elsewhere fo
 
 ```powershell
 git clone https://github.com/SpareNickels/Radiance.git
-cd Radiance\radiance-ui
+cd Radiance\src\radiance-ui
 npm ci
-cd ..
-dotnet run --project Radiance.Server --launch-profile http
+cd ..\..
+dotnet run --project src\Radiance.Server --launch-profile http
 ```
 
 Open http://localhost:4400. The server starts the Vite dev server (port 4401) itself and proxies to it, so UI edits reload live.
 In Visual Studio, open `Radiance.sln` and press F5 on `Radiance.Server`.
 
-To run the way the installed app does (built UI, no Vite): `.\run-prod.ps1` (port 4410).
+To run the way the installed app does (built UI, no Vite), on a port the installed app isn't using:
+
+```powershell
+npm run build --prefix src\radiance-ui
+dotnet run --project src\Radiance.Server -c Release --no-launch-profile --urls http://localhost:4420
+```
 
 ### Checks
 
 ```powershell
-.\build\check.ps1          # lint, type check, tests, security audits, warning-free build (what CI runs)
-.\build\check.ps1 -Fix     # let eslint fix what it can first
+.\eng\check.ps1          # lint, type check, tests, security audits, warning-free build (what CI runs)
+.\eng\check.ps1 -Fix     # let eslint fix what it can first
 ```
 
 It runs every step and lists what needs attention. The pieces, if you want one alone:
 
-| What | Command (from `radiance-ui` unless noted) |
+| What | Command (from `src\radiance-ui` unless noted) |
 |---|---|
 | Lint | `npm run lint` |
 | Types | `npm run typecheck` |
@@ -62,12 +67,13 @@ It runs every step and lists what needs attention. The pieces, if you want one a
 ### Build the installer
 
 ```powershell
-.\build\pack.ps1                         # a dev build into artifacts\dev
-.\build\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-feed.md
+.\eng\pack.ps1                         # a dev build into artifacts\dev
+.\eng\pack.ps1 -Feed C:\RadianceFeed   # push it to your own installed copy, see docs\dev\local-installer-feed.md
 ```
 
 A real release is built by the **Build** workflow on GitHub (Actions, Run workflow, tick "release", enter the version).
-Versions, tracks and signing are in [planning/release.md](planning/release.md).
+The version comes from the top entry of the changelog (see [changelog format](dev/changelog-format.md)). The installer is
+not code-signed yet.
 
 ### Receiver catalog
 

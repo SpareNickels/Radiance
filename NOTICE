@@ -1,7 +1,11 @@
 Radiance
-Copyright 2026 SpareNickels
+Copyright 2026 Michael Nichols (SpareNickels)
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Apache License 2.0 also applies to all earlier revisions of this repository, including those made before the
+LICENSE file was added, for the work whose copyright Michael Nichols (SpareNickels) holds. Third-party software in those revisions
+remains under its own licenses.
 
 It includes and redistributes third-party software under its own licenses.
 See THIRD-PARTY-NOTICES.md for the list and the license texts that must travel with the app.
