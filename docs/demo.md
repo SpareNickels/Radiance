@@ -2,6 +2,7 @@
 
 A build of the web app with a pretend radio that runs entirely in the browser, so someone can try Radiance with no
 install and no radio. It needs no server, connects to nothing, ships no receiver list and offers only the pretend radio.
+Speech to text is left out, because it has to download a model.
 
 ## Run it
 

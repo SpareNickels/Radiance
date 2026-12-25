@@ -48,7 +48,7 @@ const MODULE_COMPONENTS: Record<string, React.ComponentType> = {
   Tuner,
   SignalMeter,
   DecodersPanel,
-  SpeechPanel,
+  ...(DEMO ? {} : { SpeechPanel }),
   RecorderPanel,
   PeaksPanel,
   OnAirPanel,

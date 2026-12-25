@@ -1,0 +1,8 @@
+<Project>
+  <!-- Shared by every project. A project can override any of these, as the tray app does for Windows. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

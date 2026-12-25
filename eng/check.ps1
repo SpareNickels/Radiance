@@ -54,7 +54,9 @@ if (-not $SkipDotnet) {
     try {
         # One build node (-m:1): the server and the tests copy the same Data file, and in parallel the copies can collide.
         # Release output, so a running dev server (which locks bin\Debug) does not get in the way.
-        Step '.NET: build with warnings as errors' { dotnet build Radiance.sln -c Release -p:SkipFrontend=true -warnaserror --nologo -v q -m:1 }
+        # MSB3026 only says a locked file will be retried (a virus scan on a CI machine will do it). If every retry fails,
+        # that is MSB3027, which is still an error.
+        Step '.NET: build with warnings as errors' { dotnet build Radiance.sln -c Release -p:SkipFrontend=true -warnaserror -warnNotAsError:MSB3026 --nologo -v q -m:1 }
         Step '.NET: tests' { dotnet test tests/Radiance.Tests -c Release --no-build -p:SkipFrontend=true --nologo }
         Step '.NET: vulnerable packages' {
             $out = dotnet list Radiance.sln package --vulnerable --include-transitive | Out-String
