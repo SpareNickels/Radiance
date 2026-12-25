@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <ProjectReference Include="..\..\Radiance.Server\Radiance.Server.csproj" />
+    <ProjectReference Include="..\..\src\Radiance.Server\Radiance.Server.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,11 +3,11 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.5.11723.231
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Server", "Radiance.Server\Radiance.Server.csproj", "{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Server", "src\Radiance.Server\Radiance.Server.csproj", "{A1702D61-0DB2-469F-9BED-DC82CFA3DA55}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Shared", "Radiance.Shared\Radiance.Shared.csproj", "{7CB6BE70-FE58-4C46-9C3D-39B851F02728}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Shared", "src\Radiance.Shared\Radiance.Shared.csproj", "{7CB6BE70-FE58-4C46-9C3D-39B851F02728}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Tray", "Radiance.Tray\Radiance.Tray.csproj", "{398AE5B9-51BE-457E-8B12-1B242ADDDD60}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Radiance.Tray", "src\Radiance.Tray\Radiance.Tray.csproj", "{398AE5B9-51BE-457E-8B12-1B242ADDDD60}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject

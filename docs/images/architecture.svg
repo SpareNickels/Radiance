@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:serif="http://www.serif.com/" viewBox="0 0 880 360" width="880" height="360" role="img" aria-label="Your browser draws, plays and decodes. It connects to internet receivers directly, or through a relay in Radiance for receivers that only offer a plain connection. Radiance also serves the app, keeps the receiver list, handles sign-in and runs a radio plugged into its computer.">
+<g id="background" serif:id="Background" inkscape:groupmode="layer" inkscape:label="Background"><rect width="880" height="360" rx="14" fill="#0b1215"/></g>
+<g id="your-browser" serif:id="Your browser" inkscape:groupmode="layer" inkscape:label="Your browser">
+<rect x="24" y="48" width="230" height="288" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1"/>
+<text x="42" y="148" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Your browser</text>
+<circle cx="45" cy="165.5" r="2" fill="#00d4ff"/>
+<text x="55" y="170" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Draws the waterfall</text>
+<circle cx="45" cy="184.5" r="2" fill="#00d4ff"/>
+<text x="55" y="188" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Plays the audio</text>
+<circle cx="45" cy="203.5" r="2" fill="#00d4ff"/>
+<text x="55" y="208" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Runs the decoders</text>
+<circle cx="45" cy="222.5" r="2" fill="#00d4ff"/>
+<text x="55" y="226" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Keeps your settings</text>
+<text x="55" y="246" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">and saved stations</text>
+</g>
+<g id="radiance" serif:id="Radiance" inkscape:groupmode="layer" inkscape:label="Radiance">
+<rect x="330" y="200" width="220" height="136" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1"/>
+<text x="348" y="233" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Radiance</text>
+<circle cx="351" cy="251.0" r="2" fill="#00d4ff"/>
+<text x="361" y="255" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Serves the app</text>
+<circle cx="351" cy="270.0" r="2" fill="#00d4ff"/>
+<text x="361" y="274" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Receiver list, sign-in</text>
+<circle cx="351" cy="289.0" r="2" fill="#00d4ff"/>
+<text x="361" y="293" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Relay to receivers</text>
+<circle cx="351" cy="308.0" r="2" fill="#00d4ff"/>
+<text x="361" y="312" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Runs your own radio</text>
+</g>
+<g id="internet-receivers" serif:id="Internet receivers" inkscape:groupmode="layer" inkscape:label="Internet receivers">
+<rect x="626" y="48" width="230" height="124" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="644" y="94" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Internet receivers</text>
+<circle cx="647" cy="112.0" r="2" fill="#00d4ff"/>
+<text x="657" y="116" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">KiwiSDR and OpenWebRX</text>
+<circle cx="647" cy="131.0" r="2" fill="#00d4ff"/>
+<text x="657" y="135" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Do the radio work</text>
+</g>
+<g id="your-own-radio" serif:id="Your own radio" inkscape:groupmode="layer" inkscape:label="Your own radio">
+<rect x="626" y="200" width="230" height="136" rx="10" fill="#121c21" stroke="#3f5c68" stroke-width="1" stroke-dasharray='5 4'/>
+<text x="644" y="242" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" fill="#e8f1f4" font-weight="700">Your own radio</text>
+<circle cx="647" cy="260.5" r="2" fill="#00d4ff"/>
+<text x="657" y="264" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">SDRplay or RTL-SDR</text>
+<circle cx="647" cy="279.5" r="2" fill="#00d4ff"/>
+<text x="657" y="284" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Plugged in where</text>
+<text x="657" y="302" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="11.5" fill="#8ba3ad">Radiance runs</text>
+</g>
+<g id="connections" serif:id="Connections" inkscape:groupmode="layer" inkscape:label="Connections">
+<path d="M254 84 L626 84" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="254" cy="84" r="3.5" fill="#00d4ff"/>
+<circle cx="626" cy="84" r="3.5" fill="#00d4ff"/>
+<text x="440" y="74" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">WSS, DIRECT</text>
+<path d="M440 200 L440 140 L626 140" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray='2 7'/>
+<circle cx="440" cy="200" r="3.5" fill="#00d4ff"/>
+<circle cx="626" cy="140" r="3.5" fill="#00d4ff"/>
+<text x="533" y="130" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">WS, RELAYED</text>
+<path d="M254 268 L330 268" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="254" cy="268" r="3.5" fill="#00d4ff"/>
+<circle cx="330" cy="268" r="3.5" fill="#00d4ff"/>
+<text x="292" y="258" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">WSS</text>
+<path d="M550 268 L626 268" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray='2 7'/>
+<circle cx="550" cy="268" r="3.5" fill="#00d4ff"/>
+<circle cx="626" cy="268" r="3.5" fill="#00d4ff"/>
+<text x="588" y="258" font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="10" fill="#00d4ff" text-anchor="middle" letter-spacing="1" font-weight="700">USB</text>
+</g>
+</svg>
