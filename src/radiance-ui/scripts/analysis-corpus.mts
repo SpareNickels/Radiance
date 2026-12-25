@@ -6,7 +6,15 @@
 // (ft8, ft4, cw, rtty, psk, picture, fax, time, carrier, voice, noise). Any sample rate works. Short clips are repeated
 // to fill 75 seconds, the way a real signal carries on. The classifier sees them exactly as it sees the tuner's audio.
 //
-// The recordings are not in the repository: see docs/ for where the public ones come from.
+// Scoring starts after the first 30 seconds of each clip. The thresholds were tuned on the recordings below, so treat
+// the result as a regression check, not a measure of accuracy on the air.
+//
+// The recordings are not in the repository. To put a set together:
+//   FT8, FT4:    WSJT-X sample files, https://sourceforge.net/projects/wsjt/files/samples/
+//   CW, RTTY, PSK31, fax, SSTV, time signals:
+//                Signal Identification Wiki, https://www.sigidwiki.com (converted to 12 kHz mono with ffmpeg)
+//   Voice:       Windows text-to-speech, band-limited to 300-2700 Hz, with and without added noise
+//   Noise:       white, pink and brown noise through SSB, AM and CW-width filters (made with ffmpeg)
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'

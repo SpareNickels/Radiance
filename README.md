@@ -63,7 +63,6 @@
 - [Demo mode](docs/demo.md): a build with a pretend radio, for a website.
 - [Developer notes](docs/dev/): [local installer feed](docs/dev/local-installer-feed.md), [changelog format](docs/dev/changelog-format.md).
 - [Security](SECURITY.md): how to report a problem.
-- [Signal analysis corpus](docs/analysis-corpus.md).
 
 ## License
 
