@@ -1,3 +1,26 @@
+## v0.15.0 - December 25, 2026
+
+### Summary
+Choose how your radio starts, and set it up in the server window, which you can now open from the app. Radiance also asks a KiwiSDR whether it welcomes outside apps before connecting.
+
+### New
+- **Startup settings**: Choose the frequency, mode, width, gain and options your radio starts with every time, in the server window's new Radio tab.
+- **Server settings from the app**: An owner on the server computer can open the server window from Settings, or go straight to the radio from the Radio module.
+
+### Improved
+- **Radio setup**: Naming your radio, labeling its antennas and saying where it is moved from the Radio Setup module to the Radio tab in the server window.
+- **Respects receiver owners**: Radiance asks a KiwiSDR whether it allows outside apps before connecting. If it does not, Radiance says so and links to the receiver's own page, and it no longer fetches extra pages to get past that limit.
+- **Tidier settings**: Labels stay on one line, "Keep screen on" says what it is for, and the Data tab is laid out in two clear parts.
+- **One typeface**: Cascadia Mono now comes with Radiance, so it looks the same on every computer and phone.
+
+### Fixed
+- **Peaks**: Two signals close together are now listed correctly.
+
+### Other
+- RTL-SDR support is experimental and is being tested now.
+- Radiance now runs on .NET 11, and its libraries are up to date.
+- The README and documentation are reorganized and updated.
+
 ## v0.14.0 - December 22, 2026
 
 ### Summary
@@ -8,10 +31,8 @@ Sharing one radio now works properly: one device at a time is at the controls, a
 - **Your own channel on each device**: Phones and computers each tune their own demodulator inside what the radio covers, without pulling each other around.
 - **Who's here**: A module for owners that shows the devices connected, what each is listening to, and a button to disconnect one.
 - **Sign in from the top bar**: A sign-in button and account menu.
-- **RTL-SDR support (experimental)**: RTL-SDR dongles now work alongside SDRplay radios. It is being tested now. It needs the librtlsdr driver, which you install yourself.
-- **Radio setup**: A new Radio tab in the server window: name your radio, label its antennas, choose which are offered, keep bias-T off the ones that must not be powered, and say roughly where it is.
-- **Startup settings**: In the same tab, choose the frequency, mode, width, gain and options your radio starts with every time.
-- **Server settings from the app**: An owner on the server computer can open the server window from Settings, or go straight to the radio from the Radio module.
+- **RTL-SDR support (new and untested)**: RTL-SDR dongles now work alongside SDRplay radios. This has not yet been tried on real hardware. It needs the librtlsdr driver, which you install yourself.
+- **Radio Setup**: An owner module for naming your radio, labeling its antennas, choosing which are offered, keeping bias-T off the ones that must not be powered, and saying roughly where it is.
 - **Sharing settings**: A new tab in the server window: idle time, longest turn, time to answer, who can pick up free controls, demodulators per person, who sees the radio's location, and requiring sign-in on the server computer too.
 - **A Windows notification**: When someone asks an owner for the controls.
 - **AGC speed and overload warning**: Choose how quickly an SDRplay radio's automatic gain reacts, and see when a signal is too strong for it.
@@ -22,8 +43,6 @@ Sharing one radio now works properly: one device at a time is at the controls, a
 - **Help when a radio is not found**: If a driver is missing or SDRplay's service has stopped, Radiance says so and lists the steps to fix it.
 - **Clearer frequency entry**: Typing a frequency now shows whether it is read as MHz or Hz, and you can switch.
 - **Radio controls that match**: Local Radio Controls uses the same sliders, switches and buttons as the other modules.
-- **Respects receiver owners**: Radiance asks a KiwiSDR whether it allows outside apps before connecting. If it does not, Radiance says so and links to the receiver's own page, and it no longer fetches extra pages to get past that limit.
-- **Tidier settings**: Labels stay on one line, "Keep screen on" says what it is for, and the Data tab is laid out in two clear parts.
 
 ### Fixed
 - **Sound stopping when you change tabs**: Modules now keep running on tabs you are not looking at, so audio and history carry on.
