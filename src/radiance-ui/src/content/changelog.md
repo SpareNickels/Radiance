@@ -3,6 +3,7 @@
 ### Summary
 
 - Set a public address so shared links work for people elsewhere.
+- Memories, sharing and history now work properly with the radio on your computer.
 
 ### New
 
@@ -11,6 +12,14 @@
 ### Fixed
 
 - Google setup no longer suggests the server window's private address as your redirect address.
+- Memory: a frequency can be tied to the radio on your computer, not only to a web receiver.
+- Share: now offered for the radio on your computer. The link opens your Radiance on the same frequency and mode.
+- A shared link is no longer lost when the person signs in with Google first.
+- History: tunings on the radio on your computer are listed.
+
+### Other
+
+- Updated libraries.
 
 ## v0.15.0 - December 25, 2026
 

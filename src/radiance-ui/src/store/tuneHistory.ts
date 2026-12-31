@@ -44,13 +44,19 @@ const save = () => {
 
 const same = (a: Tuning, b: Tuning) => a.hz === b.hz && a.mode === b.mode && a.lo === b.lo && a.hi === b.hi
 
+const sourceOf = (s: ReturnType<typeof useReceiverStore.getState>) => (selectOnWeb(s) ? `web:${s.webHost ?? ''}` : 'local')
+
+/** Which history to show for the store's current state, or null when nothing is being received. For use as a store selector. */
+export const sourceFor = (s: ReturnType<typeof useReceiverStore.getState>): string | null =>
+  s.connectionStatus === 'Receiving' && selectTuned(s) ? sourceOf(s) : null
+
 /** The tuning the radio is on right now, and which receiver it belongs to. */
 function current(): { src: string; tuning: Tuning } | null {
   const s = useReceiverStore.getState()
   if (s.connectionStatus !== 'Receiving') return null
   const d = selectTuned(s)
   if (!d) return null
-  const src = selectOnWeb(s) ? `web:${s.webHost ?? ''}` : 'local'
+  const src = sourceOf(s)
   return { src, tuning: { hz: Math.round(d.frequencyHz), mode: d.mode, lo: Math.round(d.filterLowHz), hi: Math.round(d.filterHighHz) } }
 }
 

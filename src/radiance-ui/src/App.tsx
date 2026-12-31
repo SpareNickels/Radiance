@@ -139,10 +139,10 @@ export default function App() {
       {opened.link && (
         <div className="share-prompt" role="dialog" aria-label="Open shared link">
           <div className="share-prompt__title">Open this shared link?</div>
-          <div>Connect to <b>{opened.link.radioKey}</b></div>
+          <div>Listen on <b>{opened.link.radioKey === 'local' ? "this Radiance's radio" : opened.link.radioKey}</b></div>
           <div>and tune {formatHz(opened.link.hz)} {opened.link.mode}</div>
           <div className="share-prompt__row">
-            <button className="rack-tool-btn" onClick={opened.accept}>Connect</button>
+            <button className="rack-tool-btn" onClick={opened.accept}>{opened.link.radioKey === 'local' ? 'Tune' : 'Connect'}</button>
             <button className="rack-tool-btn" onClick={opened.dismiss}>Not now</button>
           </div>
         </div>

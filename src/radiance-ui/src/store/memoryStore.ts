@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useReceiverStore, selectOnWeb } from './receiverStore'
+import { useWebDetails } from '../backends/web/webDetails'
 import type { DemodMode } from '../types/radio'
 
 // ── Memories ────────────────────────────────────────────────────────────────
@@ -90,7 +91,23 @@ export function setMemoryAdapter(a: MemoryAdapter) {
   if (s) useMemories.setState({ items: s.items })
 }
 
-/** Scope name for the receiver we are connected to, or null when not connected to one. */
+/** A memory tied to a radio on the server computer is keyed by that radio's serial number (its model, if it has none). */
+export const LOCAL_PREFIX = 'local:'
+export const localRadioKey = (r: { serial: string; model: string }) => `${LOCAL_PREFIX}${r.serial || r.model}`
+
+/** The radio a memory saved now would be tied to: the web receiver in use, else the server's own radio. */
+export function useMemoryRadio(): { key: string; name: string } | null {
+  const web = useRadioKey()
+  const onWeb = useReceiverStore(selectOnWeb)
+  const receiving = useReceiverStore(s => s.connectionStatus === 'Receiving')
+  const radio = useReceiverStore(s => s.radio)
+  const webName = useWebDetails(s => s.details.name)
+  const webHost = useReceiverStore(s => s.webHost)
+  if (onWeb) return web ? { key: web, name: webName || webHost || web } : null
+  return receiving && radio ? { key: localRadioKey(radio), name: radio.model } : null
+}
+
+/** Scope name for the web receiver we are connected to, or null when not connected to one. */
 export function radioKey(onWeb: boolean, host: string | null, port: number | null): string | null {
   if (onWeb) return host ? `${host}:${port ?? 8073}` : null
   return null
