@@ -304,7 +304,7 @@ sealed class TrayContext : ApplicationContext
             case "personRemove": people.Delete(Str(args, "id") ?? ""); return PeopleState();
             case "authSave":
                 people.UpdateSettings(Bool(args, "allowGuests"), Bool(args, "googleEnabled"), Str(args, "googleClientId"), Str(args, "googleClientSecret"),
-                    args.TryGetProperty("allowedDomains", out var dm) && dm.ValueKind == System.Text.Json.JsonValueKind.Array ? dm.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : null);
+                    args.TryGetProperty("allowedDomains", out var dm) && dm.ValueKind == System.Text.Json.JsonValueKind.Array ? dm.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : null, Str(args, "publicAddress"));
                 return PeopleState();
             case "sharing": return sharing.Current;
             case "sharingSave": return SaveSharing(args);
@@ -330,7 +330,7 @@ sealed class TrayContext : ApplicationContext
         {
             users = people.Users().Select(u => new { u.Id, u.Username, u.DisplayName, u.Email, u.Role, u.CanTune, u.Disabled, hasPassword = u.PasswordHash is not null, u.LastLoginUtc, u.AddedBy }),
             members = people.Members().Select(m => new { m.Email, m.Name, m.LastLoginUtc }),
-            settings = new { s.AllowGuests, s.GoogleEnabled, s.GoogleClientId, googleHasSecret = !string.IsNullOrEmpty(s.GoogleClientSecret), s.AllowedDomains },
+            settings = new { s.PublicAddress, s.AllowGuests, s.GoogleEnabled, s.GoogleClientId, googleHasSecret = !string.IsNullOrEmpty(s.GoogleClientSecret), s.AllowedDomains },
         };
     }
 

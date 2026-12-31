@@ -25,6 +25,7 @@ import { profileRanges, type ProfileRange } from '../../lib/bandSwitch'
 import { SignalSeek } from '../../lib/signalSeek'
 import { DEMO } from '../../lib/demo'
 import { buildShareUrl, useCurrentTune } from '../../lib/shareLink'
+import { useAuth } from '../../lib/auth'
 
 const MODES: PresetMode[] = ['AM', 'USB', 'LSB', 'CW', 'NFM']
 const STEPS = [
@@ -304,7 +305,7 @@ export default function Tuner() {
         {shareTune && !DEMO && (
           <button style={{ ...presetBtn, padding: '4px 6px', color: copied ? 'var(--accent)' : 'var(--text-dim)' }}
                   title="Copy a link to this receiver and frequency"
-                  onClick={() => { void navigator.clipboard?.writeText(buildShareUrl(shareTune)); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
+                  onClick={() => { void navigator.clipboard?.writeText(buildShareUrl(shareTune, useAuth.getState().me?.publicAddress)); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
             {copied ? '✓ Copied' : '⤴ Share'}
           </button>
         )}

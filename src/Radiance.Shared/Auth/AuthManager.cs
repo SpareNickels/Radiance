@@ -115,13 +115,14 @@ public sealed class AuthManager
 
     // ── Sign-in options ──────────────────────────────────────────────────────
 
-    public AuthSettings UpdateSettings(bool? allowGuests, bool? googleEnabled, string? clientId, string? clientSecret, IEnumerable<string>? domains)
+    public AuthSettings UpdateSettings(bool? allowGuests, bool? googleEnabled, string? clientId, string? clientSecret, IEnumerable<string>? domains, string? publicAddress = null)
     {
         var domainList = domains is null ? null : AuthRules.CleanDomains(domains);
         return AuthDb.Write(files, c =>
         {
             var s = AuthDb.Settings(c);
             if (allowGuests is { } ag) s.AllowGuests = ag;
+            if (publicAddress is not null) s.PublicAddress = AuthRules.CleanPublicAddress(publicAddress);   // "" removes it
             if (clientId is not null) s.GoogleClientId = clientId.Trim() is { Length: > 0 } id ? id : null;
             if (!string.IsNullOrEmpty(clientSecret)) s.GoogleClientSecret = secrets.Protect(clientSecret.Trim());
             if (domainList is not null) s.AllowedDomains = domainList;

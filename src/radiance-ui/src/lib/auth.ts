@@ -14,6 +14,8 @@ export interface Me {
   user: { id: string; name: string; role: 'owner' | 'viewer'; canTune: boolean } | null
   needsSetup: boolean
   google: boolean
+  /** Where people reach this Radiance from outside, if the owner has said. Only told to someone signed in. */
+  publicAddress?: string | null
   /** This page is on the server computer and the tray can show its server window. */
   serverWindow?: boolean
 }

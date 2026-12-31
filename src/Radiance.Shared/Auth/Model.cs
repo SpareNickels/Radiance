@@ -35,6 +35,8 @@ public sealed class AuthSettings
 {
     /// <summary>Anyone who can reach this Radiance may listen and watch as a viewer without signing in. Off unless turned on.</summary>
     public bool AllowGuests { get; set; }
+    /// <summary>Where people reach this Radiance from outside (behind a tunnel or proxy), such as https://radio.example.com. Used in shared links.</summary>
+    public string? PublicAddress { get; set; }
     public bool GoogleEnabled { get; set; }
     public string? GoogleClientId { get; set; }
     /// <summary>Protected with the data-protection key, never stored as plain text.</summary>

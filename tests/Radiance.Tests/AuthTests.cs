@@ -238,6 +238,20 @@ public class AuthFilesTests : IDisposable
     }
 
     [Fact]
+    public void The_public_address_is_tidied_kept_and_can_be_removed()
+    {
+        var m = Manager();
+        m.UpdateSettings(null, null, null, null, null, " Radio.Example.com/ ");
+        Assert.Equal("https://radio.example.com", Server().Settings.PublicAddress);
+        m.UpdateSettings(true, null, null, null, null);                                   // other changes leave it alone
+        Assert.Equal("https://radio.example.com", m.Settings().PublicAddress);
+        foreach (var bad in new[] { "ftp://radio.example.com", "https://radio.example.com/path", "https://me@radio.example.com", "not an address" })
+            Assert.Throws<AuthException>(() => m.UpdateSettings(null, null, null, null, null, bad));
+        m.UpdateSettings(null, null, null, null, null, "");
+        Assert.Null(m.Settings().PublicAddress);
+    }
+
+    [Fact]
     public void Google_settings_need_a_client_first_and_refuse_public_mail_domains()
     {
         var m = Manager();

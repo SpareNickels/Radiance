@@ -104,6 +104,7 @@ public static class AuthDb
         return new AuthSettings
         {
             AllowGuests = Get("allow_guests") == "1",
+            PublicAddress = Get("public_address") is { Length: > 0 } a ? a : null,
             GoogleEnabled = Get("google_enabled") == "1",
             GoogleClientId = Get("google_client_id") is { Length: > 0 } id ? id : null,
             GoogleClientSecret = Get("google_client_secret") is { Length: > 0 } s ? s : null,
@@ -148,6 +149,7 @@ public static class AuthDb
             cmd.ExecuteNonQuery();
         }
         Put("allow_guests", s.AllowGuests ? "1" : "0");
+        Put("public_address", s.PublicAddress);
         Put("google_enabled", s.GoogleEnabled ? "1" : "0");
         Put("google_client_id", s.GoogleClientId);
         Put("google_client_secret", s.GoogleClientSecret);
