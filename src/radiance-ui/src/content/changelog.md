@@ -1,3 +1,17 @@
+## v0.15.1 - December 31, 2026
+
+### Summary
+
+- Set a public address so shared links work for people elsewhere.
+
+### New
+
+- Public address: if Radiance is behind a tunnel or proxy, enter its address in the server window on the General tab. Shared links use it.
+
+### Fixed
+
+- Google setup no longer suggests the server window's private address as your redirect address.
+
 ## v0.15.0 - December 25, 2026
 
 ### Summary

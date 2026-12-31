@@ -15,7 +15,8 @@ you can turn Google off again at any time.
 ## Steps
 
 1. **Pick the address people will use**, for example `https://radiance.my-tailnet.ts.net`. Your redirect address is that
-   with `/signin-google` on the end.
+   with `/signin-google` on the end. If you use more than one address, register each one: Google sends
+   people back to the address they started from.
 2. Open [Google Cloud, Auth platform](https://console.cloud.google.com/auth/overview) and create a project (any name).
    - **Branding:** name it "Radiance" and give your email.
    - **Audience:** choose **External**, or **Internal** if everyone is in your Google Workspace. Press **Publish app**. Sign-in
@@ -51,6 +52,7 @@ server notices within a couple of seconds.
 Radiance.Server users google set <client id>     # asks for the secret
 Radiance.Server users domains club.example
 Radiance.Server users google on
+Radiance.Server users address https://radio.example.com
 Radiance.Server users add pat --email pat@club.example --role listener
 Radiance.Server users list
 ```

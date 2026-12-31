@@ -10,6 +10,7 @@ export interface PersonRow {
 }
 
 export interface AuthSettings {
+  publicAddress: string | null
   allowGuests: boolean
   googleEnabled: boolean
   googleClientId: string | null

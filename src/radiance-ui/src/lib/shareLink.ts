@@ -20,7 +20,9 @@ export function buildShareHash(t: SharedTune): string {
   return '#' + p.toString().replace(/%3A/gi, ':')
 }
 
-export const buildShareUrl = (t: SharedTune) => `${location.origin}${location.pathname}${buildShareHash(t)}`
+/** The link to hand to someone. With a public address set it uses that, since the address this page is on may only work here. */
+export const buildShareUrl = (t: SharedTune, publicAddress?: string | null) =>
+  `${publicAddress ? `${publicAddress}/` : `${location.origin}${location.pathname}`}${buildShareHash(t)}`
 
 /** Reads a link's hash. Anything odd gives null: a link must never be able to do more than name a receiver and a tuning. */
 export function parseShareHash(hash: string): SharedTune | null {

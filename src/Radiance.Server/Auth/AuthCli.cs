@@ -19,6 +19,7 @@ public static class AuthCli
           email <name> <address>                 Set the Google address ("" removes it)
           disable <name> | enable <name> | remove <name>
           guests on|off                          Let anyone who can reach Radiance listen and watch
+          address <https://radio.example.com>    The public address, used in shared links ("" removes it)
           google on|off                          Turn Google sign-in on or off
           google set <client id> [--secret <s>]  Set the Google client (secret is asked for if not given)
           domains <a.com,b.org>                  Allow everyone at these Google domains as listeners ("" for none)
@@ -57,7 +58,7 @@ public static class AuthCli
                     Console.WriteLine($"{u.Username,-24} {(u.Role == Roles.Owner ? "owner" : u.CanTune ? "operator" : "listener"),-8} {(u.Disabled ? "disabled" : "active"),-9} {(u.PasswordHash is not null ? "password" : ""),-9} {u.Email}");
                 foreach (var g in m.Members()) Console.WriteLine($"{g.Email,-24} listener domain    (joined through an allowed Google domain)");
                 var s = m.Settings();
-                Console.WriteLine($"\nGuests: {(s.AllowGuests ? "allowed" : "off")}   Google: {(s.GoogleEnabled ? "on" : "off")}   Domains: {(s.AllowedDomains.Count == 0 ? "none" : string.Join(", ", s.AllowedDomains))}");
+                Console.WriteLine($"\nGuests: {(s.AllowGuests ? "allowed" : "off")}   Google: {(s.GoogleEnabled ? "on" : "off")}   Domains: {(s.AllowedDomains.Count == 0 ? "none" : string.Join(", ", s.AllowedDomains))}   Address: {s.PublicAddress ?? "not set"}");
                 return 0;
             case "add":
                 password ??= email is null ? Ask("Password: ") : null;
@@ -81,6 +82,8 @@ public static class AuthCli
                 m.Delete(m.ByUsername(Arg(1, "username")).Id); Console.WriteLine("Removed."); return 0;
             case "guests":
                 m.UpdateSettings(Arg(1, "on or off") == "on", null, null, null, null); Console.WriteLine("Done."); return 0;
+            case "address":
+                m.UpdateSettings(null, null, null, null, null, Arg(1, "address")); Console.WriteLine("Done."); return 0;
             case "domains":
                 m.UpdateSettings(null, null, null, null, Arg(1, "domain list").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); Console.WriteLine("Done."); return 0;
             case "google" when Arg(1, "on, off or set") == "set":

@@ -76,6 +76,9 @@ Tailscale changes its screens and commands from time to time; its [serve](https:
    - **URL:** `localhost:4747`.
 4. Open `https://radiance.yourdomain.com` from any device and sign in to Radiance.
 
+Then tell Radiance the address: right-click its tray icon, choose **Settings**, and put it in **Public address** on the
+**General** tab. Shared links will use it.
+
 If you change Radiance's port, change the URL in the public hostname to match. Cloudflare moves its menus around; look for **Tunnels** and **Public hostname**.
 
 ### Good to know

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { host, onHostEvent, type TrayState } from '../lib/host'
 import { Segmented, Toggle } from '../components/ui/Controls'
+import { loadPeople, saveAuth } from '../lib/manage'
 
 /** The tray's current settings, kept in step as they change. Null until the tray answers. */
 function useTray() {
@@ -13,6 +14,37 @@ function useTray() {
     catch (e) { setError((e as Error).message); return null }
   }
   return { state, error, call }
+}
+
+/** Where people reach Radiance from outside. Kept with the sign-in options, which the server reads. */
+function PublicAddress() {
+  const [saved, setSaved] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    void loadPeople().then(r => {
+      if (r.error) { setError(r.error); return }
+      const a = r.data!.settings.publicAddress ?? ''
+      setSaved(a); setTyped(a)
+    })
+  }, [])
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setNote(''); setError('')
+    const r = await saveAuth({ publicAddress: typed })
+    if (r.error) { setError(r.error); return }
+    const a = r.data!.settings.publicAddress ?? ''
+    setSaved(a); setTyped(a); setNote('Saved. Open pages use it when they reload.')
+  }
+  return (
+    <form onSubmit={save}>
+      <label className="usr-field"><span>Public address</span><input className="st-input" value={typed} onChange={e => setTyped(e.target.value)} placeholder="https://radiance.example.com" autoCapitalize="none" /></label>
+      <div className="st-row"><button className="rack-tool-btn" type="submit" disabled={saved === null || typed === saved}>Save</button></div>
+      <div className="st-note">If Radiance is behind a tunnel or proxy, shared links use this address. Leave it empty to use whatever address the page is on.</div>
+      {note && <div className="st-note">{note}</div>}
+      {error && <div className="login-error" role="alert">{error}</div>}
+    </form>
+  )
 }
 
 export function GeneralTab() {
@@ -40,6 +72,7 @@ export function GeneralTab() {
       {saved && <div className="st-note">{saved}</div>}
       <Toggle label="Use the address radiance.localhost" checked={state.useAlias} onChange={v => void set('useAlias', v)} />
       <div className="st-note">Saved layouts belong to an address and to where Radiance opens, so changing the port or address starts fresh there. Now serving at {state.address}</div>
+      <PublicAddress />
 
       <div className="st-section">Opening</div>
       <Segmented label="Open Radiance" value={state.openMode}

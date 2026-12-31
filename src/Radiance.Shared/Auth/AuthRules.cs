@@ -30,6 +30,17 @@ public static class AuthRules
         return e;
     }
 
+    /// <summary>The scheme, name and port of a public address, or null for an empty one. A bare name is taken to be https.</summary>
+    public static string? CleanPublicAddress(string text)
+    {
+        var t = text.Trim();
+        if (t.Length == 0) return null;
+        if (!t.Contains("://")) t = "https://" + t;
+        if (!Uri.TryCreate(t, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || u.UserInfo.Length > 0 || u.PathAndQuery != "/" || u.Fragment.Length > 0)
+            throw new AuthException("Enter an address such as https://radio.example.com, with nothing after the name.");
+        return u.GetLeftPart(UriPartial.Authority);
+    }
+
     public static List<string> CleanDomains(IEnumerable<string> domains)
     {
         var clean = domains.Select(d => d.Trim().TrimStart('@').ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();

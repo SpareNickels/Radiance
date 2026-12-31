@@ -4,7 +4,7 @@ import { Toggle } from '../ui/Controls'
 
 /** Step-by-step: make a Google sign-in client, paste its ID and secret, choose who may use it. */
 export default function GoogleSetup({ settings, onChange, onClose }: { settings: AuthSettings; onChange: (s: AuthSettings) => void; onClose: () => void }) {
-  const [address, setAddress] = useState(() => location.protocol === 'https:' && !location.hostname.endsWith('.localhost') ? location.origin : '')
+  const [address, setAddress] = useState(settings.publicAddress ?? '')
   const [id, setId] = useState(settings.googleClientId ?? '')
   const [secret, setSecret] = useState('')
   const [domains, setDomains] = useState(settings.allowedDomains.join(', '))

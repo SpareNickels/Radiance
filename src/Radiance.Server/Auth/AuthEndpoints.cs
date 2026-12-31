@@ -34,6 +34,7 @@ public static class AuthEndpoints
                 // A server nobody has been added to cannot be signed in to from elsewhere: setting up happens at the computer.
                 needsSetup = !signedIn && !store.HasUsers(),
                 google = store.GoogleReady(),
+                publicAddress = signedIn ? store.Settings.PublicAddress : null,
             });
         }).AllowAnonymous();
 
