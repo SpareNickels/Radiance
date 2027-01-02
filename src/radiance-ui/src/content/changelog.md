@@ -1,9 +1,10 @@
-## v0.15.1 - December 31, 2026
+## v0.15.1 - January 2, 2027
 
 ### Summary
 
 - Set a public address so shared links work for people elsewhere.
 - Memories, sharing and history now work properly with the radio on your computer.
+- Decoders no longer look busy when no audio is reaching them.
 
 ### New
 
