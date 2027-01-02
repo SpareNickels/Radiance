@@ -50,9 +50,9 @@ const utc = (ms: number) => { const d = new Date(ms); return `${pad(d.getUTCHour
 
 /** How far through the current slot we are. A CSS animation started at the right point of the slot, so the panel
  *  does not re-render to move it, and the browser pauses it whenever it cannot be seen. */
-function SlotBar({ slotMs, color }: { slotMs: number; color: string }) {
+function SlotBar({ slotMs }: { slotMs: number }) {
   const [offsetMs] = useState(() => Date.now() % slotMs)
-  return <div className="slot-bar" style={{ background: color, animationDuration: `${slotMs}ms`, animationDelay: `-${offsetMs}ms` }} />
+  return <div className="slot-bar" style={{ background: 'var(--accent-dim)', animationDuration: `${slotMs}ms`, animationDelay: `-${offsetMs}ms` }} />
 }
 
 export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
@@ -105,6 +105,9 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
     phase === 'decoding' ? 'DECODING…' :
     phase === 'waiting' ? 'WAITING FOR AUDIO' : 'LISTENING'
 
+  // The slot bar moves only while audio is reaching the decoder, so it cannot look busy when it is not.
+  const receiving = enabled && live && (phase === 'listening' || phase === 'decoding')
+
   let lastSlot = -1
   return (
     <>
@@ -117,10 +120,10 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), color: 'var(--text-secondary)', letterSpacing: 1 }}>
             {phaseText}
-            {enabled && live && lastMs > 0 ? <span style={{ color: 'var(--text-dim)' }}> · last slot {lastN} · {Math.round(lastMs)} ms</span> : null}
+            {receiving && lastMs > 0 ?<span style={{ color: 'var(--text-dim)' }}> · last slot {lastN} · {Math.round(lastMs)} ms</span> : null}
           </div>
           <div style={{ height: 3, background: '#0a0d0f', marginTop: 4, border: '1px solid var(--border)' }}>
-            <SlotBar key={slotMs} slotMs={slotMs} color={enabled ? 'var(--accent-dim)' : 'var(--text-dim)'} />
+            {receiving && <SlotBar key={slotMs} slotMs={slotMs} />}
           </div>
         </div>
       </div>
@@ -156,7 +159,9 @@ export function Ft8Body({ mode: proto = 'ft8' }: { mode?: Ft8Mode }) {
       }}>
         {decodes.length === 0 && (
           <div style={{ padding: 8, color: 'var(--text-dim)', fontSize: fs(9) }}>
-            {enabled
+            {enabled && !receiving
+              ? 'No audio is reaching the decoder. Connect a receiver; with the radio on your computer, also press Listen in the Tuner.'
+              : enabled
               ? (proto === 'ft4'
                   ? 'Waiting for the end of the next 7.5 s slot. A busy band gives 5–20 decodes per slot.'
                   : 'Waiting for the end of the next 15 s slot (:00 :15 :30 :45). A busy band gives 10–30 decodes per slot.')
