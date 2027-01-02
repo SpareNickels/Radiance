@@ -14,6 +14,7 @@ import type { RawDecode, WorkerRequest, WorkerResult } from './ft8.worker'
 import { PROTOCOLS, RATE as OUT_RATE, type Ft8Mode } from './snr'
 
 const KEEP_SEC = 48
+const STALL_MS = 3_000   // this long without audio means the stream has stopped
 const slotMsOf = (m: Ft8Mode) => PROTOCOLS[m].slotSec * 1000
 
 export interface Ft8Decode {
@@ -98,6 +99,7 @@ class Ft8Engine {
   private inRate = 12_000
   private total = 0                  // samples written so far (absolute index of the next sample)
   private anchorMs = Number.POSITIVE_INFINITY   // wall time of absolute sample 0
+  private lastAudioMs = 0
   private gapSamples = new Map<number, number>()  // slot index → samples replaced by silence
 
   private processed = -1
@@ -164,6 +166,7 @@ class Ft8Engine {
     }
     for (let i = 0; i < samples.length; i++) this.ring[(this.total + i) % this.ring.length] = samples[i]
     this.total += samples.length
+    this.lastAudioMs = Date.now()
 
     const candidate = Date.now() - (this.total / rate) * 1000
     // Min-filter with a slow upward relaxation so a clock difference can't wedge it.
@@ -173,6 +176,8 @@ class Ft8Engine {
   private tick() {
     const st = useFt8Store.getState()
     if (!st.enabled) return
+    // Audio stopped (Listen turned off, say). Its timing no longer holds when it comes back, so start over.
+    if (this.anchorMs !== Number.POSITIVE_INFINITY && Date.now() - this.lastAudioMs > STALL_MS) this.resetStream()
     if (this.anchorMs === Number.POSITIVE_INFINITY) { this.setPhase('waiting'); return }
 
     const slotMs = this.slotMs, slotSec = slotMs / 1000

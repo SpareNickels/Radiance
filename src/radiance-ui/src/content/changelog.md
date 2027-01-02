@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- FT8 and FT4: the progress bar moves only while the decoder is receiving audio.
+- CW, RTTY, PSK31, SSTV and fax: the decoder says it is waiting for audio when none is arriving.
 - Google setup no longer suggests the server window's private address as your redirect address.
 - Memory: a frequency can be tied to the radio on your computer, not only to a web receiver.
 - Share: now offered for the radio on your computer. The link opens your Radiance on the same frequency and mode.

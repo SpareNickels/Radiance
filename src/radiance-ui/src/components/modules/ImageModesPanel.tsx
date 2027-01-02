@@ -6,6 +6,7 @@ import type { DemodMode } from '../../types/radio'
 import { chipBtn, label8, hint } from './modeStyles'
 import { tuneTo } from '../../lib/radio'
 import { fs } from '../../lib/fs'
+import { useAudioArriving } from '../../hooks/useAudioArriving'
 import { FAX_STATIONS, faxDialHz } from '../../content/radiofax'
 import { useRadioLocation } from '../../lib/location'
 import { distanceKm } from '../../lib/geo'
@@ -23,6 +24,7 @@ const NEAREST_SHOWN = 3
 export function ImageModesBody() {
   const demod       = useReceiverStore(selectTuned)
   const live        = !!demod
+  const arriving    = useAudioArriving()
   const setView     = useReceiverStore(s => s.web.setView)
 
   const enabled   = useImageStore(s => s.enabled)
@@ -79,7 +81,7 @@ export function ImageModesBody() {
 
   const near = presets.find(p => Math.abs(hz - p.mhz * 1e6) < 3_000)
   const status =
-    !enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' :
+    !enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' : !arriving ? 'WAITING FOR AUDIO' :
     state === 'receiving' ? `RECEIVING${height ? ` · line ${lines}/${height}` : lines ? ` · line ${lines}` : ''}` :
     state === 'syncing' ? 'SYNCING' : 'WAITING FOR A SIGNAL'
 
@@ -154,8 +156,8 @@ export function ImageModesBody() {
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: state === 'receiving' && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
-          {status}{detail && enabled ? <span style={{ color: 'var(--text-dim)' }}> · {detail}</span> : null}
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: state === 'receiving' && enabled && arriving ? '#5fd38a' : 'var(--text-secondary)' }}>
+          {status}{detail && enabled && arriving ? <span style={{ color: 'var(--text-dim)' }}> · {detail}</span> : null}
         </span>
         <span style={{ display: 'flex', gap: 4 }}>
           <button style={{ ...chipBtn(false), padding: '0 6px' }} disabled={!hasImage}

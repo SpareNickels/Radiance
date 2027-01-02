@@ -12,6 +12,7 @@ import { audioFx } from './audioFx'
 type SampleListener = (samples: Float32Array, sampleRate: number, gapPackets?: number) => void
 
 const TARGET_SEC = 0.25
+const STALL_MS = 3_000   // this long without samples means the audio has stopped
 
 const WORKLET_SOURCE = `
 const MASK = (1 << 17) - 1;
@@ -79,11 +80,15 @@ class WebAudio {
   private muted = false
   private ducked = false
   private duckListeners = new Set<(on: boolean) => void>()
+  private lastSampleAt = Number.NEGATIVE_INFINITY
 
   /** Latest buffer health reported by the worklet (for diagnostics). */
   stats = { fillSec: 0, underruns: 0, trim: 0 }
 
   get playing() { return this.enabled }
+
+  /** Whether samples are reaching the listeners just now, played or not. */
+  get arriving() { return performance.now() - this.lastSampleAt < STALL_MS }
 
   subscribe(fn: SampleListener) {
     this.listeners.add(fn)
@@ -152,10 +157,12 @@ class WebAudio {
   /** Audio that is played somewhere else (a local radio's demodulator) offered to the same listeners: decoders, the waveform,
    *  the recorder. Nothing is played from here. */
   tap(samples: Float32Array, rate: number) {
+    this.lastSampleAt = performance.now()
     this.listeners.forEach(fn => fn(samples, rate, 0))
   }
 
   push(samples: Float32Array, rate: number, gapPackets = 0) {
+    this.lastSampleAt = performance.now()
     this.listeners.forEach(fn => fn(samples, rate, gapPackets))
     if (!this.enabled || !this.node) return
     // Copy: listeners may keep the original array for later drawing. Only the played audio is cleaned up.
@@ -166,6 +173,7 @@ class WebAudio {
 
   /** Receiver changed or dropped: discard buffered audio but keep the listening state. */
   reset() {
+    this.lastSampleAt = Number.NEGATIVE_INFINITY
     this.resetListeners.forEach(fn => fn())
     audioFx.reset()
     this.node?.port.postMessage({ type: 'flush' })
