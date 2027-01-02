@@ -4,7 +4,7 @@ import { useModuleSize } from '../../lib/moduleSize'
 import { bandAt, BANDS } from '../../lib/bands'
 import { useReceiverStore } from '../../store/receiverStore'
 import {
-  useTuneHistory, sourceKey, restoreEntry, undo, redo, clearHistory, type HistoryEntry,
+  useTuneHistory, sourceFor, restoreEntry, undo, redo, clearHistory, type HistoryEntry,
 } from '../../store/tuneHistory'
 import { tuneTo } from '../../lib/radio'
 
@@ -15,9 +15,7 @@ const ago = (t: number, now: number) => {
 
 /** Where you have been. Entries are only added once a tuning has settled, so this reads as a trail, not a log of every step. */
 export default function TuneHistory() {
-  const status = useReceiverStore(s => s.connectionStatus)
-  useReceiverStore(s => s.webHost)            // re-read the receiver key when the receiver changes
-  const src = status === 'Receiving' ? sourceKey() : null
+  const src = useReceiverStore(sourceFor)     // a selector, so it is looked at again when the tuned channel appears
   const h = useTuneHistory(s => (src ? s.sources[src] : undefined))
   const bands = useTuneHistory(s => s.bands)
   const { size } = useModuleSize('TuneHistory')
