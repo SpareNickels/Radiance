@@ -6,6 +6,7 @@ import { chipBtn, label8, hint } from './modeStyles'
 import { tuneTo } from '../../lib/radio'
 import CallsignText from '../CallsignText'
 import { fs } from '../../lib/fs'
+import { useAudioArriving } from '../../hooks/useAudioArriving'
 
 
 interface Preset { label: string; mhz: number }
@@ -44,6 +45,7 @@ const MODES: ModeDef[] = [
 export function TextModesBody() {
   const demod       = useReceiverStore(selectTuned)
   const live        = !!demod
+  const arriving    = useAudioArriving()
   const setView     = useReceiverStore(s => s.web.setView)
 
   const enabled = useTextStore(s => s.enabled)
@@ -100,8 +102,8 @@ export function TextModesBody() {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: locked && enabled ? '#5fd38a' : 'var(--text-secondary)' }}>
-          {!enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' : info || 'LISTENING'}
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: fs(9), letterSpacing: 1, color: locked && enabled && arriving ? '#5fd38a' : 'var(--text-secondary)' }}>
+          {!enabled ? 'DECODER OFF' : !live ? 'NO RECEIVER' : !arriving ? 'WAITING FOR AUDIO' : info || 'LISTENING'}
         </span>
         <span style={{ display: 'flex', gap: 4 }}>
           {mode === 'RTTY' && <button style={{ ...chipBtn(reverse), padding: '0 6px' }} onClick={() => setReverse(!reverse)}>Reverse</button>}
@@ -115,7 +117,9 @@ export function TextModesBody() {
         whiteSpace: 'pre-wrap', wordBreak: 'break-word',
       }}>
         {text ? <CallsignText text={text} /> : <span style={{ color: 'var(--text-dim)', fontSize: fs(9) }}>
-          {enabled ? 'Listening… text appears here as it is decoded.' : 'Press Decode, or pick a frequency, to start.'}
+          {!enabled ? 'Press Decode, or pick a frequency, to start.'
+            : arriving ? 'Listening… text appears here as it is decoded.'
+            : 'No audio is reaching the decoder. Connect a receiver; with the radio on your computer, also press Listen in the Tuner.'}
         </span>}
       </div>
     </>
